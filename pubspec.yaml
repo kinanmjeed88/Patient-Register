@@ -21,10 +21,8 @@ dependencies:
   google_fonts: ^6.1.0
   pdf: ^3.10.0
   printing: ^6.0.0
-  material_ui:
-    sdk: flutter
-  cupertino_ui:
-    sdk: flutter
+  material_ui: ^1.14.0
+  cupertino_ui: any
 
 dev_dependencies:
   flutter_test:

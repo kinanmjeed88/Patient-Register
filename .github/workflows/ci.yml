@@ -21,20 +21,6 @@ jobs:
       - name: Flutter version
         run: flutter --version
 
-      # Discovers where material_ui / cupertino_ui live (SDK vs pub.dev) and
-      # reports back through ::notice:: annotations. Runs in a scratch
-      # project so the real pubspec does not interfere.
-      - name: Probe UI package sources
-        run: |
-          mkdir -p /tmp/probe && cd /tmp/probe
-          printf 'name: probe\nenvironment:\n  sdk: ">=3.0.0 <5.0.0"\n' > pubspec.yaml
-          for p in material_ui cupertino_ui; do
-            if out=$(dart pub add --dry-run --sdk=flutter "$p" 2>&1); then s=OK; else s=FAIL; fi
-            printf '::notice::sdk %s [%s]: %s\n' "$p" "$s" "$(printf '%s' "$out" | tr '\n' ' ' | tail -c 300)"
-            if out=$(dart pub add --dry-run "$p" 2>&1); then s=OK; else s=FAIL; fi
-            printf '::notice::hosted %s [%s]: %s\n' "$p" "$s" "$(printf '%s' "$out" | tr '\n' ' ' | tail -c 300)"
-          done
-
       # Failures are echoed as ::error:: annotations so they stay readable
       # through the public annotations API even when raw logs are private.
       - name: Dependencies
