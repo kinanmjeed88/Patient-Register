@@ -146,6 +146,9 @@ const List<String> _weekdayNames = [
 /// Arabic weekday of [day] — pass a Baghdad-local or date-only DateTime.
 String weekdayName(DateTime day) => _weekdayNames[day.weekday - 1];
 
+// Prescriptions print (Phase 6)
+const String previewA5 = 'معاينة وطباعة A5';
+
 /// Arabic label for an appointment status (DB values are English).
 String statusLabel(String status) {
   switch (status) {

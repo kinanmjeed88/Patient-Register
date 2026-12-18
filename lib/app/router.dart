@@ -86,7 +86,10 @@ GoRouter buildRouter(SupabaseClient client) {
             builder: (context, state) {
               final prescription = state.extra;
               if (prescription is PrescriptionSummary) {
-                return PrescriptionDetailsScreen(prescription: prescription);
+                return PrescriptionDetailsScreen(
+                  prescription: prescription,
+                  patientId: state.pathParameters['id']!,
+                );
               }
               return const Center(child: Text(notFound));
             },

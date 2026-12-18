@@ -1,15 +1,48 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:printing/printing.dart';
 
+import 'package:clinic_app/app/section_widgets.dart';
+import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+import 'package:clinic_app/features/prescriptions/ui/prescription_pdf.dart';
 
-/// Prescription details: numbered title, visit date and the drug list.
-/// Phase 6 adds the A5 preview/print/share actions here.
-class PrescriptionDetailsScreen extends StatelessWidget {
-  const PrescriptionDetailsScreen({super.key, required this.prescription});
+/// Prescription details: numbered title, visit date and the drug list,
+/// plus the A5 preview/print/share action (Phase 6).
+class PrescriptionDetailsScreen extends ConsumerWidget {
+  const PrescriptionDetailsScreen({
+    super.key,
+    required this.prescription,
+    required this.patientId,
+  });
 
   final PrescriptionSummary prescription;
+  final String patientId;
+
+  Future<void> _previewA5(BuildContext context, WidgetRef ref) async {
+    final patient =
+        ref.read(patientDetailsProvider(patientId)).valueOrNull;
+    if (patient == null) return;
+    try {
+      final bytes = await buildPrescriptionPdf(
+        prescription: prescription,
+        patient: patient,
+      );
+      await Printing.layoutPdf(
+        onLayout: (_) async => bytes,
+        documentName: 'prescription-${prescription.rxNumber}.pdf',
+      );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
 
   Widget _field(BuildContext context, String label, String value) {
     return Padding(
@@ -25,7 +58,9 @@ class PrescriptionDetailsScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final patient = ref.watch(patientDetailsProvider(patientId)).valueOrNull;
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -89,7 +124,21 @@ class PrescriptionDetailsScreen extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 24),
-        // Phase 6: FilledButton.icon «معاينة A5» -> PdfPreview(print/share).
+        FilledButton.icon(
+          onPressed:
+              patient == null ? null : () => _previewA5(context, ref),
+          icon: const Icon(Icons.print_outlined),
+          label: const Text(previewA5),
+        ),
+        const SizedBox(height: 8),
+        if (patient == null)
+          const SectionLoading()
+        else
+          Text(
+            '$patientLabel: ${patient.fullName} · '
+            '${formatAge(patient.dateOfBirth)}',
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
       ],
     );
   }
