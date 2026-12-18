@@ -59,8 +59,8 @@ jobs:
             # Two combined annotations: GitHub caps annotations per step at ~10.
             names=$(printf '%s\n' "$out" | grep -E "\(failed\)" | head -20 | tr '\n' '; ')
             printf '::error::FAILED TESTS: %s\n' "$names"
-            details=$(printf '%s\n' "$out" | grep -E "Expected:|Actual:|Which:|Exception|Timer|pending|pumpAndSettle|Warning: A call to tap|tests passed" | head -80 | tr '\n' ' | ' | cut -c1-3800)
-            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' | '); fi
-            printf '::error::TEST DETAILS: %s\n' "$details"
+            details=$(printf '%s\n' "$out" | grep -B25 -A45 '(failed)' | head -220 | tr '\n' ' | ' | cut -c1-3800)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -40 | tr '\n' ' | '); fi
+            printf '::error::TEST CONTEXT: %s\n' "$details"
             exit "$status"
           fi
