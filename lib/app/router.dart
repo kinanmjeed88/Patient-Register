@@ -8,6 +8,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/supabase_client.dart';
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
+import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
 import 'package:clinic_app/app/clinic_shell.dart';
 
 /// Re-evaluates go_router redirects whenever the Supabase session changes.
@@ -50,8 +51,7 @@ GoRouter buildRouter(SupabaseClient client) {
         routes: [
           GoRoute(
             path: '/',
-            builder: (context, state) =>
-                const Center(child: Text(dashboardTab)),
+            builder: (context, state) => const DashboardScreen(),
           ),
           GoRoute(
             path: '/patients',
@@ -59,9 +59,24 @@ GoRouter buildRouter(SupabaseClient client) {
                 const Center(child: Text(patientsTab)),
           ),
           GoRoute(
+            path: '/patients/new',
+            builder: (context, state) =>
+                const Center(child: Text(stubNewPatient)),
+          ),
+          GoRoute(
+            path: '/patients/:id',
+            builder: (context, state) =>
+                const Center(child: Text(stubPatientFile)),
+          ),
+          GoRoute(
             path: '/appointments',
             builder: (context, state) =>
                 const Center(child: Text(appointmentsTab)),
+          ),
+          GoRoute(
+            path: '/appointments/new',
+            builder: (context, state) =>
+                const Center(child: Text(stubNewAppointment)),
           ),
         ],
       ),

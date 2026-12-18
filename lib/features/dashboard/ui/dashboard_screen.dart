@@ -1,0 +1,399 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../core/errors.dart';
+import '../../../core/strings.dart';
+import '../../../core/time.dart';
+import '../../patients/providers/patients_providers.dart';
+import '../data/dashboard_repository.dart';
+import '../providers/dashboard_providers.dart';
+
+/// Dashboard (spec section 8): four stats, today's reminder banner and list,
+/// quick actions and a live patient search.
+class DashboardScreen extends ConsumerStatefulWidget {
+  const DashboardScreen({super.key});
+
+  @override
+  ConsumerState<DashboardScreen> createState() => _DashboardScreenState();
+}
+
+class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  Timer? _debounce;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+
+  void _onQueryChanged(String value) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() => _query = value);
+    });
+  }
+
+  Future<void> _refresh() async {
+    ref.invalidate(dashboardStatsProvider);
+    ref.invalidate(todayAppointmentsProvider);
+    ref.invalidate(patientsSearchProvider);
+  }
+
+  Future<void> _acknowledge(TodayAppointment appointment) async {
+    try {
+      await ref
+          .read(dashboardRepositoryProvider)
+          .acknowledgeReminder(appointment.id);
+      ref.invalidate(todayAppointmentsProvider);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
+  Future<void> _acknowledgeAll() async {
+    try {
+      await ref.read(dashboardRepositoryProvider).acknowledgeAllReminders();
+      ref.invalidate(todayAppointmentsProvider);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final statsAsync = ref.watch(dashboardStatsProvider);
+    final todayAsync = ref.watch(todayAppointmentsProvider);
+
+    final today = todayAsync.valueOrNull ?? const <TodayAppointment>[];
+    final pendingCount = today
+        .where((a) => a.countsAsVisitor && !a.reminderAcknowledged)
+        .length;
+
+    return RefreshIndicator(
+      onRefresh: _refresh,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          _StatsGrid(
+            statsAsync: statsAsync,
+            onRetry: () => ref.invalidate(dashboardStatsProvider),
+          ),
+          const SizedBox(height: 16),
+          if (pendingCount > 0) ...[
+            _ReminderBanner(
+              count: pendingCount,
+              onConfirmAll: _acknowledgeAll,
+            ),
+            const SizedBox(height: 16),
+          ],
+          _QuickActions(
+            onNewPatient: () => context.go('/patients/new'),
+            onBookAppointment: () => context.go('/appointments/new'),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            todayAppointmentsTitle,
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
+          const SizedBox(height: 8),
+          _TodayList(
+            async: todayAsync,
+            onRetry: () => ref.invalidate(todayAppointmentsProvider),
+            onTap: (a) => context.go('/patients/${a.patientId}'),
+            onAcknowledge: _acknowledge,
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            onChanged: _onQueryChanged,
+            decoration: const InputDecoration(
+              hintText: searchPatientsHint,
+              prefixIcon: Icon(Icons.search),
+            ),
+          ),
+          const SizedBox(height: 8),
+          _PatientResults(query: _query),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatsGrid extends StatelessWidget {
+  const _StatsGrid({required this.statsAsync, required this.onRetry});
+
+  final AsyncValue<DashboardStats> statsAsync;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return statsAsync.when(
+      loading: () => const _SectionLoading(),
+      error: (e, _) => SectionError(error: e, onRetry: onRetry),
+      data: (stats) {
+        final items = <(String, int)>[
+          (statsTotalPatients, stats.totalPatients),
+          (statsWeekPatients, stats.weekPatients),
+          (statsMonthPatients, stats.monthPatients),
+          (statsYearPatients, stats.yearPatients),
+        ];
+        return GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.9,
+          children: [
+            for (final (label, value) in items)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        '$value',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        label,
+                        style: Theme.of(context).textTheme.bodySmall,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _ReminderBanner extends StatelessWidget {
+  const _ReminderBanner({required this.count, required this.onConfirmAll});
+
+  final int count;
+  final VoidCallback onConfirmAll;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: Theme.of(context).colorScheme.primaryContainer,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              todayBannerText(count),
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: FilledButton.tonal(
+                onPressed: onConfirmAll,
+                child: const Text(confirmAllReminders),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickActions extends StatelessWidget {
+  const _QuickActions({
+    required this.onNewPatient,
+    required this.onBookAppointment,
+  });
+
+  final VoidCallback onNewPatient;
+  final VoidCallback onBookAppointment;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: FilledButton.icon(
+            onPressed: onNewPatient,
+            icon: const Icon(Icons.person_add),
+            label: const Text(newPatient),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: FilledButton.tonalIcon(
+            onPressed: onBookAppointment,
+            icon: const Icon(Icons.event),
+            label: const Text(bookAppointment),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TodayList extends StatelessWidget {
+  const _TodayList({
+    required this.async,
+    required this.onRetry,
+    required this.onTap,
+    required this.onAcknowledge,
+  });
+
+  final AsyncValue<List<TodayAppointment>> async;
+  final VoidCallback onRetry;
+  final ValueChanged<TodayAppointment> onTap;
+  final ValueChanged<TodayAppointment> onAcknowledge;
+
+  @override
+  Widget build(BuildContext context) {
+    return async.when(
+      loading: () => const _SectionLoading(),
+      error: (e, _) => SectionError(error: e, onRetry: onRetry),
+      data: (items) {
+        if (items.isEmpty) {
+          return const _EmptyBox(text: noAppointmentsToday);
+        }
+        return Column(
+          children: [
+            for (final a in items)
+              ListTile(
+                leading: Text(
+                  formatTime12(a.appointmentTime),
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                title: Text(a.patientName),
+                subtitle: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(a.patientPhone),
+                ),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(statusLabel(a.status)),
+                    if (!a.reminderAcknowledged) ...[
+                      const SizedBox(width: 4),
+                      IconButton(
+                        tooltip: confirmReminder,
+                        icon: const Icon(Icons.notifications_active_outlined),
+                        onPressed: () => onAcknowledge(a),
+                      ),
+                    ],
+                  ],
+                ),
+                onTap: () => onTap(a),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PatientResults extends ConsumerWidget {
+  const _PatientResults({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(patientsSearchProvider(query));
+    return async.when(
+      loading: () => const _SectionLoading(),
+      error: (e, _) => SectionError(
+        error: e,
+        onRetry: () => ref.invalidate(patientsSearchProvider(query)),
+      ),
+      data: (patients) {
+        if (patients.isEmpty) {
+          return const _EmptyBox(text: emptyList);
+        }
+        return Column(
+          children: [
+            for (final p in patients)
+              ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(p.fullName),
+                subtitle: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(p.phone),
+                ),
+                onTap: () => context.go('/patients/${p.id}'),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _SectionLoading extends StatelessWidget {
+  const _SectionLoading();
+
+  @override
+  Widget build(BuildContext context) {
+    return const Padding(
+      padding: EdgeInsets.all(24),
+      child: Center(child: CircularProgressIndicator()),
+    );
+  }
+}
+
+class _EmptyBox extends StatelessWidget {
+  const _EmptyBox({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Center(child: Text(text)),
+    );
+  }
+}
+
+/// Shared error block with a retry button (spec section 8).
+class SectionError extends StatelessWidget {
+  const SectionError({super.key, required this.error, required this.onRetry});
+
+  final Object error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(mapErrorToArabic(error), textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            FilledButton.tonal(
+              onPressed: onRetry,
+              child: const Text(retry),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

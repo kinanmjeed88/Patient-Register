@@ -39,6 +39,45 @@ const String dashboardTab = 'لوحة التحكم';
 const String patientsTab = 'قائمة المرضى';
 const String appointmentsTab = 'عرض المواعيد';
 
+// Dashboard (Phase 3)
+const String statsTotalPatients = 'إجمالي المرضى';
+const String statsWeekPatients = 'مراجعو هذا الأسبوع';
+const String statsMonthPatients = 'مراجعو هذا الشهر';
+const String statsYearPatients = 'مراجعو هذه السنة';
+const String todayAppointmentsTitle = 'مواعيد اليوم';
+const String confirmReminder = 'تأكيد التذكير';
+const String confirmAllReminders = 'تأكيد الكل';
+const String newPatient = 'مريض جديد';
+const String bookAppointment = 'حجز موعد';
+const String searchPatientsHint = 'بحث بالاسم أو الهاتف';
+
+// Route stubs replaced by the real screens in later phases
+const String stubNewPatient = 'شاشة «مريض جديد» — المرحلة 4';
+const String stubNewAppointment = 'شاشة «حجز موعد» — المرحلة 5';
+const String stubPatientFile = 'ملف المريض — المرحلة 4';
+const String noAppointmentsToday = 'لا مواعيد اليوم';
+
+/// Banner sentence: «لديك N مراجعين اليوم».
+String todayBannerText(int count) => 'لديك $count مراجعين اليوم';
+
+/// Arabic label for an appointment status (DB values are English).
+String statusLabel(String status) {
+  switch (status) {
+    case 'scheduled':
+      return 'مجدول';
+    case 'confirmed':
+      return 'مؤكد';
+    case 'completed':
+      return 'مكتمل';
+    case 'cancelled':
+      return 'ملغي';
+    case 'no_show':
+      return 'لم يحضر';
+    default:
+      return status;
+  }
+}
+
 /// Titles for prescription numbers: 1..10 use Arabic ordinal names,
 /// anything above uses "الوصفة رقم N" (spec section 3).
 String prescriptionTitle(int rxNumber) {
