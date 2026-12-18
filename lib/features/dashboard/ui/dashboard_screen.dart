@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:clinic_app/app/section_widgets.dart';
 import '../../../core/errors.dart';
 import '../../../core/strings.dart';
 import '../../../core/time.dart';
@@ -95,8 +96,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             const SizedBox(height: 16),
           ],
           _QuickActions(
-            onNewPatient: () => context.go('/patients/new'),
-            onBookAppointment: () => context.go('/appointments/new'),
+            onNewPatient: () => context.push('/patients/new'),
+            onBookAppointment: () => context.push('/appointments/new'),
           ),
           const SizedBox(height: 16),
           Text(
@@ -135,7 +136,7 @@ class _StatsGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return statsAsync.when(
-      loading: () => const _SectionLoading(),
+      loading: () => const SectionLoading(),
       error: (e, _) => SectionError(error: e, onRetry: onRetry),
       data: (stats) {
         final items = <(String, int)>[
@@ -265,11 +266,11 @@ class _TodayList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return async.when(
-      loading: () => const _SectionLoading(),
+      loading: () => const SectionLoading(),
       error: (e, _) => SectionError(error: e, onRetry: onRetry),
       data: (items) {
         if (items.isEmpty) {
-          return const _EmptyBox(text: noAppointmentsToday);
+          return const EmptyBox(text: noAppointmentsToday);
         }
         return Column(
           children: [
@@ -316,14 +317,14 @@ class _PatientResults extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(patientsSearchProvider(query));
     return async.when(
-      loading: () => const _SectionLoading(),
+      loading: () => const SectionLoading(),
       error: (e, _) => SectionError(
         error: e,
         onRetry: () => ref.invalidate(patientsSearchProvider(query)),
       ),
       data: (patients) {
         if (patients.isEmpty) {
-          return const _EmptyBox(text: emptyList);
+          return const EmptyBox(text: emptyList);
         }
         return Column(
           children: [
@@ -335,65 +336,11 @@ class _PatientResults extends ConsumerWidget {
                   textDirection: TextDirection.ltr,
                   child: Text(p.phone),
                 ),
-                onTap: () => context.go('/patients/${p.id}'),
+                onTap: () => context.push('/patients/${p.id}'),
               ),
           ],
         );
       },
-    );
-  }
-}
-
-class _SectionLoading extends StatelessWidget {
-  const _SectionLoading();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.all(24),
-      child: Center(child: CircularProgressIndicator()),
-    );
-  }
-}
-
-class _EmptyBox extends StatelessWidget {
-  const _EmptyBox({required this.text});
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Center(child: Text(text)),
-    );
-  }
-}
-
-/// Shared error block with a retry button (spec section 8).
-class SectionError extends StatelessWidget {
-  const SectionError({super.key, required this.error, required this.onRetry});
-
-  final Object error;
-  final VoidCallback onRetry;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.all(16),
-      child: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(mapErrorToArabic(error), textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            FilledButton.tonal(
-              onPressed: onRetry,
-              child: const Text(retry),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

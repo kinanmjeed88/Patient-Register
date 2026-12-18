@@ -55,10 +55,58 @@ const String searchPatientsHint = 'بحث بالاسم أو الهاتف';
 const String stubNewPatient = 'شاشة «مريض جديد» — المرحلة 4';
 const String stubNewAppointment = 'شاشة «حجز موعد» — المرحلة 5';
 const String stubPatientFile = 'ملف المريض — المرحلة 4';
+const String stubAppointmentDetails = 'تفاصيل الموعد — المرحلة 5';
 const String noAppointmentsToday = 'لا مواعيد اليوم';
 
 /// Banner sentence: «لديك N مراجعين اليوم».
 String todayBannerText(int count) => 'لديك $count مراجعين اليوم';
+
+// Patients (Phase 4)
+const String showInactive = 'إظهار المعطّلين';
+const String activeLabel = 'نشط';
+const String inactiveLabel = 'معطّل';
+const String newPatientTitle = 'مريض جديد';
+const String editPatient = 'تعديل بيانات المريض';
+const String fullNameLabel = 'الاسم الكامل';
+const String phoneLabel = 'الهاتف';
+const String dateOfBirthLabel = 'تاريخ الميلاد';
+const String genderLabel = 'الجنس';
+const String genderMale = 'ذكر';
+const String genderFemale = 'أنثى';
+const String addressLabel = 'العنوان';
+const String diseaseTypeLabel = 'نوع المرض';
+const String diagnosisDateLabel = 'تاريخ التشخيص';
+const String illnessDurationLabel = 'فترة المرض';
+const String notesLabel = 'الملاحظات';
+const String requiredField = 'هذا الحقل مطلوب';
+const String fullNameTooShort = 'الاسم الكامل حرفان على الأقل';
+const String continueAction = 'متابعة';
+const String notFound = 'غير موجود';
+const String dash = '—';
+const String tabFullData = 'البيانات الكاملة';
+const String tabRecords = 'السجلات الطبية';
+const String tabPrescriptions = 'الوصفات';
+const String firstVisitLabel = 'أول مراجعة';
+const String lastVisitLabel = 'آخر مراجعة';
+const String noVisits = 'لا توجد مراجعات';
+const String enableAction = 'تفعيل';
+const String disableAction = 'تعطيل';
+const String enableConfirm = 'هل تريد تفعيل هذا المريض؟';
+const String disableConfirm = 'هل تريد تعطيل هذا المريض؟';
+const String patientStatus = 'الحالة';
+const String visitDateLabel = 'تاريخ الزيارة';
+const String complaintLabel = 'الشكوى';
+const String diagnosisLabel = 'التشخيص';
+const String doseLabel = 'الجرعة';
+const String frequencyLabel = 'عدد المرات';
+const String durationLabel = 'المدة';
+const String instructionsLabel = 'التعليمات';
+
+/// Non-blocking duplicate-phone warning (spec section 8).
+String duplicatePhoneWarning(String name) => 'هذا الرقم مسجّل للمريض ($name). متابعة؟';
+
+/// «عدد الأدوية: N» for the prescription list subtitle.
+String medicationsCount(int count) => 'عدد الأدوية: $count';
 
 /// Arabic label for an appointment status (DB values are English).
 String statusLabel(String status) {

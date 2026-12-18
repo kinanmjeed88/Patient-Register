@@ -9,6 +9,11 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/supabase_client.dart';
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
+import 'package:clinic_app/features/patients/ui/patient_file_screen.dart';
+import 'package:clinic_app/features/patients/ui/patient_form_screen.dart';
+import 'package:clinic_app/features/patients/ui/patients_list_screen.dart';
+import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+import 'package:clinic_app/features/prescriptions/ui/prescription_details_screen.dart';
 import 'package:clinic_app/app/clinic_shell.dart';
 
 /// Re-evaluates go_router redirects whenever the Supabase session changes.
@@ -55,18 +60,33 @@ GoRouter buildRouter(SupabaseClient client) {
           ),
           GoRoute(
             path: '/patients',
-            builder: (context, state) =>
-                const Center(child: Text(patientsTab)),
+            builder: (context, state) => const PatientsListScreen(),
           ),
           GoRoute(
             path: '/patients/new',
-            builder: (context, state) =>
-                const Center(child: Text(stubNewPatient)),
+            builder: (context, state) => const PatientFormScreen(),
           ),
           GoRoute(
             path: '/patients/:id',
-            builder: (context, state) =>
-                const Center(child: Text(stubPatientFile)),
+            builder: (context, state) => PatientFileScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/edit',
+            builder: (context, state) => PatientFormScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/prescriptions/:rxId',
+            builder: (context, state) {
+              final prescription = state.extra;
+              if (prescription is PrescriptionSummary) {
+                return PrescriptionDetailsScreen(prescription: prescription);
+              }
+              return const Center(child: Text(notFound));
+            },
           ),
           GoRoute(
             path: '/appointments',
@@ -77,6 +97,11 @@ GoRouter buildRouter(SupabaseClient client) {
             path: '/appointments/new',
             builder: (context, state) =>
                 const Center(child: Text(stubNewAppointment)),
+          ),
+          GoRoute(
+            path: '/appointments/:id',
+            builder: (context, state) =>
+                const Center(child: Text(stubAppointmentDetails)),
           ),
         ],
       ),
