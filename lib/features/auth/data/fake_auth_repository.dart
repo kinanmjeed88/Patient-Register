@@ -16,13 +16,13 @@ class FakeAuthRepository implements AuthRepository {
 
   @override
   Future<void> signIn({required String email, required String password}) async {
+    lastEmail = email;
+    lastPassword = password;
     if (failNextSignIn) {
       failNextSignIn = false;
       throw AuthException('Invalid login credentials');
     }
     signedIn = true;
-    lastEmail = email;
-    lastPassword = password;
   }
 
   @override

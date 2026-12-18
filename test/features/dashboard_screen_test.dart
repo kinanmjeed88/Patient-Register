@@ -61,7 +61,24 @@ void main() {
 
     expect(find.text('10'), findsWidgets);
     expect(find.text(todayBannerText(1)), findsOneWidget);
-    expect(find.text('أحمد علي'), findsWidgets);
-    expect(find.text(formatTime12(now)), findsWidgets);
+
+    // The today rows sit below the fold in the dashboard ListView; scroll
+    // them into the mount window before asserting.
+    await tester.scrollUntilVisible(
+      find.text('أحمد علي'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    String allTexts() => tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data ?? '')
+        .join(' | ');
+
+    expect(find.text('أحمد علي'), findsWidgets,
+        reason: 'visible texts: ${allTexts()}');
+    expect(find.text(formatTime12(now)), findsWidgets,
+        reason: 'visible texts: ${allTexts()}');
   });
 }

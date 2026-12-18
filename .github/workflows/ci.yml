@@ -56,10 +56,11 @@ jobs:
           status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            names=$(printf '%s\n' "$out" | grep -E "\(failed\)" | head -10)
-            details=$(printf '%s\n' "$out" | grep -E "Expected:|Actual:|Which:|tests passed" | head -30)
-            lines=$(printf '%s\n%s' "$names" "$details")
-            if [ -z "$lines" ]; then lines=$(printf '%s\n' "$out" | tail -20); fi
-            printf '%s\n' "$lines" | sed 's/^/::error::test: /'
+            # Two combined annotations: GitHub caps annotations per step at ~10.
+            names=$(printf '%s\n' "$out" | grep -E "\(failed\)" | head -20 | tr '\n' '; ')
+            printf '::error::FAILED TESTS: %s\n' "$names"
+            details=$(printf '%s\n' "$out" | grep -E "Expected:|Actual:|Which:|Exception|Timer|pending|pumpAndSettle|Warning: A call to tap|tests passed" | head -80 | tr '\n' ' | ' | cut -c1-3800)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' | '); fi
+            printf '::error::TEST DETAILS: %s\n' "$details"
             exit "$status"
           fi

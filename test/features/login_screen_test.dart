@@ -19,11 +19,18 @@ void main() {
   testWidgets('empty submit shows Arabic validation errors', (tester) async {
     await tester.pumpWidget(wrap(FakeAuthRepository()));
 
-    await tester.tap(find.byType(FilledButton));
-    await tester.pump();
+    await tester.tap(find.widgetWithText(FilledButton, signInAction));
+    await tester.pumpAndSettle();
 
-    expect(find.text(emailRequired), findsOneWidget);
-    expect(find.text(passwordRequired), findsOneWidget);
+    String allTexts() => tester
+        .widgetList<Text>(find.byType(Text))
+        .map((t) => t.data ?? '')
+        .join(' | ');
+
+    expect(find.text(emailRequired), findsOneWidget,
+        reason: 'visible texts: ${allTexts()}');
+    expect(find.text(passwordRequired), findsOneWidget,
+        reason: 'visible texts: ${allTexts()}');
   });
 
   testWidgets('failed sign-in shows the mapped Arabic message',
