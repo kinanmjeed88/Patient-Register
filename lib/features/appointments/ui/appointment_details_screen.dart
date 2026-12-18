@@ -1,0 +1,163 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:clinic_app/app/section_widgets.dart';
+import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
+
+/// Appointment details (spec section 8): time, duration, status, patient
+/// link and the allowed status transitions (validated again by the DB).
+class AppointmentDetailsScreen extends ConsumerWidget {
+  const AppointmentDetailsScreen({super.key, required this.appointmentId});
+
+  final String appointmentId;
+
+  static const _scheduledActions = <String, String>{
+    'confirmed': confirmStatusAction,
+    'completed': completeAction,
+    'cancelled': cancelAction,
+    'no_show': noShowAction,
+  };
+  static const _confirmedActions = <String, String>{
+    'completed': completeAction,
+    'cancelled': cancelAction,
+    'no_show': noShowAction,
+  };
+
+  Future<void> _changeStatus(
+    BuildContext context,
+    WidgetRef ref,
+    String current,
+    String next,
+    String label,
+  ) async {
+    final proceed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(label),
+        content: Text(areYouSure),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (proceed != true) return;
+    try {
+      await ref
+          .read(appointmentsRepositoryProvider)
+          .updateStatus(appointmentId, status: next);
+      ref.read(appointmentsVersionProvider.notifier).state += 1;
+      ref.invalidate(dashboardStatsProvider);
+      ref.invalidate(todayAppointmentsProvider);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(appointmentDetailsProvider(appointmentId));
+
+    return async.when(
+      loading: () => const SectionLoading(),
+      error: (e, _) => SectionError(
+        error: e,
+        onRetry: () =>
+            ref.invalidate(appointmentDetailsProvider(appointmentId)),
+      ),
+      data: (details) {
+        if (details == null) return const EmptyBox(text: notFound);
+
+        final actions = details.status == 'scheduled'
+            ? _scheduledActions
+            : details.status == 'confirmed'
+                ? _confirmedActions
+                : const <String, String>{};
+
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              formatDateTime(details.appointmentTime),
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              '${weekdayName(toBaghdad(details.appointmentTime))} — ${durationMinutesText(details.durationMinutes)}',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Chip(label: Text(statusLabel(details.status))),
+            ),
+            const SizedBox(height: 8),
+            Card(
+              margin: EdgeInsets.zero,
+              child: ListTile(
+                leading: const Icon(Icons.person_outline),
+                title: Text(details.patientName),
+                subtitle: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(details.patientPhone),
+                ),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => context.push('/patients/${details.patientId}'),
+              ),
+            ),
+            if (details.notes != null && details.notes!.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(
+                '$notesLabel: ${details.notes}',
+                style: Theme.of(context).textTheme.bodyMedium,
+              ),
+            ],
+            const SizedBox(height: 20),
+            if (details.isClosed)
+              Text(
+                closedAppointment,
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else ...[
+              Text(
+                statusHeading,
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  for (final entry in actions.entries)
+                    FilledButton.tonal(
+                      onPressed: () => _changeStatus(
+                        context,
+                        ref,
+                        details.status,
+                        entry.key,
+                        entry.value,
+                      ),
+                      child: Text(entry.value),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+}

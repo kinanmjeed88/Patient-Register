@@ -7,6 +7,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/features/appointments/ui/appointment_details_screen.dart';
+import 'package:clinic_app/features/appointments/ui/appointment_form_screen.dart';
+import 'package:clinic_app/features/appointments/ui/appointments_list_screen.dart';
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
 import 'package:clinic_app/features/patients/ui/patient_file_screen.dart';
@@ -90,18 +93,17 @@ GoRouter buildRouter(SupabaseClient client) {
           ),
           GoRoute(
             path: '/appointments',
-            builder: (context, state) =>
-                const Center(child: Text(appointmentsTab)),
+            builder: (context, state) => const AppointmentsListScreen(),
           ),
           GoRoute(
             path: '/appointments/new',
-            builder: (context, state) =>
-                const Center(child: Text(stubNewAppointment)),
+            builder: (context, state) => const AppointmentFormScreen(),
           ),
           GoRoute(
             path: '/appointments/:id',
-            builder: (context, state) =>
-                const Center(child: Text(stubAppointmentDetails)),
+            builder: (context, state) => AppointmentDetailsScreen(
+              appointmentId: state.pathParameters['id']!,
+            ),
           ),
         ],
       ),

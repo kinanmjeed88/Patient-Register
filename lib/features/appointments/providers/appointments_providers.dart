@@ -9,6 +9,30 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
   (ref) => SupabaseAppointmentsRepository(ClinicSupabase.client),
 );
 
+/// Refresh token: bumped after any create/status change so day lists,
+/// details and the dashboard banners reload.
+final appointmentsVersionProvider = StateProvider<int>((ref) => 0);
+
+/// All appointments of a Baghdad day. The family key is `yyyy-MM-dd`.
+final appointmentsDayProvider =
+    FutureProvider.autoDispose.family<List<AppointmentListItem>, String>(
+  (ref, dayKey) {
+    ref.watch(appointmentsVersionProvider);
+    final parsed = DateTime.parse(dayKey);
+    final day = DateTime(parsed.year, parsed.month, parsed.day, 12);
+    return ref.watch(appointmentsRepositoryProvider).listDay(day);
+  },
+);
+
+/// One appointment by id (auto-disposed).
+final appointmentDetailsProvider =
+    FutureProvider.autoDispose.family<AppointmentDetails?, String>(
+  (ref, id) {
+    ref.watch(appointmentsVersionProvider);
+    return ref.watch(appointmentsRepositoryProvider).getById(id);
+  },
+);
+
 /// One patient's appointments for the file screen (auto-disposed).
 final patientAppointmentsProvider =
     FutureProvider.autoDispose.family<List<AppointmentSummary>, String>(

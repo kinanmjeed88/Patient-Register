@@ -108,6 +108,44 @@ String duplicatePhoneWarning(String name) => 'هذا الرقم مسجّل لل�
 /// «عدد الأدوية: N» for the prescription list subtitle.
 String medicationsCount(int count) => 'عدد الأدوية: $count';
 
+// Appointments (Phase 5)
+const String newAppointment = 'حجز موعد';
+const String patientLabel = 'المريض';
+const String selectPatientHint = 'ابحث بالاسم أو الهاتف لاختيار المريض';
+const String patientRequired = 'اختر المريض أولاً';
+const String dateAndTimeLabel = 'التاريخ والوقت';
+const String pickDateLabel = 'اضغط لاختيار التاريخ';
+const String pickTimeLabel = 'اضغط لاختيار الوقت';
+const String durationMinutesLabel = 'المدة (دقائق)';
+const String durationInvalid = 'أدخل مدة صحيحة بالدقائق (1–720)';
+const String dateTimeRequired = 'التاريخ والوقت مطلوبان';
+const String noAppointmentsDay = 'لا توجد مواعيد في هذا اليوم';
+const String todayAction = 'اليوم';
+const String prevDayTooltip = 'اليوم السابق';
+const String nextDayTooltip = 'اليوم التالي';
+const String statusHeading = 'الحالة';
+const String confirmStatusAction = 'تأكيد الموعد';
+const String completeAction = 'إكمال';
+const String cancelAction = 'إلغاء الموعد';
+const String noShowAction = 'غائب';
+const String closedAppointment = 'موعد منتهٍ — لا يمكن تعديله';
+const String areYouSure = 'هل أنت متأكد؟';
+const String addFirstPatient = 'لا يوجد مريض مناسب؟ أضف مريضاً جديداً';
+const String durationMinutesText(int minutes) => 'المدة: $minutes دقيقة';
+
+const List<String> _weekdayNames = [
+  'الاثنين',
+  'الثلاثاء',
+  'الأربعاء',
+  'الخميس',
+  'الجمعة',
+  'السبت',
+  'الأحد',
+];
+
+/// Arabic weekday of [day] — pass a Baghdad-local or date-only DateTime.
+String weekdayName(DateTime day) => _weekdayNames[day.weekday - 1];
+
 /// Arabic label for an appointment status (DB values are English).
 String statusLabel(String status) {
   switch (status) {
