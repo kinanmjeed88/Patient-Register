@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../app/theme.dart';
-import '../../core/errors.dart';
-import '../../core/strings.dart';
-import '../providers/auth_providers.dart';
+import 'package:clinic_app/app/theme.dart';
+import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 /// Email + password sign-in (spec section 8). Navigation after a successful
 /// sign-in happens through the router's session redirect.

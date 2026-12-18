@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import '../core/strings.dart';
+import 'package:clinic_app/core/strings.dart';
 
 /// Shown when `SUPABASE_URL` / `SUPABASE_ANON_KEY` are missing so the app
 /// never crashes on an unconfigured connection (spec section 7).

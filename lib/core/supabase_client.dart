@@ -16,7 +16,7 @@ class ClinicSupabase {
   /// Initializes the Supabase client; a no-op when not configured.
   static Future<void> initialize() async {
     if (!isConfigured) return;
-    await Supabase.initialize(url: url, anonKey: anonKey);
+    await Supabase.initialize(url: url, publishableKey: anonKey);
   }
 
   /// The shared client (only valid when [isConfigured] is `true`).

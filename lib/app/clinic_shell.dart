@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../core/errors.dart';
-import '../core/strings.dart';
-import '../features/auth/providers/auth_providers.dart';
+import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 /// Navigation host (spec section 8): NavigationBar on phones,
 /// NavigationRail from 840dp up, logout in the top app bar.

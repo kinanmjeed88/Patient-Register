@@ -5,10 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../core/strings.dart';
-import '../core/supabase_client.dart';
-import '../features/auth/ui/login_screen.dart';
-import 'clinic_shell.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/features/auth/ui/login_screen.dart';
+import 'package:clinic_app/app/clinic_shell.dart';
 
 /// Re-evaluates go_router redirects whenever the Supabase session changes.
 class AuthSessionNotifier extends ChangeNotifier {

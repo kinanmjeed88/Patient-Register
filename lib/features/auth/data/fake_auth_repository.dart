@@ -1,6 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-import 'auth_repository.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 
 /// In-memory fake for unit/widget tests (no network, no Supabase).
 class FakeAuthRepository implements AuthRepository {

@@ -1,5 +1,5 @@
-import 'strings.dart';
-import 'time.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/core/time.dart';
 
 /// Formats the age from [dateOfBirth] until [today] (a Baghdad calendar
 /// date), spec section 3:
