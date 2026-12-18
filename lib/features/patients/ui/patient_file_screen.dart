@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
@@ -117,13 +117,13 @@ class _PatientHeader extends ConsumerWidget {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignmentDirectional.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
                 child: Column(
-                  crossAxisAlignment: CrossAxisAlignmentDirectional.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       patient.fullName,
@@ -152,9 +152,9 @@ class _PatientHeader extends ConsumerWidget {
           const SizedBox(height: 8),
           if (hasVisits)
             Text(
-              '${firstVisitLabel}: ${patient.firstVisitDate != null ? formatDate(patient.firstVisitDate!) : dash}'
+              '$firstVisitLabel: ${patient.firstVisitDate != null ? formatDate(patient.firstVisitDate!) : dash}'
               '  ·  '
-              '${lastVisitLabel}: ${patient.lastVisitDate != null ? formatDate(patient.lastVisitDate!) : dash}',
+              '$lastVisitLabel: ${patient.lastVisitDate != null ? formatDate(patient.lastVisitDate!) : dash}',
               style: Theme.of(context).textTheme.bodySmall,
             )
           else
@@ -177,7 +177,7 @@ class _FullDataPanel extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignmentDirectional.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: Theme.of(context).textTheme.bodySmall),
           Text(value, style: Theme.of(context).textTheme.bodyLarge),
@@ -251,7 +251,7 @@ class _AppointmentsPanel extends ConsumerWidget {
               ListTile(
                 title: Text(formatDateTime(a.appointmentTime)),
                 subtitle: Column(
-                  crossAxisAlignment: CrossAxisAlignmentDirectional.start,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(statusLabel(a.status)),
                     if (a.notes != null && a.notes!.isNotEmpty)
@@ -290,9 +290,9 @@ class _RecordsPanel extends ConsumerWidget {
                 subtitle: Text(
                   [
                     if (r.complaint != null && r.complaint!.isNotEmpty)
-                      '${complaintLabel}: ${r.complaint}',
+                      '$complaintLabel: ${r.complaint}',
                     if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
-                      '${diagnosisLabel}: ${r.diagnosis}',
+                      '$diagnosisLabel: ${r.diagnosis}',
                   ].join('\n'),
                 ),
               ),

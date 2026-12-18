@@ -1,7 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:clinic_app/core/arabic_text.dart';
+import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/phone.dart';
-import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 
 /// Supabase implementation of [PatientsRepository].

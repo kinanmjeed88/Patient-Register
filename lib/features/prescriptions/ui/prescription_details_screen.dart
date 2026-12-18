@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
@@ -15,7 +15,7 @@ class PrescriptionDetailsScreen extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 4),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignmentDirectional.start,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(label, style: Theme.of(context).textTheme.bodySmall),
           Text(value, style: Theme.of(context).textTheme.bodyMedium),
@@ -45,7 +45,7 @@ class PrescriptionDetailsScreen extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.all(12),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignmentDirectional.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '${i + 1}. ${prescription.items[i].name}',
@@ -84,7 +84,7 @@ class PrescriptionDetailsScreen extends StatelessWidget {
             prescription.notes!.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
-            '${notesLabel}: ${prescription.notes}',
+            '$notesLabel: ${prescription.notes}',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
