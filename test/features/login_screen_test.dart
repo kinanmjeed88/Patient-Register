@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,16 +9,6 @@ import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
 
 void main() {
-  // Register Cairo before any test runs: google_fonts' system-fonts change
-  // notification must not land after a test disposes its widget tree
-  // ("An animation is still running even after the widget tree was disposed").
-  setUpAll(() async {
-    final loader = FontLoader('Cairo')
-      ..addFont(rootBundle.load('assets/google_fonts/Cairo-Regular.ttf'))
-      ..addFont(rootBundle.load('assets/google_fonts/Cairo-Bold.ttf'));
-    await loader.load();
-  });
-
   Widget wrap(FakeAuthRepository fake) => ProviderScope(
         overrides: [
           authRepositoryProvider.overrideWithValue(fake),

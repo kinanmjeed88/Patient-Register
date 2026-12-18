@@ -1,3 +1,5 @@
+import 'dart:io' show Platform;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -23,6 +25,21 @@ ThemeData buildClinicTheme() {
 }
 
 /// Bold heading style using the embedded Cairo-Bold.ttf (weight 700).
+/// Under `flutter test` google_fonts is skipped: its font registration posts
+/// a SystemFonts platform message that can land after a test disposes its
+/// widget tree and fail the run ("animation still running").
 TextStyle clinicHeading({double? fontSize, Color? color}) {
-  return GoogleFonts.cairo(fontWeight: FontWeight.w700, fontSize: fontSize, color: color);
+  if (Platform.environment.containsKey('FLUTTER_TEST')) {
+    return TextStyle(
+      fontFamily: 'Cairo',
+      fontWeight: FontWeight.w700,
+      fontSize: fontSize,
+      color: color,
+    );
+  }
+  return GoogleFonts.cairo(
+    fontWeight: FontWeight.w700,
+    fontSize: fontSize,
+    color: color,
+  );
 }
