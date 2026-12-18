@@ -1,5 +1,5 @@
-/// Central registry of every Arabic UI string in the app.
-/// Code, table/column names and technical comments stay English.
+// Central registry of every Arabic UI string in the app.
+// Code, table/column names and technical comments stay English.
 
 // App shell
 const String appTitle = 'العيادة';
