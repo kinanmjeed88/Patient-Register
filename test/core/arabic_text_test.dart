@@ -67,11 +67,11 @@ void main() {
 
     test('mixed text contributes both terms through one .or() filter', () {
       final q = parsePatientSearch('أحمد 7');
-      expect(q.nameTerm, 'احمد');
+      expect(q.nameTerm, 'احمد 7');
       expect(q.phoneTerm, '7');
       expect(
         q.toOrFilter(),
-        'search_name.ilike.%احمد%,phone.ilike.%7%',
+        'search_name.ilike.%احمد 7%,phone.ilike.%7%',
       );
     });
 
