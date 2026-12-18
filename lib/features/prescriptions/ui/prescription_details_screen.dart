@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
@@ -35,7 +34,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
       );
       await Printing.layoutPdf(
         onLayout: (_) async => bytes,
-        documentName: 'prescription-${prescription.rxNumber}.pdf',
+        name: 'prescription-${prescription.rxNumber}.pdf',
       );
     } catch (e) {
       if (!context.mounted) return;

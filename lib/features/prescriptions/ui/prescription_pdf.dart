@@ -64,7 +64,7 @@ Future<Uint8List> buildPrescriptionPdf({
                 style: pw.TextStyle(font: bold, fontSize: 11),
               ),
               pw.Text(
-                '${formatAge(patient.dateOfBirth)}',
+                formatAge(patient.dateOfBirth),
                 style: pw.TextStyle(font: regular, fontSize: 10),
               ),
               pw.SizedBox(height: 4),
