@@ -1,6 +1,4 @@
-import 'dart:ui' as ui;
-
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show FontLoader, rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,7 +14,7 @@ void main() {
   // notification must not land after a test disposes its widget tree
   // ("An animation is still running even after the widget tree was disposed").
   setUpAll(() async {
-    final loader = ui.FontLoader('Cairo')
+    final loader = FontLoader('Cairo')
       ..addFont(rootBundle.load('assets/google_fonts/Cairo-Regular.ttf'))
       ..addFont(rootBundle.load('assets/google_fonts/Cairo-Bold.ttf'));
     await loader.load();
