@@ -27,6 +27,25 @@ psql -d your_db -f supabase/tests/rls_check.sql         # اختبار RLS (ين
 psql -d your_db -f supabase/seed.sql                    # بيانات تجريبية فقط
 ```
 
+## تشغيل التطبيق
+
+```bash
+# 1) أنشئ ملف env.json المحلي (غير مُدرج في git) من النموذج:
+cp env.example.json env.json
+# ثم ضع فيه SUPABASE_URL و SUPABASE_ANON_KEY الحقيقيين
+
+# 2) شغّل:
+flutter pub get
+flutter run --dart-define-from-file=env.json
+```
+
+- إن كانت قيم env.json فارغة تُعرض شاشة «لم يتم ضبط الاتصال» بدل انهيار التطبيق.
+- خط Cairo (Regular وBold) مضمَّن داخل `assets/google_fonts/` ولا يُحمَّل من الإنترنت وقت التشغيل.
+- ملفات المنصات (android/windows/web): إن لم تكن موجودة أنشئها بـ
+  `flutter create --platforms=android,windows,web --org com.clinic --project-name clinic_app .`
+  (اسم الحزمة `clinic_app`، واسم العرض في أندرويد «العيادة»، و applicationId مؤقت:
+  `com.clinic.clinic_app`).
+
 ## الأمان
 
 - التطبيق يستخدم **anon key** فقط. ممنوع استخدام مفتاح خدمة الدور (service role) في التطبيق أو المستودع أو السجلات.
