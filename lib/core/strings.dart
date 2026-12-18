@@ -131,7 +131,7 @@ const String noShowAction = 'غائب';
 const String closedAppointment = 'موعد منتهٍ — لا يمكن تعديله';
 const String areYouSure = 'هل أنت متأكد؟';
 const String addFirstPatient = 'لا يوجد مريض مناسب؟ أضف مريضاً جديداً';
-const String durationMinutesText(int minutes) => 'المدة: $minutes دقيقة';
+String durationMinutesText(int minutes) => 'المدة: $minutes دقيقة';
 
 const List<String> _weekdayNames = [
   'الاثنين',
