@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/errors.dart';
+import '../core/strings.dart';
 
 /// Loading block used by list/detail sections.
 class SectionLoading extends StatelessWidget {
