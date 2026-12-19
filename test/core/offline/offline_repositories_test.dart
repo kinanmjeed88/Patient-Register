@@ -95,7 +95,7 @@ void main() {
         () async {
       final repo = OfflinePatientsRepository(patients, store, engine);
       patients.details['p1'] = const PatientDetails(
-          id: 'p1', fullName: 'زينب', phone: '+9647701112223');
+          id: 'p1', fullName: 'زينب', phone: '+9647701112223', isActive: true);
 
       expect((await repo.getById('p1'))?.fullName, 'زينب'); // seeds cache
       patients.failNetwork = true;

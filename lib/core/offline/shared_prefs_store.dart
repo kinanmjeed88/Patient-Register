@@ -70,7 +70,7 @@ class SharedPrefsOfflineStore implements OfflineStore {
   @override
   Future<List<PendingOp>> pendingOps() async {
     final prefs = await _prefsFuture;
-    final keys = _opKeys(prefs)..sort();
+    final keys = _opKeys(prefs).toList()..sort();
     return [
       for (final key in keys)
         PendingOp.fromJson(
