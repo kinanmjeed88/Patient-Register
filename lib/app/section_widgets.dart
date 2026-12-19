@@ -50,7 +50,7 @@ class SectionError extends StatelessWidget {
             const SizedBox(height: 8),
             FilledButton.tonal(
               onPressed: onRetry,
-              child: const Text(retry),
+              child: Text(retry),
             ),
           ],
         ),

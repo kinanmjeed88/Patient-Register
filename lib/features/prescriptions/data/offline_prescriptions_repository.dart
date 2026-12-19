@@ -1,0 +1,80 @@
+import 'package:clinic_app/core/errors.dart' show isLikelyNetworkError;
+import 'package:clinic_app/core/offline/offline_store.dart';
+import 'package:clinic_app/core/offline/sync_engine.dart';
+import 'package:clinic_app/core/offline/uuid_gen.dart';
+import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+
+/// Offline-first decorator for [PrescriptionsRepository]: reads fall back to
+/// the cache; creation is applied optimistically (with a provisional
+/// rx_number) and queued — the DB trigger assigns the definitive number.
+class OfflinePrescriptionsRepository implements PrescriptionsRepository {
+  OfflinePrescriptionsRepository(this._remote, this._store, this._engine);
+
+  final PrescriptionsRepository _remote;
+  final OfflineStore _store;
+  final SyncEngine _engine;
+
+  Future<List<Map<String, dynamic>>> _rows(String patientId) async {
+    final raw = await _store.getJson(OfflineCacheKeys.rxByPatient(patientId));
+    if (raw is List) {
+      return [for (final e in raw) Map<String, dynamic>.from(e as Map)];
+    }
+    return [];
+  }
+
+  @override
+  Future<List<PrescriptionSummary>> listForPatient(String patientId) async {
+    try {
+      final rows = await _remote.listForPatient(patientId);
+      await _store.putJson(
+        OfflineCacheKeys.rxByPatient(patientId),
+        [for (final r in rows) r.toJson()],
+      );
+      _engine.markOnline();
+      return rows;
+    } catch (error) {
+      if (!isLikelyNetworkError(error)) rethrow;
+      _engine.markReadFallback();
+      return [
+        for (final row in await _rows(patientId))
+          PrescriptionSummary.fromJson(row),
+      ];
+    }
+  }
+
+  @override
+  Future<PrescriptionSummary> create(PrescriptionDraft draft) async {
+    final effective = draft.assignedId == null
+        ? draft.copyWith(assignedId: newUuidV4())
+        : draft;
+
+    // Optimistic row with the provisional number (max cached + 1), like the
+    // DB trigger would assign. The sync re-inserts and the definitive number
+    // is corrected on the next online fetch.
+    final cached = await _rows(effective.patientId);
+    var provisional = 1;
+    for (final row in cached) {
+      final n = ((row['rx_number'] as num?) ?? 0).toInt();
+      if (n >= provisional) provisional = n + 1;
+    }
+    final optimistic = PrescriptionSummary(
+      id: effective.assignedId!,
+      rxNumber: provisional,
+      items: effective.items,
+      visitDate: effective.visitDate,
+      medicalRecordId: effective.medicalRecordId,
+      notes: effective.notes,
+      reviewAfter: effective.reviewAfter,
+    );
+    cached.add(optimistic.toJson());
+    await _store.putJson(OfflineCacheKeys.rxByPatient(effective.patientId), cached);
+
+    await _engine.enqueue(PendingOp(
+      id: newUuidV4(),
+      kind: OfflineOpKinds.prescriptionCreate,
+      payload: {'draft': effective.toJson()},
+      createdAt: DateTime.now().toUtc(),
+    ));
+    return optimistic;
+  }
+}

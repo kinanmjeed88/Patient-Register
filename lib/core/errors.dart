@@ -1,18 +1,20 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
-// User-facing Arabic messages (spec section 9). Never show raw error text.
-const String errUnexpected = 'حدث خطأ غير متوقع. حاول مجدداً';
-const String errNoInternet = 'لا يوجد اتصال بالإنترنت';
-const String errInvalidCredentials = 'البريد أو كلمة المرور غير صحيحة';
-const String errTimeBooked = 'هذا الوقت محجوز مسبقاً';
-const String errNoPermission = 'لا تملك صلاحية تنفيذ هذا الإجراء';
-const String errHasRelatedData = 'لا يمكن الحذف لوجود بيانات مرتبطة';
-const String errAlreadyRegistered = 'هذه البيانات مسجّلة مسبقاً';
-const String errInvalidValue = 'قيمة غير صالحة في أحد الحقول';
-const String errAppointmentInPast = 'لا يمكن الحجز في وقت ماضٍ';
-const String errInvalidTransition = 'لا يمكن تغيير الحالة بهذا الشكل';
-const String errAppointmentClosed = 'لا يمكن تعديل موعد منتهٍ';
-const String errPhoneInvalid = 'رقم الهاتف غير صالح';
+import 'package:clinic_app/core/settings.dart';
+
+// User-facing messages (spec section 9). Never show raw error text.
+String get errUnexpected => tr('حدث خطأ غير متوقع. حاول مجدداً', 'Something went wrong. Please try again');
+String get errNoInternet => tr('لا يوجد اتصال بالإنترنت', 'No internet connection');
+String get errInvalidCredentials => tr('البريد أو كلمة المرور غير صحيحة', 'Invalid email or password');
+String get errTimeBooked => tr('هذا الوقت محجوز مسبقاً', 'This time slot is already booked');
+String get errNoPermission => tr('لا تملك صلاحية تنفيذ هذا الإجراء', 'You do not have permission for this action');
+String get errHasRelatedData => tr('لا يمكن الحذف لوجود بيانات مرتبطة', 'Cannot delete: related data exists');
+String get errAlreadyRegistered => tr('هذه البيانات مسجّلة مسبقاً', 'This data already exists');
+String get errInvalidValue => tr('قيمة غير صالحة في أحد الحقول', 'Invalid value in one of the fields');
+String get errAppointmentInPast => tr('لا يمكن الحجز في وقت ماضٍ', 'Cannot book in the past');
+String get errInvalidTransition => tr('لا يمكن تغيير الحالة بهذا الشكل', 'Invalid status change');
+String get errAppointmentClosed => tr('لا يمكن تعديل موعد منتهٍ', 'Cannot modify a closed appointment');
+String get errPhoneInvalid => tr('رقم الهاتف غير صالح', 'Invalid phone number');
 
 /// Translates any error thrown by Supabase/network layers into a safe Arabic
 /// message. Raw error text is never surfaced to the user.
@@ -70,6 +72,9 @@ bool _looksLikeNetwork(String text) {
     'Connection closed',
     'Connection refused',
     'Connection reset',
+    'Connection timed out',
+    'HandshakeException',
+    'Network is unreachable',
     'NetworkException',
     'Internet connection',
   ];
@@ -77,4 +82,12 @@ bool _looksLikeNetwork(String text) {
     if (text.contains(m)) return true;
   }
   return false;
+}
+
+/// `true` when [error] looks like a connectivity problem. The offline layer
+/// uses this to fall back to the local cache and to keep writes queued.
+bool isLikelyNetworkError(Object error) {
+  if (error is AuthException) return _looksLikeNetwork(error.message);
+  if (error is PostgrestException) return _looksLikeNetwork(error.message);
+  return _looksLikeNetwork(error.toString());
 }

@@ -4,13 +4,17 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
+import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
+import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_lines.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 
 /// Patient file (spec section 8): fixed summary header + four tabs —
@@ -32,14 +36,14 @@ class PatientFileScreen extends ConsumerWidget {
       ),
       data: (patient) {
         if (patient == null) {
-          return const EmptyBox(text: notFound);
+          return EmptyBox(text: notFound);
         }
         return DefaultTabController(
           length: 4,
           child: Column(
             children: [
               _PatientHeader(patient: patient),
-              const Material(
+              Material(
                 child: TabBar(
                   isScrollable: true,
                   tabs: [
@@ -47,6 +51,7 @@ class PatientFileScreen extends ConsumerWidget {
                     Tab(text: navAppointments),
                     Tab(text: tabRecords),
                     Tab(text: tabPrescriptions),
+                    Tab(text: vitalsTitle),
                   ],
                 ),
               ),
@@ -57,6 +62,7 @@ class PatientFileScreen extends ConsumerWidget {
                     _AppointmentsPanel(patientId: patientId),
                     _RecordsPanel(patientId: patientId),
                     _PrescriptionsPanel(patientId: patientId),
+                    _VitalsPanel(patientId: patientId),
                   ],
                 ),
               ),
@@ -73,6 +79,40 @@ class _PatientHeader extends ConsumerWidget {
 
   final PatientDetails patient;
 
+  /// Hard delete (approved scope extension). FKs reject when the patient has
+  /// appointments or medical records -> errHasRelatedData.
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deletePatient),
+        content: Text(deletePatientConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(patientsRepositoryProvider).delete(patient.id);
+      ref.read(patientsListVersionProvider.notifier).state += 1;
+      ref.invalidate(patientsSearchProvider);
+      if (!context.mounted) return;
+      context.go('/patients');
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
   Future<void> _toggleActive(BuildContext context, WidgetRef ref) async {
     final active = patient.isActive;
     final confirmed = await showDialog<bool>(
@@ -83,11 +123,11 @@ class _PatientHeader extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(cancel),
+            child: Text(cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text(confirm),
+            child: Text(confirm),
           ),
         ],
       ),
@@ -143,6 +183,11 @@ class _PatientHeader extends ConsumerWidget {
                 onPressed: () =>
                     context.push('/patients/${patient.id}/edit'),
               ),
+              IconButton(
+                tooltip: deletePatient,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _delete(context, ref),
+              ),
               FilledButton.tonal(
                 onPressed: () => _toggleActive(context, ref),
                 child: Text(patient.isActive ? disableAction : enableAction),
@@ -188,42 +233,13 @@ class _FullDataPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Personal information contains only the user-defined fields (name and
+    // age are in the header): phone + address here.
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         _row(context, phoneLabel, patient.phone),
-        _row(
-          context,
-          dateOfBirthLabel,
-          patient.dateOfBirth == null
-              ? notRegistered
-              : '${formatDate(patient.dateOfBirth!)} — ${formatAge(patient.dateOfBirth)}',
-        ),
-        _row(
-          context,
-          genderLabel,
-          patient.gender == 'male'
-              ? genderMale
-              : patient.gender == 'female'
-                  ? genderFemale
-                  : notRegistered,
-        ),
         _row(context, addressLabel, patient.address ?? dash),
-        _row(context, diseaseTypeLabel, patient.diseaseType ?? dash),
-        _row(
-          context,
-          diagnosisDateLabel,
-          patient.diagnosisDate == null
-              ? dash
-              : formatDate(patient.diagnosisDate!),
-        ),
-        _row(context, illnessDurationLabel, patient.illnessDuration ?? dash),
-        _row(context, notesLabel, patient.notes ?? dash),
-        _row(
-          context,
-          patientStatus,
-          patient.isActive ? activeLabel : inactiveLabel,
-        ),
       ],
     );
   }
@@ -244,7 +260,7 @@ class _AppointmentsPanel extends ConsumerWidget {
         onRetry: () => ref.invalidate(patientAppointmentsProvider(patientId)),
       ),
       data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: emptyList);
+        if (items.isEmpty) return EmptyBox(text: emptyList);
         return ListView(
           children: [
             for (final a in items)
@@ -271,34 +287,94 @@ class _RecordsPanel extends ConsumerWidget {
 
   final String patientId;
 
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    MedicalRecordSummary record,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deleteRecord),
+        content: Text(deleteRecordConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(recordsRepositoryProvider).delete(record.id);
+      ref.invalidate(patientRecordsProvider(patientId));
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(patientRecordsProvider(patientId));
-    return async.when(
-      loading: () => const SectionLoading(),
-      error: (e, _) => SectionError(
-        error: e,
-        onRetry: () => ref.invalidate(patientRecordsProvider(patientId)),
-      ),
-      data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: emptyList);
-        return ListView(
-          children: [
-            for (final r in items)
-              ListTile(
-                title: Text(formatDate(r.visitDate)),
-                subtitle: Text(
-                  [
-                    if (r.complaint != null && r.complaint!.isNotEmpty)
-                      '$complaintLabel: ${r.complaint}',
-                    if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
-                      '$diagnosisLabel: ${r.diagnosis}',
-                  ].join('\n'),
-                ),
-              ),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () =>
+                  context.push('/patients/$patientId/records/new'),
+              icon: const Icon(Icons.add),
+              label: Text(addRecord),
+            ),
+          ),
+        ),
+        Expanded(
+          child: async.when(
+            loading: () => const SectionLoading(),
+            error: (e, _) => SectionError(
+              error: e,
+              onRetry: () => ref.invalidate(patientRecordsProvider(patientId)),
+            ),
+            data: (items) {
+              if (items.isEmpty) return EmptyBox(text: emptyList);
+              return ListView(
+                children: [
+                  for (final r in items)
+                    ListTile(
+                      title: Text(formatDate(r.visitDate)),
+                      subtitle: Text(
+                        [
+                          if (r.complaint != null && r.complaint!.isNotEmpty)
+                            '$complaintLabel: ${r.complaint}',
+                          if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
+                            '$diagnosisLabel: ${r.diagnosis}',
+                        ].join('\n'),
+                      ),
+                      trailing: IconButton(
+                        tooltip: deleteRecord,
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _confirmDelete(context, ref, r),
+                      ),
+                      onTap: () => context.push(
+                        '/patients/$patientId/records/${r.id}',
+                        extra: r,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -311,39 +387,240 @@ class _PrescriptionsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(patientPrescriptionsProvider(patientId));
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () =>
+                  context.push('/patients/$patientId/prescriptions/new'),
+              icon: const Icon(Icons.add),
+              label: Text(addPrescription),
+            ),
+          ),
+        ),
+        Expanded(
+          child: async.when(
+            loading: () => const SectionLoading(),
+            error: (e, _) => SectionError(
+              error: e,
+              onRetry: () =>
+                  ref.invalidate(patientPrescriptionsProvider(patientId)),
+            ),
+            data: (items) {
+              if (items.isEmpty) return EmptyBox(text: emptyList);
+              return ListView(
+                children: [
+                  for (final p in items)
+                    ListTile(
+                      title: Text(prescriptionTitle(p.rxNumber)),
+                      subtitle: Text(
+                        [
+                          formatDate(p.visitDate),
+                          medicationsCount(p.items.length),
+                          if (p.items.isNotEmpty)
+                            p.items
+                                .take(2)
+                                .map((item) => item.name)
+                                .join('، '),
+                        ].join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => context.push(
+                        '/patients/$patientId/prescriptions/${p.id}',
+                        extra: p,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Vitals tab (approved scope extension): the four fixed vital points with
+/// number-only entry. The values live for 24 hours and then read as zeros.
+class _VitalsPanel extends ConsumerStatefulWidget {
+  const _VitalsPanel({required this.patientId});
+
+  final String patientId;
+
+  @override
+  ConsumerState<_VitalsPanel> createState() => _VitalsPanelState();
+}
+
+class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
+  final _sys = TextEditingController();
+  final _dia = TextEditingController();
+  final _pr = TextEditingController();
+  final _spo2 = TextEditingController();
+  final _temp = TextEditingController();
+  bool _saving = false;
+  bool _seeded = false;
+
+  @override
+  void dispose() {
+    _sys.dispose();
+    _dia.dispose();
+    _pr.dispose();
+    _spo2.dispose();
+    _temp.dispose();
+    super.dispose();
+  }
+
+  void _seedFrom(VitalsSnapshot? row) {
+    if (_seeded) return;
+    _seeded = true;
+    final fresh = row == null || !row.isFresh(DateTime.now().toUtc())
+        ? null
+        : row;
+    _sys.text = fresh?.bpSys?.toString() ?? '';
+    _dia.text = fresh?.bpDia?.toString() ?? '';
+    _pr.text = fresh?.pr?.toString() ?? '';
+    _spo2.text = fresh?.spo2?.toString() ?? '';
+    _temp.text = fresh == null ? '' : formatTemp(fresh.temperature);
+  }
+
+  Future<void> _save() async {
+    setState(() => _saving = true);
+    try {
+      await ref.read(vitalsRepositoryProvider).save(VitalsDraft(
+            patientId: widget.patientId,
+            bpSys: int.tryParse(_sys.text.trim()),
+            bpDia: int.tryParse(_dia.text.trim()),
+            pr: int.tryParse(_pr.text.trim()),
+            spo2: int.tryParse(_spo2.text.trim()),
+            temperature: double.tryParse(_temp.text.trim()),
+          ));
+      ref.invalidate(patientVitalsProvider(widget.patientId));
+      if (!mounted) return;
+      setState(() => _seeded = false);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final async = ref.watch(patientVitalsProvider(widget.patientId));
     return async.when(
       loading: () => const SectionLoading(),
       error: (e, _) => SectionError(
         error: e,
-        onRetry: () => ref.invalidate(patientPrescriptionsProvider(patientId)),
+        onRetry: () =>
+            ref.invalidate(patientVitalsProvider(widget.patientId)),
       ),
-      data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: emptyList);
+      data: (row) {
+        _seedFrom(row);
+        final now = DateTime.now().toUtc();
+        final effective = (row ??
+                VitalsSnapshot(
+                  patientId: widget.patientId,
+                  measuredAt: now.subtract(VitalsSnapshot.freshness * 2),
+                ))
+            .effectiveAt(now);
         return ListView(
+          padding: const EdgeInsets.all(16),
           children: [
-            for (final p in items)
-              ListTile(
-                title: Text(prescriptionTitle(p.rxNumber)),
-                subtitle: Text(
-                  [
-                    formatDate(p.visitDate),
-                    medicationsCount(p.items.length),
-                    if (p.items.isNotEmpty)
-                      p.items
-                          .take(2)
-                          .map((item) => item.name)
-                          .join('، '),
-                  ].join(' · '),
-                ),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => context.push(
-                  '/patients/$patientId/prescriptions/${p.id}',
-                  extra: p,
-                ),
+            // The exact one-line strip of the printed sheet, left to right.
+            Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                vitalsLineText(effective),
+                style: Theme.of(context).textTheme.titleSmall,
               ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              row == null
+                  ? vitalsNone
+                  : '${vitalsLastMeasuredLabel}: ${formatDateTime(row.measuredAt)}'
+                      '${row.isFresh(now) ? '' : ' — $vitalsExpired'}',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            _numberRow(
+              label: '$sheetBpLabel ($sheetBpUnit)',
+              trailing: sheetBpUnit,
+              fields: [_sys, _dia],
+              divider: '/',
+            ),
+            _numberRow(
+              label: '$sheetPrLabel ($sheetPrUnit)',
+              trailing: sheetPrUnit,
+              fields: [_pr],
+            ),
+            _numberRow(
+              label: '$sheetSpo2Label ($sheetSpo2Unit)',
+              trailing: sheetSpo2Unit,
+              fields: [_spo2],
+            ),
+            _numberRow(
+              label: '$sheetTempLabel ($sheetTempUnit)',
+              trailing: sheetTempUnit,
+              fields: [_temp],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              vitalsNumbersHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _saving ? null : _save,
+              child: Text(save),
+            ),
           ],
         );
       },
+    );
+  }
+
+  /// One vital point as on the sheet: `Label: [n] [/ n] unit`, LTR.
+  Widget _numberRow({
+    required String label,
+    required String trailing,
+    required List<TextEditingController> fields,
+    String divider = '',
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            Text('$label:'),
+            const SizedBox(width: 8),
+            for (var i = 0; i < fields.length; i++) ...[
+              SizedBox(
+                width: 70,
+                child: TextField(
+                  controller: fields[i],
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              if (divider.isNotEmpty && i < fields.length - 1)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(divider),
+                ),
+            ],
+            const SizedBox(width: 6),
+            Text(trailing),
+          ],
+        ),
+      ),
     );
   }
 }

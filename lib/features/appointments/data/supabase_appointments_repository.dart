@@ -25,14 +25,7 @@ class SupabaseAppointmentsRepository implements AppointmentsRepository {
         .eq('patient_id', patientId)
         .order('appointment_time', ascending: false)
         .limit(limit);
-    return rows
-        .map((row) => AppointmentSummary(
-              id: row['id'] as String,
-              appointmentTime: DateTime.parse(row['appointment_time'] as String),
-              status: row['status'] as String,
-              notes: row['notes'] as String?,
-            ))
-        .toList();
+    return rows.map(AppointmentSummary.fromJson).toList();
   }
 
   @override
@@ -56,31 +49,14 @@ class SupabaseAppointmentsRepository implements AppointmentsRepository {
         .eq('id', id)
         .limit(1);
     if (rows.isEmpty) return null;
-    final row = rows.first;
-    final patient = row['patients'] as Map<String, dynamic>;
-    return AppointmentDetails(
-      id: row['id'] as String,
-      appointmentTime: DateTime.parse(row['appointment_time'] as String),
-      endsAt: DateTime.parse(row['ends_at'] as String),
-      status: row['status'] as String,
-      reminderAcknowledged: (row['reminder_acknowledged'] as bool?) ?? false,
-      patientId: row['patient_id'] as String,
-      patientName: patient['full_name'] as String,
-      patientPhone: patient['phone'] as String,
-      notes: row['notes'] as String?,
-    );
+    return AppointmentDetails.fromJson(_flatten(rows.first));
   }
 
   @override
   Future<void> create(AppointmentDraft draft) async {
-    await _db.from('appointments').insert({
-      'patient_id': draft.patientId,
-      'appointment_time': draft.appointmentTime.toUtc().toIso8601String(),
-      'ends_at': draft.endsAt.toUtc().toIso8601String(),
-      'status': draft.status,
-      if (draft.notes != null && draft.notes!.trim().isNotEmpty)
-        'notes': draft.notes!.trim(),
-    });
+    // toRow() includes the client-assigned id when present (offline-created
+    // rows keep their identity across sync).
+    await _db.from('appointments').insert(draft.toRow());
   }
 
   @override
@@ -88,17 +64,46 @@ class SupabaseAppointmentsRepository implements AppointmentsRepository {
     await _db.from('appointments').update({'status': status}).eq('id', id);
   }
 
-  AppointmentListItem _listItem(Map<String, dynamic> row) {
-    final patient = row['patients'] as Map<String, dynamic>;
-    return AppointmentListItem(
-      id: row['id'] as String,
-      appointmentTime: DateTime.parse(row['appointment_time'] as String),
-      endsAt: DateTime.parse(row['ends_at'] as String),
-      status: row['status'] as String,
-      patientId: row['patient_id'] as String,
-      patientName: patient['full_name'] as String,
-      patientPhone: patient['phone'] as String,
-      notes: row['notes'] as String?,
-    );
+  @override
+  Future<void> closeOverdue() async {
+    // One statement; the row trigger validates each scheduled/confirmed ->
+    // no_show transition (both are legal state-machine moves).
+    await _db
+        .from('appointments')
+        .update({'status': 'no_show'})
+        .lt('appointment_time', startOfDayUtc(DateTime.now()).toIso8601String())
+        .inFilter('status', ['scheduled', 'confirmed']);
   }
+
+  @override
+  Future<List<AppointmentListItem>> listByStatus({
+    required String status,
+    required DateTime from,
+    required DateTime to,
+    int limit = 200,
+  }) async {
+    final rows = await _db
+        .from('appointments')
+        .select(_withPatientColumns)
+        .eq('status', status)
+        .gte('appointment_time', from.toUtc().toIso8601String())
+        .lt('appointment_time', to.toUtc().toIso8601String())
+        .order('appointment_time', ascending: false)
+        .limit(limit);
+    return rows.map(_listItem).toList();
+  }
+
+  /// Flattens the embedded `patients(...)` join into the cache-friendly row.
+  Map<String, dynamic> _flatten(Map<String, dynamic> row) {
+    final patient = row['patients'] as Map<String, dynamic>;
+    return {
+      ...row,
+      'patient_name': patient['full_name'],
+      'patient_phone': patient['phone'],
+      'reminder_acknowledged': (row['reminder_acknowledged'] as bool?) ?? false,
+    };
+  }
+
+  AppointmentListItem _listItem(Map<String, dynamic> row) =>
+      AppointmentListItem.fromJson(_flatten(row));
 }

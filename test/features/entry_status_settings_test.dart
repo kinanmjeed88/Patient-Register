@@ -1,0 +1,326 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
+
+import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/offline/offline_store.dart';
+import 'package:clinic_app/core/offline/sync_engine.dart';
+import 'package:clinic_app/core/settings.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
+import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
+import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/appointments/ui/status_appointments_screen.dart';
+import 'package:clinic_app/features/patients/data/offline_patients_repository.dart';
+import 'package:clinic_app/features/prescriptions/data/fake_prescriptions_repository.dart';
+import 'package:clinic_app/features/prescriptions/data/offline_prescriptions_repository.dart';
+import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+import 'package:clinic_app/features/records/data/fake_records_repository.dart';
+import 'package:clinic_app/features/records/data/offline_records_repository.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
+import 'package:clinic_app/features/records/providers/records_providers.dart';
+import 'package:clinic_app/features/records/ui/record_form_screen.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/offline/offline_stubs.dart';
+
+void main() {
+  final visitDate = DateTime.utc(2026, 12, 1, 12);
+
+  group('age entry helpers (approved: numeric age, no DOB picker)', () {
+    test('yearsBetween counts full years from the birth date', () {
+      expect(
+          yearsBetween(DateTime.utc(2000, 5, 10),
+              today: DateTime.utc(2026, 5, 9)),
+          25);
+      expect(
+          yearsBetween(DateTime.utc(2000, 5, 10),
+              today: DateTime.utc(2026, 5, 10)),
+          26);
+    });
+
+    test('dateOfBirthFromAge stores Jan 1 of the birth year (app convention)',
+        () {
+      expect(dateOfBirthFromAge(30, today: DateTime.utc(2026, 12, 19)),
+          DateTime.utc(1996, 1, 1));
+    });
+  });
+
+  group('record entry contract (fake)', () {
+    test('save creates, edits and delete removes', () async {
+      final repo = FakeRecordsRepository();
+      final created = await repo.save(
+        MedicalRecordDraft(
+          patientId: 'p1',
+          visitDate: visitDate,
+          complaint: 'ألم',
+          diagnosis: 'التهاب',
+        ),
+      );
+      expect(created.id, isNotEmpty);
+      expect((await repo.listForPatient('p1')).single.complaint, 'ألم');
+
+      await repo.save(
+        MedicalRecordDraft(
+          id: created.id,
+          patientId: 'p1',
+          visitDate: visitDate,
+          complaint: 'محدّث',
+        ),
+      );
+      expect((await repo.listForPatient('p1')).single.complaint, 'محدّث');
+
+      await repo.delete(created.id);
+      expect(await repo.listForPatient('p1'), isEmpty);
+    });
+  });
+
+  group('prescription numbering contract (fake)', () {
+    test('rx numbers are per patient, growing from 1', () async {
+      final repo = FakePrescriptionsRepository();
+      PrescriptionDraft draft(String patientId) => PrescriptionDraft(
+            patientId: patientId,
+            medicalRecordId: 'r-$patientId',
+            visitDate: visitDate,
+            items: const [DrugItem(name: 'باراسيتامول')],
+          );
+
+      final a1 = await repo.create(draft('p1'));
+      final a2 = await repo.create(draft('p1'));
+      final b1 = await repo.create(draft('p2'));
+      expect([a1.rxNumber, a2.rxNumber, b1.rxNumber], [1, 2, 1]);
+    });
+  });
+
+  group('auto no-show roll (approved: after the day fully ends)', () {
+    test('closeOverdue flips yesterday\'s unhandled rows to no_show', () async {
+      final repo = FakeAppointmentsRepository(
+        items: [
+          AppointmentListItem(
+            id: 'old',
+            appointmentTime: DateTime.utc(2026, 12, 1, 10),
+            endsAt: DateTime.utc(2026, 12, 1, 10, 15),
+            status: 'scheduled',
+            patientId: 'p1',
+            patientName: 'أحمد',
+            patientPhone: '07701112223',
+          ),
+          AppointmentListItem(
+            id: 'handled',
+            appointmentTime: DateTime.utc(2026, 12, 1, 11),
+            endsAt: DateTime.utc(2026, 12, 1, 11, 15),
+            status: 'completed',
+            patientId: 'p1',
+            patientName: 'أحمد',
+            patientPhone: '07701112223',
+          ),
+        ],
+      );
+
+      await repo.closeOverdue();
+
+      final missed = await repo.listByStatus(
+        status: 'no_show',
+        from: DateTime.utc(2026, 11, 30),
+        to: DateTime.utc(2026, 12, 3),
+      );
+      expect(missed.map((a) => a.id), ['old']);
+    });
+  });
+
+  group('offline queueing for the entry-screen writes', () {
+    late InMemoryOfflineStore store;
+
+    setUp(() => store = InMemoryOfflineStore());
+
+    test('record save and delete are queued and optimistic', () async {
+      final stub = StubRecords()..failNetwork = true;
+      final engine = SyncEngine(store: store, handlers: {
+        OfflineOpKinds.recordSave: (op) async => stub.save(
+              MedicalRecordDraft.fromJson(
+                  Map<String, dynamic>.from(op.payload['draft'] as Map)),
+            ),
+        OfflineOpKinds.recordDelete: (op) async =>
+            stub.delete(op.payload['id'] as String),
+      });
+      final repo = OfflineRecordsRepository(stub, store, engine);
+
+      final saved = await repo.save(
+        MedicalRecordDraft(patientId: 'p1', visitDate: visitDate, complaint: 'س'),
+      );
+      expect((await repo.listForPatient('p1')).map((r) => r.id), [saved.id]);
+      expect(store.ops.map((o) => o.kind), [OfflineOpKinds.recordSave]);
+
+      await repo.delete(saved.id);
+      expect(await repo.listForPatient('p1'), isEmpty);
+      expect(store.ops.map((o) => o.kind),
+          [OfflineOpKinds.recordSave, OfflineOpKinds.recordDelete]);
+    });
+
+    test('prescription create is queued with a provisional number', () async {
+      final stub = StubPrescriptions()..failNetwork = true;
+      final engine = SyncEngine(store: store, handlers: {
+        OfflineOpKinds.prescriptionCreate: (op) async => stub.create(
+              PrescriptionDraft.fromJson(
+                  Map<String, dynamic>.from(op.payload['draft'] as Map)),
+            ),
+      });
+      final repo = OfflinePrescriptionsRepository(stub, store, engine);
+
+      final created = await repo.create(
+        PrescriptionDraft(
+          patientId: 'p1',
+          medicalRecordId: 'r1',
+          visitDate: visitDate,
+          items: const [DrugItem(name: 'باراسيتامول')],
+        ),
+      );
+      expect(created.rxNumber, 1);
+      expect((await repo.listForPatient('p1')).single.rxNumber, 1);
+      expect(store.ops.single.kind, OfflineOpKinds.prescriptionCreate);
+    });
+
+    test('patient delete is queued and hides the row optimistically', () async {
+      final stub = StubPatients()..failNetwork = true;
+      final engine = SyncEngine(store: store, handlers: {
+        OfflineOpKinds.patientDelete: (op) async =>
+            stub.delete(op.payload['id'] as String),
+      });
+      final repo = OfflinePatientsRepository(stub, store, engine);
+
+      await repo.delete('p1');
+      expect(store.ops.single.kind, OfflineOpKinds.patientDelete);
+    });
+  });
+
+  group('settings + fixed error list', () {
+    test('loadFrom and applySetting persist language and theme', () async {
+      SharedPreferences.setMockInitialValues(
+          {'app_locale': 'en', 'theme_mode': 'dark'});
+      final prefs = await SharedPreferences.getInstance();
+      AppSettings.loadFrom(prefs);
+      expect(AppSettings.localeCode, 'en');
+      expect(AppSettings.themeMode, ThemeMode.dark);
+
+      await applySetting(localeCode: 'ar', themeMode: ThemeMode.light);
+      expect(AppSettings.localeCode, 'ar');
+      expect(
+          (await SharedPreferences.getInstance()).getString('app_locale'), 'ar');
+    });
+
+    test('FK and uniqueness errors map to the approved Arabic strings', () {
+      expect(mapErrorToArabic(PostgrestException(code: '23503', message: 'x')),
+          errHasRelatedData);
+      expect(mapErrorToArabic(PostgrestException(code: '23505', message: 'x')),
+          errAlreadyRegistered);
+    });
+  });
+
+  group('entry screens smoke', () {
+    testWidgets('record form saves through the repository', (tester) async {
+      final fake = FakeRecordsRepository();
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            // The app renders forms inside the clinic shell's Scaffold;
+            // mirror that ancestor here.
+            builder: (context, state) =>
+                const Scaffold(body: RecordFormScreen(patientId: 'p1')),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recordsRepositoryProvider.overrideWithValue(fake),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      // Surface any build exception as a short message (full dumps truncate).
+      void check(Object? error, String stage) {
+        if (error == null) return;
+        final text = '$error';
+        final line = text
+            .split('\n')
+            .firstWhere(
+              (l) =>
+                  l.contains('Failed assertion') ||
+                  l.contains('Exception') ||
+                  l.contains('Error'),
+              orElse: () => text.substring(
+                  0, text.length < 200 ? text.length : 200),
+            );
+        fail('form $stage: $line');
+      }
+
+      check(tester.takeException(), 'build');
+
+      if (find.text(save).evaluate().isEmpty) {
+        await tester.scrollUntilVisible(
+          find.text(save),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+      check(tester.takeException(), 'save');
+
+      expect(find.text(visitDateLabel), findsNothing); // form popped
+      final saved = await fake.listForPatient('p1');
+      expect(saved, hasLength(1));
+    });
+
+    testWidgets('status list shows the cancelled names', (tester) async {
+      final fake = FakeAppointmentsRepository(
+        items: [
+          AppointmentListItem(
+            id: 'a1',
+            appointmentTime: DateTime.utc(2026, 12, 2, 10),
+            endsAt: DateTime.utc(2026, 12, 2, 10, 15),
+            status: 'cancelled',
+            patientId: 'p1',
+            patientName: 'أحمد علي',
+            patientPhone: '07701112223',
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            appointmentsRepositoryProvider.overrideWithValue(fake),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: StatusAppointmentsScreen(
+                status: 'cancelled',
+                period: 'month',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('أحمد علي'), findsOneWidget);
+    });
+  });
+}
