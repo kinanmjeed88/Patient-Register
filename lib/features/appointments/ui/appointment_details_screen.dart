@@ -16,13 +16,13 @@ class AppointmentDetailsScreen extends ConsumerWidget {
 
   final String appointmentId;
 
-  static const _scheduledActions = <String, String>{
+  static final _scheduledActions = <String, String>{
     'confirmed': confirmStatusAction,
     'completed': completeAction,
     'cancelled': cancelAction,
     'no_show': noShowAction,
   };
-  static const _confirmedActions = <String, String>{
+  static final _confirmedActions = <String, String>{
     'completed': completeAction,
     'cancelled': cancelAction,
     'no_show': noShowAction,

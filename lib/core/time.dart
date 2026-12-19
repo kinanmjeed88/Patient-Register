@@ -1,6 +1,8 @@
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'settings.dart';
+
 /// The clinic time zone: all times are stored as UTC (`timestamptz`) and
 /// displayed/calculated in Asia/Baghdad through this file only.
 const String clinicTimeZone = 'Asia/Baghdad';

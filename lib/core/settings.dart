@@ -3,7 +3,7 @@
 // active locale is read from the global below; the Riverpod providers drive
 // widget rebuilds when a setting changes.
 
-import 'package:flutter/material.dart' show ThemeMode;
+import 'package:material_ui/material_ui.dart' show ThemeMode;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
