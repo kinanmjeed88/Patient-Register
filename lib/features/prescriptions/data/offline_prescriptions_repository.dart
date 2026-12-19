@@ -69,12 +69,14 @@ class OfflinePrescriptionsRepository implements PrescriptionsRepository {
     cached.add(optimistic.toJson());
     await _store.putJson(OfflineCacheKeys.rxByPatient(effective.patientId), cached);
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.prescriptionCreate,
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store,
+        [OfflineCacheKeys.rxByPatient(effective.patientId)]);
     return optimistic;
   }
 }

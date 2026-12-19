@@ -126,6 +126,34 @@ void main() {
       final found = await repo.findByPhone('0770 123 4567');
       expect(found?.id, 'p1');
     });
+
+    test('a rejected delete rolls the optimistic hide back and throws',
+        () async {
+      // The remote rejects the delete (e.g. FK restrict 23503): the call
+      // must surface the error and undo the cached hide — never fake success.
+      final localStore = InMemoryOfflineStore();
+      final localPatients = StubPatients();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.patientDelete: (op) async {
+          throw StateError('fk-reject');
+        },
+      });
+      final repo =
+          OfflinePatientsRepository(localPatients, localStore, localEngine);
+      localPatients.listRows.add(const PatientSummary(
+          id: 'p1', fullName: 'أ', phone: '+9647701112223'));
+      await repo.list();
+      localPatients.failNetwork = true;
+
+      await expectLater(repo.delete('p1'), throwsA(isA<StateError>()));
+
+      final rows = await repo.list(includeInactive: true);
+      expect(rows.single.id, 'p1'); // optimistic hide rolled back
+      final pending = await localStore.pendingOps();
+      expect(pending.single.kind, OfflineOpKinds.patientDelete);
+      expect(pending.single.blocked, isTrue); // kept for retry/discard
+      expect(pending.single.lastError, isNotEmpty);
+    });
   });
 
   group('OfflineAppointmentsRepository', () {

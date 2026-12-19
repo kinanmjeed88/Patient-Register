@@ -42,12 +42,13 @@ class OfflineVitalsRepository implements VitalsRepository {
     final snapshot = draft.toSnapshot();
     await _store.putJson(_key(draft.patientId), snapshot.toJson());
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.vitalsSave,
       payload: {'draft': draft.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, [_key(draft.patientId)]);
     return snapshot;
   }
 }

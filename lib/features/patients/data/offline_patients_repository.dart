@@ -169,12 +169,14 @@ class OfflinePatientsRepository implements PatientsRepository {
     };
     await _mergeRow(optimistic);
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.patientSave,
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(
+        result, _store, [OfflineCacheKeys.patientsIndex()]);
     return PatientSummary.fromJson(optimistic);
   }
 
@@ -188,27 +190,32 @@ class OfflinePatientsRepository implements PatientsRepository {
     }
     await _writeIndex(rows);
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.patientSetActive,
       payload: {'id': id, 'active': active},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(
+        result, _store, [OfflineCacheKeys.patientsIndex()]);
   }
 
   @override
   Future<void> delete(String id) async {
     // Optimistic: hide the row immediately; the FK restrict (23503) is
-    // re-checked by the database when the queued delete syncs.
+    // re-checked by the database (immediately when online) and the optimistic
+    // hide is rolled back when the delete is rejected.
     final rows = await _index();
     rows.removeWhere((row) => row['id'] == id);
     await _writeIndex(rows);
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.patientDelete,
       payload: {'id': id},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(
+        result, _store, [OfflineCacheKeys.patientsIndex()]);
   }
 }

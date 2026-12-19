@@ -286,6 +286,21 @@ String get savedLocallyMessage => tr('تم الحفظ محلياً — سيُر�
 String pendingOpsText(int count) =>
     tr('عمليات بانتظار المزامنة: $count', 'Pending sync operations: $count');
 
+/// «عمليات مرفوضة: N» / "Rejected operations: N".
+String failedOpsText(int count) =>
+    tr('عمليات مرفوضة: $count', 'Rejected operations: $count');
+
+/// Dialog title for the failed-op recovery choices.
+String get failedOpTitle =>
+    tr('عملية مزامنة مرفوضة', 'Sync operation rejected');
+
+/// «تجاهل» the blocked (rejected) ops permanently.
+String get discardFailedAction => tr('تجاهل الفاشلة', 'Discard failed');
+
+/// «إعادة المحاولة» the blocked (rejected) ops.
+String get retryFailedAction =>
+    tr('إعادة المحاولة', 'Retry');
+
 // Settings
 String get themeHeading => tr('المظهر', 'Appearance');
 String get lightMode => tr('الوضع النهاري', 'Light mode');

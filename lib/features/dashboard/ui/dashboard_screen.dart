@@ -86,14 +86,47 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   Future<void> _syncNow() async {
     final engine = ref.read(syncEngineProvider);
-    await engine.flush();
+    if (engine.status.failedCount > 0) {
+      // Rejected ops need an explicit user decision: retry them or let
+      // them go («تجاهل») — they are never dropped silently.
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(failedOpTitle),
+          content: Text(engine.status.lastError ?? ''),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'discard'),
+              child: Text(discardFailedAction),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'retry'),
+              child: Text(retryFailedAction),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(context, 'cancel'),
+              child: Text(cancelLabel),
+            ),
+          ],
+        ),
+      );
+      if (choice == 'discard') {
+        await engine.discardFailed();
+      } else if (choice == 'retry') {
+        await engine.retryFailed();
+      } else {
+        return;
+      }
+    } else {
+      await engine.flush();
+    }
     ref.invalidate(dashboardStatsProvider);
     ref.invalidate(todayAppointmentsProvider);
     if (!mounted) return;
+    final settled =
+        engine.status.pendingCount == 0 && engine.status.failedCount == 0;
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(engine.status.pendingCount == 0 ? syncDone : syncStillPending),
-      ),
+      SnackBar(content: Text(settled ? syncDone : syncStillPending)),
     );
   }
 
@@ -393,6 +426,7 @@ class _OfflineBanner extends ConsumerWidget {
     final lines = <String>[
       if (!status.isOnline) offlineBanner,
       if (status.pendingCount > 0) pendingOpsText(status.pendingCount),
+      if (status.failedCount > 0) failedOpsText(status.failedCount),
       if (status.lastError != null) status.lastError!,
     ];
 
@@ -405,7 +439,14 @@ class _OfflineBanner extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          Icon(Icons.cloud_off, color: theme.colorScheme.onErrorContainer),
+          Icon(
+            status.isOnline
+                ? (status.failedCount > 0
+                    ? Icons.sync_problem
+                    : Icons.cloud_queue)
+                : Icons.cloud_off,
+            color: theme.colorScheme.onErrorContainer,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Column(

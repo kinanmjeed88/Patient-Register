@@ -50,6 +50,7 @@ class PendingOp {
     required this.createdAt,
     this.attempts = 0,
     this.lastError,
+    this.blocked = false,
   });
 
   factory PendingOp.fromJson(Map<String, dynamic> json) => PendingOp(
@@ -59,6 +60,7 @@ class PendingOp {
         createdAt: DateTime.parse(json['created_at'] as String),
         attempts: (json['attempts'] as num?)?.toInt() ?? 0,
         lastError: json['last_error'] as String?,
+        blocked: json['blocked'] as bool? ?? false,
       );
 
   final String id;
@@ -74,13 +76,20 @@ class PendingOp {
   /// Arabic, safe-to-show message of the last failed attempt (never raw).
   final String? lastError;
 
-  PendingOp copyWith({int? attempts, String? lastError}) => PendingOp(
+  /// A business failure (e.g. FK restrict) blocks the op: it stays queued
+  /// but is skipped by automatic syncs until the user retries or discards
+  /// it — one bad op must never poison the whole queue again.
+  final bool blocked;
+
+  PendingOp copyWith({int? attempts, String? lastError, bool? blocked}) =>
+      PendingOp(
         id: id,
         kind: kind,
         payload: payload,
         createdAt: createdAt,
         attempts: attempts ?? this.attempts,
         lastError: lastError ?? this.lastError,
+        blocked: blocked ?? this.blocked,
       );
 
   Map<String, dynamic> toJson() => {
@@ -90,6 +99,7 @@ class PendingOp {
         'created_at': createdAt.toIso8601String(),
         'attempts': attempts,
         'last_error': lastError,
+        'blocked': blocked,
       };
 }
 
@@ -117,15 +127,56 @@ class SyncStatus {
   const SyncStatus({
     required this.isOnline,
     required this.pendingCount,
+    this.failedCount = 0,
     this.lastError,
   });
 
   final bool isOnline;
   final int pendingCount;
 
+  /// Ops rejected by a business rule: skipped until retried or discarded.
+  final int failedCount;
+
   /// Arabic message of the last failed sync (shown in the banner, if any).
   final String? lastError;
 
   /// The dashboard banner is visible whenever data may be stale.
-  bool get showBanner => !isOnline || pendingCount > 0;
+  bool get showBanner => !isOnline || pendingCount > 0 || failedCount > 0;
+}
+
+/// Fate of one enqueued operation after the engine's immediate attempt.
+enum OpSyncState {
+  /// The remote accepted it; the op left the queue.
+  synced,
+
+  /// Network trouble: the op waits in the queue for the next flush.
+  queued,
+
+  /// A business rule rejected it (e.g. FK restrict); the op is blocked and
+  /// the caller must roll its optimistic patch back and surface the error.
+  rejected,
+}
+
+class OpResult {
+  const OpResult(this.state, {this.error});
+
+  final OpSyncState state;
+
+  /// The original error object of a [OpSyncState.rejected] result (raw;
+  /// callers map it through `mapErrorToArabic` before showing anything).
+  final Object? error;
+}
+
+/// Rolls the optimistic cache back and surfaces the remote rejection: call
+/// after `engine.enqueue` with the cache keys the write had patched.
+Future<void> throwIfRejected(
+  OpResult result,
+  OfflineStore store,
+  List<String> cacheKeys,
+) async {
+  if (result.state != OpSyncState.rejected) return;
+  for (final key in cacheKeys) {
+    await store.putJson(key, null);
+  }
+  throw result.error!;
 }

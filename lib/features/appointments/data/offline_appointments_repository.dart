@@ -198,12 +198,17 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
       ).toJson());
     }
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.appointmentCreate,
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, [
+      OfflineCacheKeys.apptsByPatient(effective.patientId),
+      OfflineCacheKeys.apptDay(dayKeyOf(effective.appointmentTime)),
+      OfflineCacheKeys.dashToday(),
+    ]);
   }
 
   @override
@@ -217,12 +222,17 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
       await _patchRow(key, id, patch);
     }
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.appointmentStatus,
       payload: {'id': id, 'status': status},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, [
+      OfflineCacheKeys.apptById(id),
+      OfflineCacheKeys.dashToday(),
+      ...manifest,
+    ]);
   }
 
   @override

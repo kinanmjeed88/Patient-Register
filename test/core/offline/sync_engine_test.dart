@@ -54,24 +54,116 @@ void main() {
     expect(engine.status.pendingCount, 2);
   });
 
-  test('business failure records an Arabic message and stops the run',
+  test('a business failure blocks the op and lets the batch continue',
       () async {
     await store.enqueue(op('1', 'a'));
     await store.enqueue(op('2', 'a'));
+    await store.enqueue(op('3', 'a'));
+    final seen = <String>[];
     final engine = SyncEngine(store: store, handlers: {
       'a': (o) async {
-        throw Exception('raw-never-shown');
+        if (o.id == '1') throw Exception('raw-never-shown');
+        seen.add(o.id);
       },
     });
 
     await engine.flush();
 
     final pending = await store.pendingOps();
-    expect(pending.map((o) => o.id), ['1', '2']);
-    expect(pending.first.attempts, 1);
-    expect(pending.first.lastError, isNot(contains('raw-never-shown')));
-    expect(pending.first.lastError, isNotEmpty);
+    // Op 1 is blocked; ops 2 and 3 still synced in order — one bad op
+    // must never poison the queue again.
+    expect(seen, ['2', '3']);
+    expect(pending.map((o) => o.id), ['1']);
+    expect(pending.single.blocked, isTrue);
+    expect(pending.single.attempts, 1);
+    expect(pending.single.lastError, isNot(contains('raw-never-shown')));
+    expect(pending.single.lastError, isNotEmpty);
     expect(engine.status.isOnline, isTrue);
+    expect(engine.status.pendingCount, 0);
+    expect(engine.status.failedCount, 1);
+  });
+
+  test('blocked ops are skipped by later flushes but stay queued', () async {
+    await store.enqueue(op('1', 'a'));
+    await store.enqueue(op('2', 'a'));
+    final seen = <String>[];
+    final engine = SyncEngine(store: store, handlers: {
+      'a': (o) async {
+        if (o.id == '1') throw Exception('still-bad');
+        seen.add(o.id);
+      },
+    });
+    await engine.flush();
+    expect(seen, ['2']);
+
+    await engine.flush(); // second run must not touch the blocked op
+
+    final pending = await store.pendingOps();
+    expect(pending.single.id, '1');
+    expect(pending.single.attempts, 1); // not retried automatically
+    expect(seen, ['2']);
+  });
+
+  test('retryFailed re-queues blocked ops and can clear them', () async {
+    await store.enqueue(op('1', 'a'));
+    var bad = true;
+    final seen = <String>[];
+    final engine = SyncEngine(store: store, handlers: {
+      'a': (o) async {
+        if (bad) {
+          bad = false;
+          throw Exception('transient-reject');
+        }
+        seen.add(o.id);
+      },
+    });
+    await engine.flush();
+    expect(engine.status.failedCount, 1);
+
+    await engine.retryFailed();
+
+    expect(seen, ['1']);
+    expect(await store.pendingOps(), isEmpty);
+    expect(engine.status.failedCount, 0);
+  });
+
+  test('discardFailed drops blocked ops and clears the last error', () async {
+    await store.enqueue(op('1', 'a'));
+    await store.enqueue(op('2', 'a'));
+    final engine = SyncEngine(store: store, handlers: {
+      'a': (o) async {
+        if (o.id == '1') throw Exception('rejected');
+      },
+    });
+    await engine.flush();
+    expect(engine.status.failedCount, 1);
+    expect(engine.status.lastError, isNotNull);
+
+    await engine.discardFailed();
+
+    expect(await store.pendingOps(), isEmpty);
+    expect(engine.status.failedCount, 0);
+    expect(engine.status.lastError, isNull);
+  });
+
+  test('enqueue reports the fate of the op it queued', () async {
+    var bad = true;
+    final engine = SyncEngine(store: store, handlers: {
+      'a': (o) async {
+        if (bad) {
+          bad = false;
+          throw Exception('rejected-now');
+        }
+      },
+    });
+
+    final rejected = await engine.enqueue(op('1', 'a'));
+    expect(rejected.state, OpSyncState.rejected);
+    expect(rejected.error, isA<Exception>());
+
+    final synced = await engine.enqueue(op('2', 'a'));
+    expect(synced.state, OpSyncState.synced);
+    expect(await store.pendingOps(), isEmpty);
   });
 
   test('successful replay after a network failure clears the queue',
@@ -108,19 +200,25 @@ void main() {
     expect(await store.pendingOps(), isEmpty);
   });
 
-  test('a 23P01 sync failure surfaces the fixed Arabic conflict message',
+  test('a 23P01 sync failure records the fixed Arabic conflict message',
       () async {
     await store.enqueue(op('1', 'a'));
+    await store.enqueue(op('2', 'a'));
     final engine = SyncEngine(store: store, handlers: {
       'a': (o) async {
-        throw PostgrestException(message: 'conflict_appointment', code: '23P01');
+        if (o.id == '1') {
+          throw PostgrestException(message: 'conflict_appointment', code: '23P01');
+        }
       },
     });
 
     await engine.flush();
 
     final pending = await store.pendingOps();
+    expect(pending.single.id, '1');
+    expect(pending.single.blocked, isTrue);
     expect(pending.single.lastError, errTimeBooked);
     expect(pending.single.attempts, 1);
+    expect(engine.status.lastError, errTimeBooked);
   });
 }

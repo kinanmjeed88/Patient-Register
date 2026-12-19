@@ -79,12 +79,16 @@ class OfflineRecordsRepository implements RecordsRepository {
     await _putRows(effective.patientId, rows);
     await _indexRow(id, effective.patientId);
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.recordSave,
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, [
+      OfflineCacheKeys.recordsByPatient(effective.patientId),
+      OfflineCacheKeys.recordsIndex(),
+    ]);
     return saved;
   }
 
@@ -101,11 +105,15 @@ class OfflineRecordsRepository implements RecordsRepository {
       await _putRows(patientId, rows);
     }
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.recordDelete,
       payload: {'id': id},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, [
+      if (patientId != null) OfflineCacheKeys.recordsByPatient(patientId),
+      OfflineCacheKeys.recordsIndex(),
+    ]);
   }
 }
