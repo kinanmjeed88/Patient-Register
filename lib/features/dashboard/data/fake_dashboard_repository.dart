@@ -5,6 +5,7 @@ class FakeDashboardRepository implements DashboardRepository {
   FakeDashboardRepository({
     DashboardStats? stats,
     List<TodayAppointment>? todayAppointments,
+    Map<String, AppointmentStatusCounts>? statusCounts,
   })  : stats = stats ??
             const DashboardStats(
               totalPatients: 0,
@@ -12,12 +13,22 @@ class FakeDashboardRepository implements DashboardRepository {
               monthPatients: 0,
               yearPatients: 0,
             ),
-        todayAppointments = todayAppointments ?? <TodayAppointment>[];
+        todayAppointments = todayAppointments ?? <TodayAppointment>[],
+        statusCounts = statusCounts ??
+            {
+              statusPeriodMonth: const AppointmentStatusCounts(),
+              statusPeriodYear: const AppointmentStatusCounts(),
+            };
 
   DashboardStats stats;
   List<TodayAppointment> todayAppointments;
+  Map<String, AppointmentStatusCounts> statusCounts;
   int acknowledgeCalls = 0;
   int acknowledgeAllCalls = 0;
+
+  @override
+  Future<Map<String, AppointmentStatusCounts>> fetchStatusCounts() async =>
+      statusCounts;
 
   @override
   Future<DashboardStats> fetchStats() async => stats;

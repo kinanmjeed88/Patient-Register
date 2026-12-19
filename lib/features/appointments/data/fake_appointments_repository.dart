@@ -106,6 +106,32 @@ class FakeAppointmentsRepository implements AppointmentsRepository {
     }
     throw const FormatException('not_found');
   }
+
+  @override
+  Future<void> closeOverdue() async {
+    final todayStart = startOfDayUtc(DateTime.now());
+    for (final r in _rows) {
+      final active = r.status == 'scheduled' || r.status == 'confirmed';
+      if (active && r.time.isBefore(todayStart)) {
+        r.status = 'no_show';
+      }
+    }
+  }
+
+  @override
+  Future<List<AppointmentListItem>> listByStatus({
+    required String status,
+    required DateTime from,
+    required DateTime to,
+    int limit = 200,
+  }) async {
+    final matches = _rows
+        .where((r) =>
+            r.status == status && !r.time.isBefore(from) && r.time.isBefore(to))
+        .toList()
+      ..sort((a, b) => b.time.compareTo(a.time));
+    return [for (final r in matches.take(limit)) r.toListItem()];
+  }
 }
 
 class _Row {

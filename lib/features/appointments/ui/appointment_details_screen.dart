@@ -43,11 +43,11 @@ class AppointmentDetailsScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(cancel),
+            child: Text(cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text(confirm),
+            child: Text(confirm),
           ),
         ],
       ),
@@ -79,7 +79,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
             ref.invalidate(appointmentDetailsProvider(appointmentId)),
       ),
       data: (details) {
-        if (details == null) return const EmptyBox(text: notFound);
+        if (details == null) return EmptyBox(text: notFound);
 
         final actions = details.status == 'scheduled'
             ? _scheduledActions

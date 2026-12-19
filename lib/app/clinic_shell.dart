@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/settings.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
@@ -41,13 +44,105 @@ class ClinicShell extends ConsumerWidget {
     }
   }
 
+  /// Settings sheet: theme mode (light / dark / system) and UI language.
+  Future<void> _openSettings(BuildContext context, WidgetRef ref) {
+    return showModalBottomSheet<void>(
+      context: context,
+      builder: (sheetContext) {
+        return Consumer(
+          builder: (context, ref, _) {
+            final themeMode = ref.watch(themeModeProvider);
+            final localeCode = ref.watch(localeProvider);
+            return SafeArea(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      settingsTitle,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SegmentedButton<ThemeMode>(
+                      segments: [
+                        ButtonSegment(
+                          value: ThemeMode.light,
+                          icon: const Icon(Icons.light_mode),
+                          label: Text(lightMode),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.dark,
+                          icon: const Icon(Icons.dark_mode),
+                          label: Text(darkMode),
+                        ),
+                        ButtonSegment(
+                          value: ThemeMode.system,
+                          icon: const Icon(Icons.settings_suggest),
+                          label: Text(systemMode),
+                        ),
+                      ],
+                      selected: {themeMode},
+                      onSelectionChanged: (selection) {
+                        final value = selection.first;
+                        unawaited(applySetting(themeMode: value));
+                        ref.read(themeModeProvider.notifier).state = value;
+                      },
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Text(
+                      languageHeading,
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: SegmentedButton<String>(
+                      segments: [
+                        ButtonSegment(
+                          value: 'ar',
+                          label: Text(arabicLanguage),
+                        ),
+                        ButtonSegment(
+                          value: 'en',
+                          label: Text(englishLanguage),
+                        ),
+                      ],
+                      selected: {localeCode},
+                      onSelectionChanged: (selection) {
+                        final value = selection.first;
+                        unawaited(applySetting(localeCode: value));
+                        ref.read(localeProvider.notifier).state = value;
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 24),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= 840;
 
     final appBar = AppBar(
-      title: const Text(appTitle),
+      title: Text(appTitle),
       actions: [
+        IconButton(
+          icon: const Icon(Icons.settings),
+          tooltip: settingsTitle,
+          onPressed: () => _openSettings(context, ref),
+        ),
         IconButton(
           icon: const Icon(Icons.logout),
           tooltip: logout,
@@ -65,7 +160,7 @@ class ClinicShell extends ConsumerWidget {
               selectedIndex: _selectedIndex,
               onDestinationSelected: (i) => _go(context, i),
               labelType: NavigationRailLabelType.all,
-              destinations: const [
+              destinations: [
                 NavigationRailDestination(
                   icon: Icon(Icons.home_outlined),
                   selectedIcon: Icon(Icons.home),
@@ -96,7 +191,7 @@ class ClinicShell extends ConsumerWidget {
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (i) => _go(context, i),
-        destinations: const [
+        destinations: [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),

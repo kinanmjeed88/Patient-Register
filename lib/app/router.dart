@@ -17,6 +17,10 @@ import 'package:clinic_app/features/patients/ui/patient_form_screen.dart';
 import 'package:clinic_app/features/patients/ui/patients_list_screen.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/ui/prescription_details_screen.dart';
+import 'package:clinic_app/features/prescriptions/ui/prescription_form_screen.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
+import 'package:clinic_app/features/records/ui/record_form_screen.dart';
+import 'package:clinic_app/features/appointments/ui/status_appointments_screen.dart';
 import 'package:clinic_app/app/clinic_shell.dart';
 
 /// Re-evaluates go_router redirects whenever the Supabase session changes.
@@ -82,6 +86,29 @@ GoRouter buildRouter(SupabaseClient client) {
             ),
           ),
           GoRoute(
+            path: '/patients/:id/records/new',
+            builder: (context, state) => RecordFormScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/records/:recordId',
+            builder: (context, state) {
+              final record = state.extra;
+              return RecordFormScreen(
+                patientId: state.pathParameters['id']!,
+                recordId: state.pathParameters['recordId']!,
+                existing: record is MedicalRecordSummary ? record : null,
+              );
+            },
+          ),
+          GoRoute(
+            path: '/patients/:id/prescriptions/new',
+            builder: (context, state) => PrescriptionFormScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
             path: '/patients/:id/prescriptions/:rxId',
             builder: (context, state) {
               final prescription = state.extra;
@@ -91,12 +118,19 @@ GoRouter buildRouter(SupabaseClient client) {
                   patientId: state.pathParameters['id']!,
                 );
               }
-              return const Center(child: Text(notFound));
+              return Center(child: Text(notFound));
             },
           ),
           GoRoute(
             path: '/appointments',
             builder: (context, state) => const AppointmentsListScreen(),
+          ),
+          GoRoute(
+            path: '/appointments/status',
+            builder: (context, state) => StatusAppointmentsScreen(
+              status: state.uri.queryParameters['status'] ?? 'cancelled',
+              period: state.uri.queryParameters['period'] ?? 'month',
+            ),
           ),
           GoRoute(
             path: '/appointments/new',

@@ -1,5 +1,5 @@
-// Prescriptions read model for the patient file (numbered creation and the
-// A5 template arrive in Phase 6). rx_number comes from the DB trigger and
+// Prescriptions: read model for the patient file plus numbered creation
+// (approved scope extension). rx_number is assigned by the DB trigger and
 // never changes (spec section 3).
 
 /// One drug line of a prescription (JSON `items` element).
@@ -25,6 +25,14 @@ class DrugItem {
   final String? frequency;
   final String? duration;
   final String? instructions;
+
+  Map<String, dynamic> toJson() => {
+        'drug_name': name,
+        'dose': dose,
+        'frequency': frequency,
+        'duration': duration,
+        'instructions': instructions,
+      };
 }
 
 /// One prescription of a patient.
@@ -34,6 +42,7 @@ class PrescriptionSummary {
     required this.rxNumber,
     required this.items,
     required this.visitDate,
+    this.medicalRecordId,
     this.notes,
   });
 
@@ -41,10 +50,102 @@ class PrescriptionSummary {
   final int rxNumber;
   final List<DrugItem> items;
   final DateTime visitDate; // visit_date of the linked medical record
+
+  /// The linked record (one prescription per record in the DB).
+  final String? medicalRecordId;
   final String? notes;
+
+  /// Cached flat row: the joined `visit_date` is stored directly.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'rx_number': rxNumber,
+        'items': [for (final item in items) item.toJson()],
+        'visit_date': visitDate.toIso8601String(),
+        'medical_record_id': medicalRecordId,
+        'notes': notes,
+      };
+
+  factory PrescriptionSummary.fromJson(Map<String, dynamic> row) =>
+      PrescriptionSummary(
+        id: row['id'] as String,
+        rxNumber: (row['rx_number'] as num).toInt(),
+        items: [
+          for (final e in (row['items'] as List? ?? const []))
+            DrugItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+        visitDate: DateTime.parse(row['visit_date'] as String),
+        medicalRecordId: row['medical_record_id'] as String?,
+        notes: row['notes'] as String?,
+      );
+}
+
+/// Create payload of the prescription form. One prescription per medical
+/// record (`medical_record_id` is unique in the DB).
+class PrescriptionDraft {
+  const PrescriptionDraft({
+    this.assignedId,
+    required this.patientId,
+    required this.medicalRecordId,
+    required this.visitDate,
+    required this.items,
+    this.notes,
+  });
+
+  factory PrescriptionDraft.fromJson(Map<String, dynamic> json) =>
+      PrescriptionDraft(
+        assignedId: json['assigned_id'] as String?,
+        patientId: json['patient_id'] as String,
+        medicalRecordId: json['medical_record_id'] as String,
+        visitDate: DateTime.parse(json['visit_date'] as String),
+        items: [
+          for (final e in (json['items'] as List? ?? const []))
+            DrugItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+        notes: json['notes'] as String?,
+      );
+
+  /// Client-generated id for rows created while offline.
+  final String? assignedId;
+  final String patientId;
+  final String medicalRecordId;
+
+  /// visit_date of the linked record (display only; the DB derives it).
+  final DateTime visitDate;
+  final List<DrugItem> items;
+  final String? notes;
+
+  Map<String, dynamic> toRow() => {
+        if (assignedId != null) 'id': assignedId,
+        'patient_id': patientId,
+        'medical_record_id': medicalRecordId,
+        'items': [for (final item in items) item.toJson()],
+        if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
+      };
+
+  PrescriptionDraft copyWith({String? assignedId}) => PrescriptionDraft(
+        assignedId: assignedId ?? this.assignedId,
+        patientId: patientId,
+        medicalRecordId: medicalRecordId,
+        visitDate: visitDate,
+        items: items,
+        notes: notes,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'assigned_id': assignedId,
+        'patient_id': patientId,
+        'medical_record_id': medicalRecordId,
+        'visit_date': visitDate.toIso8601String(),
+        'items': [for (final item in items) item.toJson()],
+        'notes': notes,
+      };
 }
 
 abstract interface class PrescriptionsRepository {
   /// The patient's prescriptions ordered by `rx_number` ascending.
   Future<List<PrescriptionSummary>> listForPatient(String patientId);
+
+  /// Inserts the prescription; the DB trigger assigns the next per-patient
+  /// rx_number and checks the record belongs to the patient.
+  Future<PrescriptionSummary> create(PrescriptionDraft draft);
 }

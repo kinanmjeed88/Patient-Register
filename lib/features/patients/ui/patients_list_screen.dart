@@ -107,7 +107,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/patients/new'),
         icon: const Icon(Icons.person_add),
-        label: const Text(newPatient),
+        label: Text(newPatient),
       ),
       body: Column(
         children: [
@@ -124,7 +124,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: FilterChip(
-              label: const Text(showInactive),
+              label: Text(showInactive),
               selected: _includeInactive,
               onSelected: (value) {
                 setState(() => _includeInactive = value);
@@ -149,7 +149,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
       return const SectionLoading();
     }
     if (_items.isEmpty) {
-      return const EmptyBox(text: emptyList);
+      return EmptyBox(text: emptyList);
     }
     return RefreshIndicator(
       onRefresh: () => _load(reset: true),

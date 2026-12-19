@@ -1,13 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
-import 'package:clinic_app/features/patients/data/supabase_patients_repository.dart';
 
-/// The app-wide patients repository (Supabase implementation).
+/// The app-wide patients repository: offline-first decorator over Supabase.
 /// Widget tests override it with `FakePatientsRepository`.
 final patientsRepositoryProvider = Provider<PatientsRepository>(
-  (ref) => SupabasePatientsRepository(ClinicSupabase.client),
+  (ref) => ref.watch(offlinePatientsRepositoryProvider),
 );
 
 /// Debounced search used by the dashboard quick list. The family argument is

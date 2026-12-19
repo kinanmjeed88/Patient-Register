@@ -8,6 +8,10 @@ class SupabaseRecordsRepository implements RecordsRepository {
 
   final SupabaseClient _db;
 
+  static const _columns =
+      'id, patient_id, visit_date, complaint, diagnosis, follow_up_date, '
+      'disease_type, diagnosis_date, illness_duration, notes';
+
   @override
   Future<List<MedicalRecordSummary>> listForPatient(
     String patientId, {
@@ -15,21 +19,39 @@ class SupabaseRecordsRepository implements RecordsRepository {
   }) async {
     final rows = await _db
         .from('medical_records')
-        .select('id, visit_date, complaint, diagnosis, follow_up_date')
+        .select(_columns)
         .eq('patient_id', patientId)
         .order('visit_date', ascending: false)
         .limit(limit);
 
-    return rows
-        .map((row) => MedicalRecordSummary(
-              id: row['id'] as String,
-              visitDate: DateTime.parse(row['visit_date'] as String),
-              complaint: row['complaint'] as String?,
-              diagnosis: row['diagnosis'] as String?,
-              followUpDate: (row['follow_up_date'] as String?) != null
-                  ? DateTime.parse(row['follow_up_date'] as String)
-                  : null,
-            ))
-        .toList();
+    return rows.map(MedicalRecordSummary.fromJson).toList();
+  }
+
+  @override
+  Future<MedicalRecordSummary> save(MedicalRecordDraft draft) async {
+    final data = draft.toRow();
+    if (draft.id == null) {
+      final row = await _db
+          .from('medical_records')
+          .insert({
+            ...data,
+            if (draft.assignedId != null) 'id': draft.assignedId,
+          })
+          .select(_columns)
+          .single();
+      return MedicalRecordSummary.fromJson(row);
+    }
+    final row = await _db
+        .from('medical_records')
+        .update(data)
+        .eq('id', draft.id!)
+        .select(_columns)
+        .single();
+    return MedicalRecordSummary.fromJson(row);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    await _db.from('medical_records').delete().eq('id', id);
   }
 }

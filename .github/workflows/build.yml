@@ -11,7 +11,7 @@ name: Build APK + Windows
 
 on:
   push:
-    branches: ['arena/6653882c-patient-register']
+    branches: ['arena/**']
   workflow_dispatch:
 
 jobs:

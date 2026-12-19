@@ -142,4 +142,9 @@ class FakePatientsRepository implements PatientsRepository {
       }
     }
   }
+
+  @override
+  Future<void> delete(String id) async {
+    _records.removeWhere((r) => r.id == id);
+  }
 }

@@ -175,7 +175,7 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
               TextButton.icon(
                 onPressed: () => context.push('/patients/new'),
                 icon: const Icon(Icons.person_add_alt),
-                label: const Text(addFirstPatient),
+                label: Text(addFirstPatient),
               ),
             ],
             const SizedBox(height: 12),
@@ -205,13 +205,13 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
             TextFormField(
               controller: _duration,
               keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: durationMinutesLabel),
+              decoration: InputDecoration(labelText: durationMinutesLabel),
             ),
             const SizedBox(height: 12),
             TextFormField(
               controller: _notes,
               maxLines: 3,
-              decoration: const InputDecoration(labelText: notesLabel),
+              decoration: InputDecoration(labelText: notesLabel),
             ),
             if (_error != null) ...[
               const SizedBox(height: 12),
@@ -232,13 +232,13 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text(save),
+                        : Text(save),
                   ),
                 ),
                 const SizedBox(width: 12),
                 TextButton(
                   onPressed: _saving ? null : () => context.pop(),
-                  child: const Text(cancel),
+                  child: Text(cancel),
                 ),
               ],
             ),

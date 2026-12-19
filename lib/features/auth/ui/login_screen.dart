@@ -79,7 +79,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     keyboardType: TextInputType.emailAddress,
                     textDirection: TextDirection.ltr,
                     autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(labelText: emailLabel),
+                    decoration: InputDecoration(labelText: emailLabel),
                     validator: (value) =>
                         (value == null || value.trim().isEmpty)
                             ? emailRequired
@@ -121,7 +121,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             height: 20,
                             child: CircularProgressIndicator(strokeWidth: 2),
                           )
-                        : const Text(signInAction),
+                        : Text(signInAction),
                   ),
                 ],
               ),

@@ -11,6 +11,7 @@ import 'package:clinic_app/features/appointments/providers/appointments_provider
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 
 /// Patient file (spec section 8): fixed summary header + four tabs —
@@ -32,7 +33,7 @@ class PatientFileScreen extends ConsumerWidget {
       ),
       data: (patient) {
         if (patient == null) {
-          return const EmptyBox(text: notFound);
+          return EmptyBox(text: notFound);
         }
         return DefaultTabController(
           length: 4,
@@ -73,6 +74,40 @@ class _PatientHeader extends ConsumerWidget {
 
   final PatientDetails patient;
 
+  /// Hard delete (approved scope extension). FKs reject when the patient has
+  /// appointments or medical records -> errHasRelatedData.
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deletePatient),
+        content: Text(deletePatientConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(patientsRepositoryProvider).delete(patient.id);
+      ref.read(patientsListVersionProvider.notifier).state += 1;
+      ref.invalidate(patientsSearchProvider);
+      if (!context.mounted) return;
+      context.go('/patients');
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
   Future<void> _toggleActive(BuildContext context, WidgetRef ref) async {
     final active = patient.isActive;
     final confirmed = await showDialog<bool>(
@@ -83,11 +118,11 @@ class _PatientHeader extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(cancel),
+            child: Text(cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text(confirm),
+            child: Text(confirm),
           ),
         ],
       ),
@@ -142,6 +177,11 @@ class _PatientHeader extends ConsumerWidget {
                 icon: const Icon(Icons.edit_outlined),
                 onPressed: () =>
                     context.push('/patients/${patient.id}/edit'),
+              ),
+              IconButton(
+                tooltip: deletePatient,
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _delete(context, ref),
               ),
               FilledButton.tonal(
                 onPressed: () => _toggleActive(context, ref),
@@ -244,7 +284,7 @@ class _AppointmentsPanel extends ConsumerWidget {
         onRetry: () => ref.invalidate(patientAppointmentsProvider(patientId)),
       ),
       data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: emptyList);
+        if (items.isEmpty) return EmptyBox(text: emptyList);
         return ListView(
           children: [
             for (final a in items)
@@ -271,34 +311,94 @@ class _RecordsPanel extends ConsumerWidget {
 
   final String patientId;
 
+  Future<void> _confirmDelete(
+    BuildContext context,
+    WidgetRef ref,
+    MedicalRecordSummary record,
+  ) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deleteRecord),
+        content: Text(deleteRecordConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    try {
+      await ref.read(recordsRepositoryProvider).delete(record.id);
+      ref.invalidate(patientRecordsProvider(patientId));
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(patientRecordsProvider(patientId));
-    return async.when(
-      loading: () => const SectionLoading(),
-      error: (e, _) => SectionError(
-        error: e,
-        onRetry: () => ref.invalidate(patientRecordsProvider(patientId)),
-      ),
-      data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: emptyList);
-        return ListView(
-          children: [
-            for (final r in items)
-              ListTile(
-                title: Text(formatDate(r.visitDate)),
-                subtitle: Text(
-                  [
-                    if (r.complaint != null && r.complaint!.isNotEmpty)
-                      '$complaintLabel: ${r.complaint}',
-                    if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
-                      '$diagnosisLabel: ${r.diagnosis}',
-                  ].join('\n'),
-                ),
-              ),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () =>
+                  context.push('/patients/$patientId/records/new'),
+              icon: const Icon(Icons.add),
+              label: Text(addRecord),
+            ),
+          ),
+        ),
+        Expanded(
+          child: async.when(
+            loading: () => const SectionLoading(),
+            error: (e, _) => SectionError(
+              error: e,
+              onRetry: () => ref.invalidate(patientRecordsProvider(patientId)),
+            ),
+            data: (items) {
+              if (items.isEmpty) return EmptyBox(text: emptyList);
+              return ListView(
+                children: [
+                  for (final r in items)
+                    ListTile(
+                      title: Text(formatDate(r.visitDate)),
+                      subtitle: Text(
+                        [
+                          if (r.complaint != null && r.complaint!.isNotEmpty)
+                            '$complaintLabel: ${r.complaint}',
+                          if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
+                            '$diagnosisLabel: ${r.diagnosis}',
+                        ].join('\n'),
+                      ),
+                      trailing: IconButton(
+                        tooltip: deleteRecord,
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () => _confirmDelete(context, ref, r),
+                      ),
+                      onTap: () => context.push(
+                        '/patients/$patientId/records/${r.id}',
+                        extra: r,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }
@@ -311,39 +411,58 @@ class _PrescriptionsPanel extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(patientPrescriptionsProvider(patientId));
-    return async.when(
-      loading: () => const SectionLoading(),
-      error: (e, _) => SectionError(
-        error: e,
-        onRetry: () => ref.invalidate(patientPrescriptionsProvider(patientId)),
-      ),
-      data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: emptyList);
-        return ListView(
-          children: [
-            for (final p in items)
-              ListTile(
-                title: Text(prescriptionTitle(p.rxNumber)),
-                subtitle: Text(
-                  [
-                    formatDate(p.visitDate),
-                    medicationsCount(p.items.length),
-                    if (p.items.isNotEmpty)
-                      p.items
-                          .take(2)
-                          .map((item) => item.name)
-                          .join('، '),
-                  ].join(' · '),
-                ),
-                trailing: const Icon(Icons.chevron_left),
-                onTap: () => context.push(
-                  '/patients/$patientId/prescriptions/${p.id}',
-                  extra: p,
-                ),
-              ),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: FilledButton.tonalIcon(
+              onPressed: () =>
+                  context.push('/patients/$patientId/prescriptions/new'),
+              icon: const Icon(Icons.add),
+              label: Text(addPrescription),
+            ),
+          ),
+        ),
+        Expanded(
+          child: async.when(
+            loading: () => const SectionLoading(),
+            error: (e, _) => SectionError(
+              error: e,
+              onRetry: () =>
+                  ref.invalidate(patientPrescriptionsProvider(patientId)),
+            ),
+            data: (items) {
+              if (items.isEmpty) return EmptyBox(text: emptyList);
+              return ListView(
+                children: [
+                  for (final p in items)
+                    ListTile(
+                      title: Text(prescriptionTitle(p.rxNumber)),
+                      subtitle: Text(
+                        [
+                          formatDate(p.visitDate),
+                          medicationsCount(p.items.length),
+                          if (p.items.isNotEmpty)
+                            p.items
+                                .take(2)
+                                .map((item) => item.name)
+                                .join('، '),
+                        ].join(' · '),
+                      ),
+                      trailing: const Icon(Icons.chevron_left),
+                      onTap: () => context.push(
+                        '/patients/$patientId/prescriptions/${p.id}',
+                        extra: p,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 }

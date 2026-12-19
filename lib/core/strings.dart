@@ -1,175 +1,152 @@
-// Central registry of every Arabic UI string in the app.
+// Central registry of every user-visible string in the app, Arabic + English.
 // Code, table/column names and technical comments stay English.
+//
+// Each name resolves against the active locale at read time (core/settings.dart,
+// default Arabic), so call sites keep using the same identifiers.
+
+import 'package:clinic_app/core/settings.dart';
 
 // App shell
-const String appTitle = 'العيادة';
-const String navHome = 'الرئيسية';
-const String navPatients = 'المرضى';
-const String navAppointments = 'المواعيد';
-const String logout = 'تسجيل الخروج';
+String get appTitle => tr('العيادة', 'Clinic');
+String get navHome => tr('الرئيسية', 'Home');
+String get navPatients => tr('المرضى', 'Patients');
+String get navAppointments => tr('المواعيد', 'Appointments');
+String get logout => tr('تسجيل الخروج', 'Sign out');
+String get settingsTitle => tr('الإعدادات', 'Settings');
 
 // Connection
-const String connectionTitle = 'لم يتم ضبط الاتصال';
-const String connectionBody =
-    'لم يتم إعداد مفاتيح الاتصال بقاعدة البيانات. أضف القيم في ملف env.json ثم شغّل التطبيق بـ --dart-define-from-file=env.json.';
+String get connectionTitle => tr('لم يتم ضبط الاتصال', 'Connection not configured');
+String get connectionBody => tr(
+      'لم يتم إعداد مفاتيح الاتصال بقاعدة البيانات. أضف القيم في ملف env.json ثم شغّل التطبيق بـ --dart-define-from-file=env.json.',
+      'Database connection keys are missing. Add the values in env.json and run the app with --dart-define-from-file=env.json.',
+    );
 
 // Common
-const String retry = 'إعادة المحاولة';
-const String loading = 'جارٍ التحميل...';
-const String emptyList = 'لا توجد بيانات';
-const String genericError = 'حدث خطأ غير متوقع. حاول مجدداً';
-const String save = 'حفظ';
-const String cancel = 'إلغاء';
-const String confirm = 'تأكيد';
-const String close = 'إغلاق';
-const String notRegistered = 'غير مسجّل';
+String get retry => tr('إعادة المحاولة', 'Retry');
+String get loading => tr('جارٍ التحميل...', 'Loading...');
+String get emptyList => tr('لا توجد بيانات', 'No data');
+String get genericError => tr('حدث خطأ غير متوقع. حاول مجدداً', 'Something went wrong. Please try again');
+String get save => tr('حفظ', 'Save');
+String get cancel => tr('إلغاء', 'Cancel');
+String get confirm => tr('تأكيد', 'Confirm');
+String get close => tr('إغلاق', 'Close');
+String get notRegistered => tr('غير مسجّل', 'Not set');
+String get dash => tr('—', '—');
 
 // Login
-const String loginTitle = 'تسجيل الدخول';
-const String emailLabel = 'البريد الإلكتروني';
-const String passwordLabel = 'كلمة المرور';
-const String signInAction = 'تسجيل الدخول';
-const String showPassword = 'إظهار كلمة المرور';
-const String hidePassword = 'إخفاء كلمة المرور';
-const String emailRequired = 'أدخل البريد الإلكتروني';
-const String passwordRequired = 'أدخل كلمة المرور';
+String get loginTitle => tr('تسجيل الدخول', 'Sign in');
+String get emailLabel => tr('البريد الإلكتروني', 'Email');
+String get passwordLabel => tr('كلمة المرور', 'Password');
+String get signInAction => tr('تسجيل الدخول', 'Sign in');
+String get showPassword => tr('إظهار كلمة المرور', 'Show password');
+String get hidePassword => tr('إخفاء كلمة المرور', 'Hide password');
+String get emailRequired => tr('أدخل البريد الإلكتروني', 'Email is required');
+String get passwordRequired => tr('أدخل كلمة المرور', 'Password is required');
 
-// Tab placeholders (replaced by the real screens in later phases)
-const String dashboardTab = 'لوحة التحكم';
-const String patientsTab = 'قائمة المرضى';
-const String appointmentsTab = 'عرض المواعيد';
+// Dashboard
+String get dashboardTab => tr('لوحة التحكم', 'Dashboard');
+String get patientsTab => tr('قائمة المرضى', 'Patients list');
+String get appointmentsTab => tr('عرض المواعيد', 'Appointments');
+String get statsTotalPatients => tr('إجمالي المرضى', 'Total patients');
+String get statsWeekPatients => tr('مراجعو هذا الأسبوع', 'Visitors this week');
+String get statsMonthPatients => tr('مراجعو هذا الشهر', 'Visitors this month');
+String get statsYearPatients => tr('مراجعو هذه السنة', 'Visitors this year');
+String get todayAppointmentsTitle => tr('مواعيد اليوم', 'Today\'s appointments');
+String get confirmReminder => tr('تأكيد التذكير', 'Acknowledge reminder');
+String get confirmAllReminders => tr('تأكيد الكل', 'Acknowledge all');
+String get newPatient => tr('مريض جديد', 'New patient');
+String get bookAppointment => tr('حجز موعد', 'Book appointment');
+String get searchPatientsHint => tr('بحث بالاسم أو الهاتف', 'Search by name or phone');
+String get noAppointmentsToday => tr('لا مواعيد اليوم', 'No appointments today');
 
-// Dashboard (Phase 3)
-const String statsTotalPatients = 'إجمالي المرضى';
-const String statsWeekPatients = 'مراجعو هذا الأسبوع';
-const String statsMonthPatients = 'مراجعو هذا الشهر';
-const String statsYearPatients = 'مراجعو هذه السنة';
-const String todayAppointmentsTitle = 'مواعيد اليوم';
-const String confirmReminder = 'تأكيد التذكير';
-const String confirmAllReminders = 'تأكيد الكل';
-const String newPatient = 'مريض جديد';
-const String bookAppointment = 'حجز موعد';
-const String searchPatientsHint = 'بحث بالاسم أو الهاتف';
+/// Banner sentence: «لديك N مراجعين اليوم» / "N visitors today".
+String todayBannerText(int count) =>
+    tr('لديك $count مراجعين اليوم', '$count visitors today');
 
-// Route stubs replaced by the real screens in later phases
-const String stubNewPatient = 'شاشة «مريض جديد» — المرحلة 4';
-const String stubNewAppointment = 'شاشة «حجز موعد» — المرحلة 5';
-const String stubPatientFile = 'ملف المريض — المرحلة 4';
-const String stubAppointmentDetails = 'تفاصيل الموعد — المرحلة 5';
-const String noAppointmentsToday = 'لا مواعيد اليوم';
-
-/// Banner sentence: «لديك N مراجعين اليوم».
-String todayBannerText(int count) => 'لديك $count مراجعين اليوم';
-
-// Patients (Phase 4)
-const String showInactive = 'إظهار المعطّلين';
-const String activeLabel = 'نشط';
-const String inactiveLabel = 'معطّل';
-const String newPatientTitle = 'مريض جديد';
-const String editPatient = 'تعديل بيانات المريض';
-const String fullNameLabel = 'الاسم الكامل';
-const String phoneLabel = 'الهاتف';
-const String dateOfBirthLabel = 'تاريخ الميلاد';
-const String genderLabel = 'الجنس';
-const String genderMale = 'ذكر';
-const String genderFemale = 'أنثى';
-const String addressLabel = 'العنوان';
-const String diseaseTypeLabel = 'نوع المرض';
-const String diagnosisDateLabel = 'تاريخ التشخيص';
-const String illnessDurationLabel = 'فترة المرض';
-const String notesLabel = 'الملاحظات';
-const String requiredField = 'هذا الحقل مطلوب';
-const String fullNameTooShort = 'الاسم الكامل حرفان على الأقل';
-const String continueAction = 'متابعة';
-const String notFound = 'غير موجود';
-const String dash = '—';
-const String tabFullData = 'البيانات الكاملة';
-const String tabRecords = 'السجلات الطبية';
-const String tabPrescriptions = 'الوصفات';
-const String firstVisitLabel = 'أول مراجعة';
-const String lastVisitLabel = 'آخر مراجعة';
-const String noVisits = 'لا توجد مراجعات';
-const String enableAction = 'تفعيل';
-const String disableAction = 'تعطيل';
-const String enableConfirm = 'هل تريد تفعيل هذا المريض؟';
-const String disableConfirm = 'هل تريد تعطيل هذا المريض؟';
-const String patientStatus = 'الحالة';
-const String visitDateLabel = 'تاريخ الزيارة';
-const String complaintLabel = 'الشكوى';
-const String diagnosisLabel = 'التشخيص';
-const String doseLabel = 'الجرعة';
-const String frequencyLabel = 'عدد المرات';
-const String durationLabel = 'المدة';
-const String instructionsLabel = 'التعليمات';
+// Patients
+String get showInactive => tr('إظهار المعطّلين', 'Show disabled');
+String get activeLabel => tr('نشط', 'Active');
+String get inactiveLabel => tr('معطّل', 'Disabled');
+String get newPatientTitle => tr('مريض جديد', 'New patient');
+String get editPatient => tr('تعديل بيانات المريض', 'Edit patient');
+String get fullNameLabel => tr('الاسم الكامل', 'Full name');
+String get phoneLabel => tr('الهاتف', 'Phone');
+String get dateOfBirthLabel => tr('تاريخ الميلاد', 'Date of birth');
+String get ageLabel => tr('العمر (بالسنوات)', 'Age (years)');
+String get ageInvalid => tr('أدخل عمراً صحيحاً (0–150)', 'Enter a valid age (0–150)');
+String get genderLabel => tr('الجنس', 'Gender');
+String get genderMale => tr('ذكر', 'Male');
+String get genderFemale => tr('أنثى', 'Female');
+String get addressLabel => tr('العنوان', 'Address');
+String get diseaseTypeLabel => tr('نوع المرض', 'Disease type');
+String get diagnosisDateLabel => tr('تاريخ التشخيص', 'Diagnosis date');
+String get illnessDurationLabel => tr('فترة المرض', 'Illness duration');
+String get notesLabel => tr('الملاحظات', 'Notes');
+String get requiredField => tr('هذا الحقل مطلوب', 'This field is required');
+String get fullNameTooShort => tr('الاسم الكامل حرفان على الأقل', 'Full name needs at least 2 characters');
+String get continueAction => tr('متابعة', 'Continue');
+String get notFound => tr('غير موجود', 'Not found');
+String get tabFullData => tr('البيانات الكاملة', 'Full data');
+String get tabRecords => tr('السجلات الطبية', 'Medical records');
+String get tabPrescriptions => tr('الوصفات', 'Prescriptions');
+String get firstVisitLabel => tr('أول مراجعة', 'First visit');
+String get lastVisitLabel => tr('آخر مراجعة', 'Last visit');
+String get noVisits => tr('لا توجد مراجعات', 'No visits');
+String get enableAction => tr('تفعيل', 'Enable');
+String get disableAction => tr('تعطيل', 'Disable');
+String get enableConfirm => tr('هل تريد تفعيل هذا المريض؟', 'Enable this patient?');
+String get disableConfirm => tr('هل تريد تعطيل هذا المريض؟', 'Disable this patient?');
+String get patientStatus => tr('الحالة', 'Status');
+String get deletePatient => tr('حذف المريض', 'Delete patient');
+String get deletePatientConfirm =>
+    tr('هل تريد حذف هذا المريض نهائياً؟ لا يمكن التراجع.', 'Delete this patient permanently? This cannot be undone.');
 
 /// Non-blocking duplicate-phone warning (spec section 8).
-String duplicatePhoneWarning(String name) => 'هذا الرقم مسجّل للمريض ($name). متابعة؟';
+String duplicatePhoneWarning(String name) => tr(
+      'هذا الرقم مسجّل للمريض ($name). متابعة؟',
+      'This number belongs to ($name). Continue?',
+    );
 
-/// «عدد الأدوية: N» for the prescription list subtitle.
-String medicationsCount(int count) => 'عدد الأدوية: $count';
+// Medical records
+String get addRecord => tr('إضافة سجل طبي', 'Add medical record');
+String get recordNewTitle => tr('سجل طبي جديد', 'New medical record');
+String get recordEditTitle => tr('تعديل السجل الطبي', 'Edit medical record');
+String get deleteRecord => tr('حذف السجل الطبي', 'Delete record');
+String get deleteRecordConfirm =>
+    tr('هل تريد حذف هذا السجل؟', 'Delete this medical record?');
+String get visitDateLabel => tr('تاريخ الزيارة', 'Visit date');
+String get complaintLabel => tr('الشكوى', 'Complaint');
+String get diagnosisLabel => tr('التشخيص', 'Diagnosis');
+String get followUpDateLabel => tr('تاريخ المتابعة', 'Follow-up date');
 
-// Appointments (Phase 5)
-const String newAppointment = 'حجز موعد';
-const String patientLabel = 'المريض';
-const String selectPatientHint = 'ابحث بالاسم أو الهاتف لاختيار المريض';
-const String patientRequired = 'اختر المريض أولاً';
-const String dateAndTimeLabel = 'التاريخ والوقت';
-const String pickDateLabel = 'اضغط لاختيار التاريخ';
-const String pickTimeLabel = 'اضغط لاختيار الوقت';
-const String durationMinutesLabel = 'المدة (دقائق)';
-const String durationInvalid = 'أدخل مدة صحيحة بالدقائق (1–720)';
-const String dateTimeRequired = 'التاريخ والوقت مطلوبان';
-const String noAppointmentsDay = 'لا توجد مواعيد في هذا اليوم';
-const String todayAction = 'اليوم';
-const String prevDayTooltip = 'اليوم السابق';
-const String nextDayTooltip = 'اليوم التالي';
-const String statusHeading = 'الحالة';
-const String confirmStatusAction = 'تأكيد الموعد';
-const String completeAction = 'إكمال';
-const String cancelAction = 'إلغاء الموعد';
-const String noShowAction = 'غائب';
-const String closedAppointment = 'موعد منتهٍ — لا يمكن تعديله';
-const String areYouSure = 'هل أنت متأكد؟';
-const String addFirstPatient = 'لا يوجد مريض مناسب؟ أضف مريضاً جديداً';
-String durationMinutesText(int minutes) => 'المدة: $minutes دقيقة';
+// Prescriptions
+String get previewA5 => tr('معاينة وطباعة A5', 'Preview & print A5');
+String get addPrescription => tr('إضافة وصفة', 'Add prescription');
+String get prescriptionNewTitle => tr('وصفة جديدة', 'New prescription');
+String get recordLabel => tr('السجل الطبي', 'Medical record');
+String get selectRecordHint =>
+    tr('اختر سجلاً طبياً', 'Select a medical record');
+String get noRecordForRx => tr(
+      'لا توجد سجلات طبية بدون وصفة — أضف سجلاً طبياً أولاً',
+      'No medical record without a prescription — add a record first',
+    );
+String get addDrug => tr('إضافة دواء', 'Add drug');
+String get removeDrug => tr('حذف', 'Remove');
+String get drugNameLabel => tr('اسم الدواء', 'Drug name');
+String get atLeastOneDrug => tr('أضف دواءً واحداً على الأقل', 'Add at least one drug');
+String get maxDrugs => tr('30 دواء كحد أقصى', '30 drugs maximum');
+String get doseLabel => tr('الجرعة', 'Dose');
+String get frequencyLabel => tr('عدد المرات', 'Frequency');
+String get durationLabel => tr('المدة', 'Duration');
+String get instructionsLabel => tr('التعليمات', 'Instructions');
 
-const List<String> _weekdayNames = [
-  'الاثنين',
-  'الثلاثاء',
-  'الأربعاء',
-  'الخميس',
-  'الجمعة',
-  'السبت',
-  'الأحد',
-];
+/// «عدد الأدوية: N» / "Drugs: N".
+String medicationsCount(int count) =>
+    tr('عدد الأدوية: $count', 'Drugs: $count');
 
-/// Arabic weekday of [day] — pass a Baghdad-local or date-only DateTime.
-String weekdayName(DateTime day) => _weekdayNames[day.weekday - 1];
-
-// Prescriptions print (Phase 6)
-const String previewA5 = 'معاينة وطباعة A5';
-
-/// Arabic label for an appointment status (DB values are English).
-String statusLabel(String status) {
-  switch (status) {
-    case 'scheduled':
-      return 'مجدول';
-    case 'confirmed':
-      return 'مؤكد';
-    case 'completed':
-      return 'مكتمل';
-    case 'cancelled':
-      return 'ملغي';
-    case 'no_show':
-      return 'لم يحضر';
-    default:
-      return status;
-  }
-}
-
-/// Titles for prescription numbers: 1..10 use Arabic ordinal names,
-/// anything above uses "الوصفة رقم N" (spec section 3).
+/// Arabic ordinal titles 1..10, then «الوصفة رقم N»; English: "Prescription N".
 String prescriptionTitle(int rxNumber) {
+  if (AppSettings.localeCode == 'en') return 'Prescription $rxNumber';
   const names = <String>[
     'الوصفة الأولى',
     'الوصفة الثانية',
@@ -187,3 +164,116 @@ String prescriptionTitle(int rxNumber) {
   }
   return 'الوصفة رقم $rxNumber';
 }
+
+// Appointments
+String get newAppointment => tr('حجز موعد', 'Book appointment');
+String get patientLabel => tr('المريض', 'Patient');
+String get selectPatientHint =>
+    tr('ابحث بالاسم أو الهاتف لاختيار المريض', 'Search by name or phone to pick a patient');
+String get patientRequired => tr('اختر المريض أولاً', 'Pick a patient first');
+String get dateAndTimeLabel => tr('التاريخ والوقت', 'Date and time');
+String get pickDateLabel => tr('اضغط لاختيار التاريخ', 'Tap to pick a date');
+String get pickTimeLabel => tr('اضغط لاختيار الوقت', 'Tap to pick a time');
+String get durationMinutesLabel => tr('المدة (دقائق)', 'Duration (minutes)');
+String get durationInvalid =>
+    tr('أدخل مدة صحيحة بالدقائق (1–720)', 'Enter a valid duration in minutes (1–720)');
+String get dateTimeRequired => tr('التاريخ والوقت مطلوبان', 'Date and time are required');
+String get noAppointmentsDay => tr('لا توجد مواعيد في هذا اليوم', 'No appointments on this day');
+String get todayAction => tr('اليوم', 'Today');
+String get prevDayTooltip => tr('اليوم السابق', 'Previous day');
+String get nextDayTooltip => tr('اليوم التالي', 'Next day');
+String get statusHeading => tr('الحالة', 'Status');
+String get confirmStatusAction => tr('تأكيد الموعد', 'Confirm appointment');
+String get completeAction => tr('إكمال', 'Complete');
+String get cancelAction => tr('إلغاء الموعد', 'Cancel appointment');
+String get noShowAction => tr('غائب', 'No-show');
+String get closedAppointment => tr('موعد منتهٍ — لا يمكن تعديله', 'Closed appointment — cannot be edited');
+String get areYouSure => tr('هل أنت متأكد؟', 'Are you sure?');
+String get addFirstPatient => tr('لا يوجد مريض مناسب؟ أضف مريضاً جديداً', 'No match? Add a new patient');
+String durationMinutesText(int minutes) =>
+    tr('المدة: $minutes دقيقة', 'Duration: $minutes min');
+
+// Appointment status statistics (cancellations / no-shows)
+String get appointmentStatsTitle => tr('إحصاءات المواعيد', 'Appointment statistics');
+String get cancelledLabel => tr('الملغاة', 'Cancelled');
+String get noShowLabel => tr('الغائبون', 'No-show');
+String get monthPeriod => tr('هذا الشهر', 'This month');
+String get yearPeriod => tr('هذه السنة', 'This year');
+
+/// «الملغاة (هذا الشهر): 3 (12%)» — count and share of the period's total.
+String statusRatioText(String label, String period, int count, int total) {
+  final pct = total == 0 ? 0 : (count * 100 / total).round();
+  return tr('$label ($period): $count ($pct%)', '$label ($period): $count ($pct%)');
+}
+
+/// Title of the status list screen, e.g. «المواعيد الملغاة (هذا الشهر)».
+String statusListTitle(String statusLabel, String period) =>
+    tr('مواعيد $statusLabel ($period)', '$statusLabel appointments ($period)');
+
+/// Arabic weekday of [day] — pass a Baghdad-local or date-only DateTime.
+String weekdayName(DateTime day) {
+  if (AppSettings.localeCode == 'en') {
+    const names = <String>[
+      'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday',
+    ];
+    return names[day.weekday - 1];
+  }
+  const names = <String>[
+    'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت', 'الأحد',
+  ];
+  return names[day.weekday - 1];
+}
+
+/// Label for an appointment status (DB values are English).
+String statusLabel(String status) {
+  if (AppSettings.localeCode == 'en') {
+    switch (status) {
+      case 'scheduled':
+        return 'Scheduled';
+      case 'confirmed':
+        return 'Confirmed';
+      case 'completed':
+        return 'Completed';
+      case 'cancelled':
+        return 'Cancelled';
+      case 'no_show':
+        return 'No-show';
+      default:
+        return status;
+    }
+  }
+  switch (status) {
+    case 'scheduled':
+      return 'مجدول';
+    case 'confirmed':
+      return 'مؤكد';
+    case 'completed':
+      return 'مكتمل';
+    case 'cancelled':
+      return 'ملغي';
+    case 'no_show':
+      return 'لم يحضر';
+    default:
+      return status;
+  }
+}
+
+// Offline mode
+String get offlineBanner => tr('وضع عدم الاتصال — تُعرض آخر البيانات المحفوظة', 'Offline — showing last saved data');
+String get syncNowAction => tr('مزامنة الآن', 'Sync now');
+String get syncDone => tr('تمت المزامنة', 'Synced');
+String get syncStillPending => tr('تعذّرت المزامنة — سنتحقق لاحقاً', 'Sync failed — will retry later');
+String get savedLocallyMessage => tr('تم الحفظ محلياً — سيُرفع عند عودة الاتصال', 'Saved locally — will upload when online');
+
+/// «عمليات بانتظار المزامنة: N» / "Pending sync operations: N".
+String pendingOpsText(int count) =>
+    tr('عمليات بانتظار المزامنة: $count', 'Pending sync operations: $count');
+
+// Settings
+String get themeHeading => tr('المظهر', 'Appearance');
+String get lightMode => tr('الوضع النهاري', 'Light mode');
+String get darkMode => tr('الوضع الليلي', 'Dark mode');
+String get systemMode => tr('تلقائي (حسب الجهاز)', 'System default');
+String get languageHeading => tr('اللغة', 'Language');
+String get arabicLanguage => tr('العربية', 'Arabic');
+String get englishLanguage => tr('English', 'English');
