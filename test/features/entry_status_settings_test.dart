@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -221,29 +222,33 @@ void main() {
   group('entry screens smoke', () {
     testWidgets('record form saves through the repository', (tester) async {
       final fake = FakeRecordsRepository();
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            // The app renders forms inside the clinic shell's Scaffold;
+            // mirror that ancestor here.
+            builder: (context, state) =>
+                const Scaffold(body: RecordFormScreen(patientId: 'p1')),
+          ),
+        ],
+      );
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             recordsRepositoryProvider.overrideWithValue(fake),
           ],
-          child: MaterialApp(
-            home: Builder(
-              builder: (context) => Scaffold(
-                body: TextButton(
-                  onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      // The app renders forms inside the clinic shell's
-                      // Scaffold; mirror that ancestor here.
-                      builder: (_) => const Scaffold(
-                        body: RecordFormScreen(patientId: 'p1'),
-                      ),
-                    ),
-                  ),
-                  child: const Text('open'),
-                ),
-              ),
-            ),
-          ),
+          child: MaterialApp.router(routerConfig: router),
         ),
       );
       await tester.tap(find.text('open'));
@@ -267,6 +272,14 @@ void main() {
 
       check(tester.takeException(), 'build');
 
+      if (find.text(save).evaluate().isEmpty) {
+        final texts = tester
+            .widgetList<Text>(find.byType(Text))
+            .map((t) => t.data ?? '')
+            .take(25)
+            .join(' | ');
+        fail('save button missing; visible texts: $texts');
+      }
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
       check(tester.takeException(), 'save');
