@@ -1,0 +1,66 @@
+name: CI
+
+on:
+  push:
+    branches: ['**']
+  pull_request:
+
+jobs:
+  analyze-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Flutter version
+        run: flutter --version
+
+      # Failures are echoed as ::error:: annotations so they stay readable
+      # through the public annotations API even when raw logs are private.
+      - name: Dependencies
+        run: |
+          set +e
+          out=$(flutter pub get 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            lines=$(printf '%s\n' "$out" | grep -iE "error|because|solving|depends on|requires|does not match|doesn't match|Dart SDK|failed|exist" | head -40)
+            if [ -z "$lines" ]; then lines=$(printf '%s\n' "$out" | tail -15); fi
+            printf '%s\n' "$lines" | sed 's/^/::error::pub get: /'
+            exit "$status"
+          fi
+
+      - name: Analyze
+        run: |
+          set +e
+          out=$(flutter analyze 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            lines=$(printf '%s\n' "$out" | grep -E "info:|warning:|error:|•" | head -60)
+            if [ -z "$lines" ]; then lines=$(printf '%s\n' "$out" | tail -15); fi
+            printf '%s\n' "$lines" | sed 's/^/::error::analyze: /'
+            exit "$status"
+          fi
+
+      - name: Test
+        run: |
+          set +e
+          out=$(flutter test 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            # Two combined annotations: GitHub caps annotations per step at ~10.
+            names=$(printf '%s\n' "$out" | grep -E "\(failed\)" | head -20 | tr '\n' '; ')
+            printf '::error::FAILED TESTS: %s\n' "$names"
+            details=$(printf '%s\n' "$out" | grep -B25 -A45 '(failed)' | head -220 | tr '\n' ' | ' | cut -c1-3800)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -40 | tr '\n' ' | '); fi
+            printf '::error::TEST CONTEXT: %s\n' "$details"
+            exit "$status"
+          fi

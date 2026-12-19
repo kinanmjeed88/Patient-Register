@@ -1,0 +1,122 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
+
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/features/appointments/ui/appointment_details_screen.dart';
+import 'package:clinic_app/features/appointments/ui/appointment_form_screen.dart';
+import 'package:clinic_app/features/appointments/ui/appointments_list_screen.dart';
+import 'package:clinic_app/features/auth/ui/login_screen.dart';
+import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
+import 'package:clinic_app/features/patients/ui/patient_file_screen.dart';
+import 'package:clinic_app/features/patients/ui/patient_form_screen.dart';
+import 'package:clinic_app/features/patients/ui/patients_list_screen.dart';
+import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+import 'package:clinic_app/features/prescriptions/ui/prescription_details_screen.dart';
+import 'package:clinic_app/app/clinic_shell.dart';
+
+/// Re-evaluates go_router redirects whenever the Supabase session changes.
+class AuthSessionNotifier extends ChangeNotifier {
+  AuthSessionNotifier(SupabaseClient client) {
+    _subscription =
+        client.auth.onAuthStateChange.listen((_) => notifyListeners());
+  }
+
+  StreamSubscription<AuthState>? _subscription;
+
+  @override
+  void dispose() {
+    _subscription?.cancel();
+    super.dispose();
+  }
+}
+
+/// Builds the app router: session-driven redirect (login <-> shell) with
+/// three tabs: home, patients, appointments (spec section 8).
+GoRouter buildRouter(SupabaseClient client) {
+  return GoRouter(
+    initialLocation: '/login',
+    refreshListenable: AuthSessionNotifier(client),
+    redirect: (context, state) {
+      final signedIn = client.auth.currentSession != null;
+      final onLogin = state.matchedLocation == '/login';
+      if (!signedIn && !onLogin) return '/login';
+      if (signedIn && onLogin) return '/';
+      return null;
+    },
+    routes: [
+      GoRoute(
+        path: '/login',
+        builder: (context, state) => const LoginScreen(),
+      ),
+      ShellRoute(
+        builder: (context, state, child) =>
+            ClinicShell(location: state.matchedLocation, child: child),
+        routes: [
+          GoRoute(
+            path: '/',
+            builder: (context, state) => const DashboardScreen(),
+          ),
+          GoRoute(
+            path: '/patients',
+            builder: (context, state) => const PatientsListScreen(),
+          ),
+          GoRoute(
+            path: '/patients/new',
+            builder: (context, state) => const PatientFormScreen(),
+          ),
+          GoRoute(
+            path: '/patients/:id',
+            builder: (context, state) => PatientFileScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/edit',
+            builder: (context, state) => PatientFormScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/prescriptions/:rxId',
+            builder: (context, state) {
+              final prescription = state.extra;
+              if (prescription is PrescriptionSummary) {
+                return PrescriptionDetailsScreen(
+                  prescription: prescription,
+                  patientId: state.pathParameters['id']!,
+                );
+              }
+              return const Center(child: Text(notFound));
+            },
+          ),
+          GoRoute(
+            path: '/appointments',
+            builder: (context, state) => const AppointmentsListScreen(),
+          ),
+          GoRoute(
+            path: '/appointments/new',
+            builder: (context, state) => const AppointmentFormScreen(),
+          ),
+          GoRoute(
+            path: '/appointments/:id',
+            builder: (context, state) => AppointmentDetailsScreen(
+              appointmentId: state.pathParameters['id']!,
+            ),
+          ),
+        ],
+      ),
+    ],
+  );
+}
+
+/// One GoRouter for the app lifetime (only used when Supabase is configured).
+final routerProvider = Provider<GoRouter>((ref) {
+  final router = buildRouter(ClinicSupabase.client);
+  ref.onDispose(router.dispose);
+  return router;
+});

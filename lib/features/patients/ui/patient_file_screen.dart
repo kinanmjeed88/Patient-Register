@@ -1,0 +1,349 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'package:clinic_app/app/section_widgets.dart';
+import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/patients/data/patients_repository.dart';
+import 'package:clinic_app/features/patients/providers/patients_providers.dart';
+import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
+import 'package:clinic_app/features/records/providers/records_providers.dart';
+
+/// Patient file (spec section 8): fixed summary header + four tabs —
+/// full data, appointments, medical records, prescriptions (last).
+class PatientFileScreen extends ConsumerWidget {
+  const PatientFileScreen({super.key, required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final patientAsync = ref.watch(patientDetailsProvider(patientId));
+
+    return patientAsync.when(
+      loading: () => const SectionLoading(),
+      error: (e, _) => SectionError(
+        error: e,
+        onRetry: () => ref.invalidate(patientDetailsProvider(patientId)),
+      ),
+      data: (patient) {
+        if (patient == null) {
+          return const EmptyBox(text: notFound);
+        }
+        return DefaultTabController(
+          length: 4,
+          child: Column(
+            children: [
+              _PatientHeader(patient: patient),
+              const Material(
+                child: TabBar(
+                  isScrollable: true,
+                  tabs: [
+                    Tab(text: tabFullData),
+                    Tab(text: navAppointments),
+                    Tab(text: tabRecords),
+                    Tab(text: tabPrescriptions),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _FullDataPanel(patient: patient),
+                    _AppointmentsPanel(patientId: patientId),
+                    _RecordsPanel(patientId: patientId),
+                    _PrescriptionsPanel(patientId: patientId),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _PatientHeader extends ConsumerWidget {
+  const _PatientHeader({required this.patient});
+
+  final PatientDetails patient;
+
+  Future<void> _toggleActive(BuildContext context, WidgetRef ref) async {
+    final active = patient.isActive;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(active ? disableAction : enableAction),
+        content: Text(active ? disableConfirm : enableConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref
+          .read(patientsRepositoryProvider)
+          .setActive(patient.id, active: !active);
+      ref.read(patientsListVersionProvider.notifier).state += 1;
+      ref.invalidate(patientDetailsProvider(patient.id));
+      ref.invalidate(patientsSearchProvider);
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasVisits =
+        patient.firstVisitDate != null || patient.lastVisitDate != null;
+
+    return Container(
+      width: double.infinity,
+      color: Theme.of(context).colorScheme.surfaceContainerHighest,
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      patient.fullName,
+                      style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      formatAge(patient.dateOfBirth),
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                tooltip: editPatient,
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () =>
+                    context.push('/patients/${patient.id}/edit'),
+              ),
+              FilledButton.tonal(
+                onPressed: () => _toggleActive(context, ref),
+                child: Text(patient.isActive ? disableAction : enableAction),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (hasVisits)
+            Text(
+              '$firstVisitLabel: ${patient.firstVisitDate != null ? formatDate(patient.firstVisitDate!) : dash}'
+              '  ·  '
+              '$lastVisitLabel: ${patient.lastVisitDate != null ? formatDate(patient.lastVisitDate!) : dash}',
+              style: Theme.of(context).textTheme.bodySmall,
+            )
+          else
+            Text(
+              noVisits,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FullDataPanel extends StatelessWidget {
+  const _FullDataPanel({required this.patient});
+
+  final PatientDetails patient;
+
+  Widget _row(BuildContext context, String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
+          Text(value, style: Theme.of(context).textTheme.bodyLarge),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _row(context, phoneLabel, patient.phone),
+        _row(
+          context,
+          dateOfBirthLabel,
+          patient.dateOfBirth == null
+              ? notRegistered
+              : '${formatDate(patient.dateOfBirth!)} — ${formatAge(patient.dateOfBirth)}',
+        ),
+        _row(
+          context,
+          genderLabel,
+          patient.gender == 'male'
+              ? genderMale
+              : patient.gender == 'female'
+                  ? genderFemale
+                  : notRegistered,
+        ),
+        _row(context, addressLabel, patient.address ?? dash),
+        _row(context, diseaseTypeLabel, patient.diseaseType ?? dash),
+        _row(
+          context,
+          diagnosisDateLabel,
+          patient.diagnosisDate == null
+              ? dash
+              : formatDate(patient.diagnosisDate!),
+        ),
+        _row(context, illnessDurationLabel, patient.illnessDuration ?? dash),
+        _row(context, notesLabel, patient.notes ?? dash),
+        _row(
+          context,
+          patientStatus,
+          patient.isActive ? activeLabel : inactiveLabel,
+        ),
+      ],
+    );
+  }
+}
+
+class _AppointmentsPanel extends ConsumerWidget {
+  const _AppointmentsPanel({required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(patientAppointmentsProvider(patientId));
+    return async.when(
+      loading: () => const SectionLoading(),
+      error: (e, _) => SectionError(
+        error: e,
+        onRetry: () => ref.invalidate(patientAppointmentsProvider(patientId)),
+      ),
+      data: (items) {
+        if (items.isEmpty) return const EmptyBox(text: emptyList);
+        return ListView(
+          children: [
+            for (final a in items)
+              ListTile(
+                title: Text(formatDateTime(a.appointmentTime)),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(statusLabel(a.status)),
+                    if (a.notes != null && a.notes!.isNotEmpty)
+                      Text(a.notes!),
+                  ],
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _RecordsPanel extends ConsumerWidget {
+  const _RecordsPanel({required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(patientRecordsProvider(patientId));
+    return async.when(
+      loading: () => const SectionLoading(),
+      error: (e, _) => SectionError(
+        error: e,
+        onRetry: () => ref.invalidate(patientRecordsProvider(patientId)),
+      ),
+      data: (items) {
+        if (items.isEmpty) return const EmptyBox(text: emptyList);
+        return ListView(
+          children: [
+            for (final r in items)
+              ListTile(
+                title: Text(formatDate(r.visitDate)),
+                subtitle: Text(
+                  [
+                    if (r.complaint != null && r.complaint!.isNotEmpty)
+                      '$complaintLabel: ${r.complaint}',
+                    if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
+                      '$diagnosisLabel: ${r.diagnosis}',
+                  ].join('\n'),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _PrescriptionsPanel extends ConsumerWidget {
+  const _PrescriptionsPanel({required this.patientId});
+
+  final String patientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(patientPrescriptionsProvider(patientId));
+    return async.when(
+      loading: () => const SectionLoading(),
+      error: (e, _) => SectionError(
+        error: e,
+        onRetry: () => ref.invalidate(patientPrescriptionsProvider(patientId)),
+      ),
+      data: (items) {
+        if (items.isEmpty) return const EmptyBox(text: emptyList);
+        return ListView(
+          children: [
+            for (final p in items)
+              ListTile(
+                title: Text(prescriptionTitle(p.rxNumber)),
+                subtitle: Text(
+                  [
+                    formatDate(p.visitDate),
+                    medicationsCount(p.items.length),
+                    if (p.items.isNotEmpty)
+                      p.items
+                          .take(2)
+                          .map((item) => item.name)
+                          .join('، '),
+                  ].join(' · '),
+                ),
+                trailing: const Icon(Icons.chevron_left),
+                onTap: () => context.push(
+                  '/patients/$patientId/prescriptions/${p.id}',
+                  extra: p,
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+}
