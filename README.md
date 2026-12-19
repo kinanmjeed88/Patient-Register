@@ -57,3 +57,12 @@ flutter run --dart-define-from-file=env.json
 - قاعدة البيانات: [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
 - بيانات الاختبار: [`supabase/tests/`](supabase/tests/)
 - سجل القرارات: [`DECISIONS.md`](DECISIONS.md)
+
+## بناء APK ونسخة ويندوز (GitHub Actions)
+
+- مع كل push إلى الفرع تُشغَّل ورکفلو **Build APK + Windows** بجانب CI:
+  - **`clinic_app-android-apk`** → ملف `app-release.apk` (applicationId `com.clinic.clinic_app`) نزّله من صفحة الـ Run وثبّته مباشرة على أندرويد.
+  - **`clinic_app-windows-x64`** → مجلد `Release` كاملاً (برنامج `clinic_app.exe` + الملفات المرافقة) — انسخه لأي ويندوز 10/11 (x64) وشغّله.
+- مجلدات المنصات (`android/` و`windows/`) لا تُثبَّت في git؛ يُولِّدها الـ runner داخل البناء بـ `flutter create` بنفس نسخة Flutter المستخدمة محلياً (`flutter create --platforms=android,windows .`).
+- بيانات الاتصال بـ Supabase تُكتب داخل `env.json` وقت البناء فقط؛ المفتاح المستخدم هو المفتاح **القابل للنشر (publishable)** الآمن للشحن داخل التطبيق — يمكن نقله إلى **Settings → Secrets → Actions** لاحقاً بتعديل سطر واحد في `build.yml`.
+- **مشاركة البيانات**: التطبيق أندرويد وبرنامج الويندوز يتصلان **بنفس مشروع Supabase ونفس القاعدة** — أي مريض أو موعد أو وصفة تُدخل من جهاز يظهر في الآخر عند تحديث الشاشة (مع احترام RLS والصلاحيات نفسها للجميع).

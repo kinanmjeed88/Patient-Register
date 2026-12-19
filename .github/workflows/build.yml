@@ -1,0 +1,108 @@
+# Builds the two distributable targets from the spec:
+#   - Android release APK (applicationId com.clinic.clinic_app)
+#   - Windows 10/11 x64 desktop app (clinic_app.exe)
+# Platform scaffolding (android/ windows/) is NOT committed to git; it is
+# generated inside the runner with `flutter create` so template versions
+# always match the runner's Flutter SDK. Supabase connection values come
+# to the public publishable client key (safe by design: the shipped app
+# contains it anyway). They may be moved to Actions Secrets later; the
+# current token has no Secrets write permission (403).
+name: Build APK + Windows
+
+on:
+  push:
+    branches: ['arena/6653882c-patient-register']
+  workflow_dispatch:
+
+jobs:
+  android-apk:
+    name: Android APK
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Generate android platform scaffold
+        run: flutter create --org com.clinic --project-name clinic_app --platforms=android .
+
+      - name: Remove template widget test
+        run: rm -f test/widget_test.dart
+
+      - name: Write env.json from secrets
+        run: |
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s"}\n' \
+            "https://kkjhzjamjrzfxzzkwzht.supabase.co" "sb_publishable_6u9RGyKkIADDfAC9Uum98Q_HwdGKxH2" > env.json
+
+      - name: Dependencies
+        run: flutter pub get
+
+      - name: Accept Android licenses
+        run: yes | flutter doctor --android-licenses || true
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic_app-android-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+
+  windows:
+    name: Windows 10/11 desktop
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter (stable)
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Enable windows desktop
+        shell: bash
+        run: flutter config --enable-windows-desktop
+
+      - name: Generate windows platform scaffold
+        shell: bash
+        run: flutter create --org com.clinic --project-name clinic_app --platforms=windows .
+
+      - name: Remove template widget test
+        shell: bash
+        run: rm -f test/widget_test.dart
+
+      - name: Write env.json from secrets
+        shell: bash
+        run: |
+          printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s"}\n' \
+            "https://kkjhzjamjrzfxzzkwzht.supabase.co" "sb_publishable_6u9RGyKkIADDfAC9Uum98Q_HwdGKxH2" > env.json
+
+      - name: Dependencies
+        shell: bash
+        run: flutter pub get
+
+      - name: Build release Windows app
+        shell: bash
+        run: flutter build windows --release
+
+      - name: Upload Windows artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic_app-windows-x64
+          path: build/windows/x64/runner/Release
+          if-no-files-found: error
