@@ -52,7 +52,7 @@ jobs:
         run: yes | flutter doctor --android-licenses || true
 
       - name: Build release APK
-        run: flutter build apk --release
+        run: flutter build apk --release --dart-define-from-file=env.json
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -98,7 +98,7 @@ jobs:
 
       - name: Build release Windows app
         shell: bash
-        run: flutter build windows --release
+        run: flutter build windows --release --dart-define-from-file=env.json
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
