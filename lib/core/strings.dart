@@ -119,6 +119,16 @@ String get deleteRecordConfirm => tr(
       'هل تريد حذف هذا السجل نهائياً؟ ستُحذف وصفاته المرتبطة به. لا يمكن التراجع.',
       'Delete this medical record permanently? Its prescriptions are deleted with it. This cannot be undone.',
     );
+String get deleteAppointment => tr('حذف الموعد', 'Delete appointment');
+String get deleteAppointmentConfirm => tr(
+      'هل تريد حذف هذا الموعد نهائياً؟ لا يمكن التراجع.',
+      'Delete this appointment permanently? This cannot be undone.',
+    );
+String get deletePrescription => tr('حذف الوصفة', 'Delete prescription');
+String get deletePrescriptionConfirm => tr(
+      'هل تريد حذف هذه الوصفة نهائياً؟ لا يمكن التراجع.',
+      'Delete this prescription permanently? This cannot be undone.',
+    );
 String get visitDateLabel => tr('تاريخ الزيارة', 'Visit date');
 String get complaintLabel => tr('الشكوى', 'Complaint');
 String get diagnosisLabel => tr('التشخيص', 'Diagnosis');
@@ -312,6 +322,8 @@ String opKindLabel(String kind) {
       return tr('إنشاء موعد', 'Appointment create');
     case OfflineOpKinds.appointmentStatus:
       return tr('تغيير حالة موعد', 'Appointment status change');
+    case OfflineOpKinds.appointmentDelete:
+      return tr('حذف موعد', 'Appointment delete');
     case OfflineOpKinds.reminderAck:
       return tr('تأكيد تذكير', 'Reminder acknowledgement');
     case OfflineOpKinds.remindersAckAll:
@@ -322,6 +334,8 @@ String opKindLabel(String kind) {
       return tr('حذف سجل طبي', 'Record delete');
     case OfflineOpKinds.prescriptionCreate:
       return tr('إنشاء وصفة', 'Prescription create');
+    case OfflineOpKinds.prescriptionDelete:
+      return tr('حذف وصفة', 'Prescription delete');
     case OfflineOpKinds.vitalsSave:
       return tr('حفظ فعاليات حيوية', 'Vitals save');
     case OfflineOpKinds.suggestionRecord:

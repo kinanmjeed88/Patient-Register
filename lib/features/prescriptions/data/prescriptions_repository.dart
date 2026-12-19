@@ -183,4 +183,7 @@ abstract interface class PrescriptionsRepository {
   /// Inserts the prescription; the DB trigger assigns the next per-patient
   /// rx_number and checks the record belongs to the patient.
   Future<PrescriptionSummary> create(PrescriptionDraft draft);
+
+  /// Hard-deletes the prescription. [patientId] scopes the offline cache.
+  Future<void> delete(String id, {required String patientId});
 }

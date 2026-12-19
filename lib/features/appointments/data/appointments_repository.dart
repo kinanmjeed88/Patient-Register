@@ -218,6 +218,10 @@ abstract interface class AppointmentsRepository {
   /// Transitions the status; the DB validates the state machine.
   Future<void> updateStatus(String id, {required String status});
 
+  /// Hard-deletes the appointment. The appointment's patient keeps their
+  /// records; the DB cascade keeps everything consistent.
+  Future<void> delete(String id);
+
   /// System roll: marks scheduled/confirmed appointments of fully elapsed
   /// Baghdad days as `no_show` (approved scope extension).
   Future<void> closeOverdue();

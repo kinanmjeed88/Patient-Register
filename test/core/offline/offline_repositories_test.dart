@@ -239,6 +239,114 @@ void main() {
     });
   });
 
+  group('appointment and prescription deletes (full access)', () {
+    test('appointment delete clears every cached list and syncs immediately',
+        () async {
+      final localStore = InMemoryOfflineStore();
+      final localAppts = StubAppointments();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.appointmentDelete: (op) async {
+          localAppts.deletedIds.add(op.payload['id'] as String);
+        },
+      });
+      final repo =
+          OfflineAppointmentsRepository(localAppts, localStore, localEngine);
+      const key = 'appts.day.2026-12-25';
+      await localStore.putJson('appts.manifest', [key]);
+      await localStore.putJson(key, [
+        {'id': 'a1'},
+      ]);
+      await localStore.putJson(OfflineCacheKeys.apptById('a1'), {'id': 'a1'});
+      await localStore.putJson(OfflineCacheKeys.dashToday(), [
+        {'id': 'a1'},
+      ]);
+
+      await repo.delete('a1');
+
+      // No local block: the delete reaches the server path immediately.
+      expect(localAppts.deletedIds, ['a1']);
+      expect(await localStore.pendingOps(), isEmpty);
+      expect(await localStore.getJson(key), isEmpty);
+      expect(await localStore.getJson(OfflineCacheKeys.dashToday()), isEmpty);
+    });
+
+    test('a rejected appointment delete restores the cached rows', () async {
+      final localStore = InMemoryOfflineStore();
+      final localAppts = StubAppointments();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.appointmentDelete: (op) async {
+          throw StateError('server-reject');
+        },
+      });
+      final repo =
+          OfflineAppointmentsRepository(localAppts, localStore, localEngine);
+      const key = 'appts.day.2026-12-25';
+      await localStore.putJson('appts.manifest', [key]);
+      await localStore.putJson(key, [
+        {'id': 'a1'},
+      ]);
+
+      await expectLater(repo.delete('a1'), throwsA(isA<StateError>()));
+
+      expect((await localStore.getJson(key) as List), isNotEmpty);
+      final pending = await localStore.pendingOps();
+      expect(pending.single.kind, OfflineOpKinds.appointmentDelete);
+      expect(pending.single.blocked, isTrue);
+    });
+
+    test('prescription delete clears the patient cache and syncs immediately',
+        () async {
+      final localStore = InMemoryOfflineStore();
+      final rxs = StubPrescriptions();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.prescriptionDelete: (op) async {
+          rxs.deletedIds.add(op.payload['id'] as String);
+        },
+      });
+      final repo = OfflinePrescriptionsRepository(rxs, localStore, localEngine);
+      await localStore.putJson(OfflineCacheKeys.rxByPatient('p1'), [
+        {'id': 'rx1'},
+        {'id': 'rx2'},
+      ]);
+
+      await repo.delete('rx1', patientId: 'p1');
+
+      expect(rxs.deletedIds, ['rx1']);
+      expect(await localStore.pendingOps(), isEmpty);
+      final rows =
+          await localStore.getJson(OfflineCacheKeys.rxByPatient('p1')) as List;
+      expect(rows, [
+        {'id': 'rx2'},
+      ]);
+    });
+
+    test('a rejected prescription delete restores the cached rows', () async {
+      final localStore = InMemoryOfflineStore();
+      final rxs = StubPrescriptions();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.prescriptionDelete: (op) async {
+          throw StateError('server-reject');
+        },
+      });
+      final repo = OfflinePrescriptionsRepository(rxs, localStore, localEngine);
+      await localStore.putJson(OfflineCacheKeys.rxByPatient('p1'), [
+        {'id': 'rx1'},
+      ]);
+
+      await expectLater(
+          repo.delete('rx1', patientId: 'p1'), throwsA(isA<StateError>()));
+
+      final rows =
+          await localStore.getJson(OfflineCacheKeys.rxByPatient('p1')) as List;
+      expect(rows, [
+        {'id': 'rx1'},
+      ]);
+      final pending = await localStore.pendingOps();
+      expect(pending.single.kind, OfflineOpKinds.prescriptionDelete);
+      expect(pending.single.blocked, isTrue);
+    });
+  });
+
   group('read-only fallbacks (records, prescriptions, dashboard)', () {
     test('records fall back to the cached rows', () async {
       final stub = StubRecords();

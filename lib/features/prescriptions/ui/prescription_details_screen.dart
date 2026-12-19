@@ -10,6 +10,7 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
 import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_lines.dart';
 import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_pdf.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -57,6 +58,40 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
         onLayout: (_) async => bytes,
         name: 'clinic-sheet-${prescription.rxNumber}.pdf',
       );
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deletePrescription),
+        content: Text(deletePrescriptionConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(prescriptionsRepositoryProvider).delete(
+            prescription.id,
+            patientId: patientId,
+          );
+      ref.invalidate(patientPrescriptionsProvider(patientId));
+      if (!context.mounted) return;
+      Navigator.of(context).pop();
     } catch (e) {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context)
@@ -119,6 +154,12 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
           onPressed: patient == null ? null : () => _printSheet(context, ref),
           icon: const Icon(Icons.print_outlined),
           label: Text(printSheetLabel),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => _delete(context, ref),
+          icon: const Icon(Icons.delete_outline),
+          label: Text(deletePrescription),
         ),
         const SizedBox(height: 8),
         if (patient == null)

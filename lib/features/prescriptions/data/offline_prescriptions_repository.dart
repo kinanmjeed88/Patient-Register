@@ -80,4 +80,21 @@ class OfflinePrescriptionsRepository implements PrescriptionsRepository {
     await throwIfRejected(result, _store, before);
     return optimistic;
   }
+
+  @override
+  Future<void> delete(String id, {required String patientId}) async {
+    final before =
+        await cacheSnapshot(_store, [OfflineCacheKeys.rxByPatient(patientId)]);
+    final rows = await _rows(patientId);
+    rows.removeWhere((row) => row['id'] == id);
+    await _store.putJson(OfflineCacheKeys.rxByPatient(patientId), rows);
+
+    final result = await _engine.enqueue(PendingOp(
+      id: newUuidV4(),
+      kind: OfflineOpKinds.prescriptionDelete,
+      payload: {'id': id, 'patientId': patientId},
+      createdAt: DateTime.now().toUtc(),
+    ));
+    await throwIfRejected(result, _store, before);
+  }
 }
