@@ -257,7 +257,7 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text(saveAction));
+      await tester.tap(find.text(save));
       await tester.pumpAndSettle();
 
       expect(find.text(visitDateLabel), findsNothing); // form popped
