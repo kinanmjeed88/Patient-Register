@@ -10,10 +10,15 @@ import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.
 import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
+import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
+import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
 
 /// New numbered prescription (approved scope extension): pick a medical
-/// record without a prescription, enter 1..30 drug lines, save. The DB
-/// trigger assigns the next per-patient rx_number.
+/// record without a prescription, enter 1..30 treatments — one line each
+/// (`drug name` + `note`) — then "المراجعة بعد". Drug names suggest their
+/// stored dictionary; the review field suggests the words used before.
+/// The DB trigger assigns the next per-patient rx_number.
 class PrescriptionFormScreen extends ConsumerStatefulWidget {
   const PrescriptionFormScreen({super.key, required this.patientId});
 
@@ -26,23 +31,17 @@ class PrescriptionFormScreen extends ConsumerStatefulWidget {
 
 class _DrugLineControllers {
   final name = TextEditingController();
-  final dose = TextEditingController();
-  final frequency = TextEditingController();
-  final duration = TextEditingController();
-  final instructions = TextEditingController();
+  final note = TextEditingController();
 
   void dispose() {
     name.dispose();
-    dose.dispose();
-    frequency.dispose();
-    duration.dispose();
-    instructions.dispose();
+    note.dispose();
   }
 }
 
 class _PrescriptionFormScreenState
     extends ConsumerState<PrescriptionFormScreen> {
-  final _notes = TextEditingController();
+  final _review = TextEditingController();
   final _lines = <_DrugLineControllers>[_DrugLineControllers()];
 
   MedicalRecordSummary? _record;
@@ -59,7 +58,7 @@ class _PrescriptionFormScreenState
 
   @override
   void dispose() {
-    _notes.dispose();
+    _review.dispose();
     for (final line in _lines) {
       line.dispose();
     }
@@ -98,6 +97,30 @@ class _PrescriptionFormScreenState
     }
   }
 
+  /// Drug names and review-after words enter their dictionaries
+  /// (best-effort — never blocks the created prescription).
+  Future<void> _recordSuggestions(List<DrugItem> items) async {
+    try {
+      await ref.read(suggestionsRepositoryProvider).record(
+            SuggestionScopes.drugName,
+            [for (final item in items) item.name],
+          );
+    } catch (_) {
+      // Dictionary upkeep is an enhancement.
+    }
+    try {
+      final words = _review.text
+          .split(RegExp(r'\s+'))
+          .where((w) => w.trim().isNotEmpty)
+          .toList();
+      await ref
+          .read(suggestionsRepositoryProvider)
+          .record(SuggestionScopes.reviewWord, words);
+    } catch (_) {
+      // Dictionary upkeep is an enhancement.
+    }
+  }
+
   Future<void> _save() async {
     setState(() => _error = null);
     if (_record == null) {
@@ -113,15 +136,7 @@ class _PrescriptionFormScreenState
       }
       items.add(DrugItem(
         name: name,
-        dose: line.dose.text.trim().isEmpty ? null : line.dose.text.trim(),
-        frequency: line.frequency.text.trim().isEmpty
-            ? null
-            : line.frequency.text.trim(),
-        duration:
-            line.duration.text.trim().isEmpty ? null : line.duration.text.trim(),
-        instructions: line.instructions.text.trim().isEmpty
-            ? null
-            : line.instructions.text.trim(),
+        note: line.note.text.trim().isEmpty ? null : line.note.text.trim(),
       ));
     }
     if (items.isEmpty) {
@@ -141,9 +156,12 @@ class _PrescriptionFormScreenState
               medicalRecordId: _record!.id,
               visitDate: _record!.visitDate,
               items: items,
-              notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+              reviewAfter: _review.text.trim().isEmpty
+                  ? null
+                  : _review.text.trim(),
             ),
           );
+      await _recordSuggestions(items);
       ref.invalidate(patientPrescriptionsProvider(widget.patientId));
       if (!mounted) return;
       context.pushReplacement(
@@ -159,54 +177,46 @@ class _PrescriptionFormScreenState
     }
   }
 
+  /// One treatment per line: `N- [drug name] [note]`.
   Widget _lineEditor(int index) {
     final line = _lines[index];
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            TextFormField(
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 18),
+            child: Text('${index + 1}-'),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 3,
+            child: SuggestionField(
               controller: line.name,
-              decoration: InputDecoration(labelText: drugNameLabel),
-              validator: (value) =>
-                  (value == null || value.trim().isEmpty) ? requiredField : null,
+              scope: SuggestionScopes.drugName,
+              label: drugNameLabel,
+              textDirection: TextDirection.ltr,
             ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: line.dose,
-              decoration: InputDecoration(labelText: doseLabel),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            flex: 2,
+            child: TextField(
+              controller: line.note,
+              decoration: InputDecoration(labelText: drugNoteLabel),
             ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: line.frequency,
-              decoration: InputDecoration(labelText: frequencyLabel),
+          ),
+          if (_lines.length > 1)
+            IconButton(
+              tooltip: removeTreatment,
+              onPressed: () => setState(() {
+                line.dispose();
+                _lines.removeAt(index);
+              }),
+              icon: const Icon(Icons.remove_circle_outline),
             ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: line.duration,
-              decoration: InputDecoration(labelText: durationLabel),
-            ),
-            const SizedBox(height: 8),
-            TextFormField(
-              controller: line.instructions,
-              decoration: InputDecoration(labelText: instructionsLabel),
-            ),
-            if (_lines.length > 1)
-              Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: TextButton.icon(
-                  onPressed: () => setState(() {
-                    line.dispose();
-                    _lines.removeAt(index);
-                  }),
-                  icon: const Icon(Icons.remove_circle_outline),
-                  label: Text(removeDrug),
-                ),
-              ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -219,7 +229,7 @@ class _PrescriptionFormScreenState
 
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 560),
+        constraints: const BoxConstraints(maxWidth: 640),
         child: Form(
           child: ListView(
             padding: const EdgeInsets.all(16),
@@ -252,17 +262,22 @@ class _PrescriptionFormScreenState
                 const SizedBox(height: 16),
                 for (var i = 0; i < _lines.length; i++) _lineEditor(i),
                 if (_lines.length < 30)
-                  OutlinedButton.icon(
-                    onPressed: () =>
-                        setState(() => _lines.add(_DrugLineControllers())),
-                    icon: const Icon(Icons.add),
-                    label: Text(addDrug),
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: OutlinedButton.icon(
+                      onPressed: () =>
+                          setState(() => _lines.add(_DrugLineControllers())),
+                      icon: const Icon(Icons.add),
+                      label: Text(addTreatment),
+                    ),
                   ),
                 const SizedBox(height: 12),
-                TextFormField(
-                  controller: _notes,
-                  maxLines: 3,
-                  decoration: InputDecoration(labelText: notesLabel),
+                SuggestionField(
+                  controller: _review,
+                  scope: SuggestionScopes.reviewWord,
+                  label: reviewAfterLabel,
+                  hint: reviewAfterHint,
+                  wordMode: true,
                 ),
               ],
               if (_error != null) ...[

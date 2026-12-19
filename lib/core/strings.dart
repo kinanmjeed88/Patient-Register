@@ -120,7 +120,8 @@ String get diagnosisLabel => tr('التشخيص', 'Diagnosis');
 String get followUpDateLabel => tr('تاريخ المتابعة', 'Follow-up date');
 
 // Prescriptions
-String get previewA5 => tr('معاينة وطباعة A5', 'Preview & print A5');
+String get printSheetLabel =>
+    tr('طباعة ورقة العيادة (A4)', 'Print clinic sheet (A4)');
 String get addPrescription => tr('إضافة وصفة', 'Add prescription');
 String get prescriptionNewTitle => tr('وصفة جديدة', 'New prescription');
 String get recordLabel => tr('السجل الطبي', 'Medical record');
@@ -132,13 +133,29 @@ String get noRecordForRx => tr(
     );
 String get addDrug => tr('إضافة دواء', 'Add drug');
 String get removeDrug => tr('حذف', 'Remove');
-String get drugNameLabel => tr('اسم الدواء', 'Drug name');
 String get atLeastOneDrug => tr('أضف دواءً واحداً على الأقل', 'Add at least one drug');
 String get maxDrugs => tr('30 دواء كحد أقصى', '30 drugs maximum');
 String get doseLabel => tr('الجرعة', 'Dose');
 String get frequencyLabel => tr('عدد المرات', 'Frequency');
 String get durationLabel => tr('المدة', 'Duration');
 String get instructionsLabel => tr('التعليمات', 'Instructions');
+
+// ── Consultation sheet scope (user 2026-12-19) ───────────────────────────
+String get vitalsTitle => tr('الفعاليات الحيوية', 'Vitals');
+String get vitalsLastMeasuredLabel => tr('آخر قياس', 'Last measured');
+String get vitalsNone => tr('لا يوجد قياس محفوظ', 'No saved measurement');
+String get vitalsExpired => tr(
+    'انتهت صلاحية القياس بعد ٢٤ ساعة — تُعرض الأصفار',
+    'Reading expired after 24 hours — showing zeros');
+String get vitalsNumbersHint =>
+    tr('الأرقام فقط', 'Numbers only');
+String get drugNameLabel => tr('اسم العلاج', 'Drug name');
+String get drugNoteLabel => tr('الملاحظة', 'Note');
+String get addTreatment => tr('إضافة علاج', 'Add treatment');
+String get removeTreatment => tr('حذف العلاج', 'Remove treatment');
+String get reviewAfterLabel => tr('المراجعة بعد', 'Review after');
+String get reviewAfterHint =>
+    tr('كلمات تُقترح تلقائياً', 'Words are suggested automatically');
 
 /// «عدد الأدوية: N» / "Drugs: N".
 String medicationsCount(int count) =>

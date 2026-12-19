@@ -17,6 +17,8 @@ abstract final class OfflineOpKinds {
   static const String recordSave = 'record_save';
   static const String recordDelete = 'record_delete';
   static const String prescriptionCreate = 'prescription_create';
+  static const String vitalsSave = 'vitals_save';
+  static const String suggestionRecord = 'suggestion_record';
 }
 
 /// Stable cache keys shared by every offline repository decorator so one
@@ -33,6 +35,8 @@ abstract final class OfflineCacheKeys {
   static String dashStats() => 'dash.stats';
   static String dashStatusCounts() => 'dash.statusCounts';
   static String dashToday() => 'dash.today';
+  static String vitals(String patientId) => 'vitals.$patientId';
+  static String sugs(String scope) => 'sugs.$scope';
   static String apptsStatus(String status, String fromKey, String toKey) =>
       'appts.status.$status.$fromKey.$toKey';
 }

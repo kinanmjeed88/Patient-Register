@@ -43,3 +43,7 @@ flutter:
           weight: 400
         - asset: assets/google_fonts/Cairo-Bold.ttf
           weight: 700
+    - family: NotoKufiArabic
+      fonts:
+        - asset: assets/google_fonts/NotoKufiArabic-Medium.ttf
+          weight: 500

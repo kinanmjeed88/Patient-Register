@@ -12,7 +12,7 @@ class SupabasePrescriptionsRepository implements PrescriptionsRepository {
   Future<List<PrescriptionSummary>> listForPatient(String patientId) async {
     final rows = await _db
         .from('prescriptions')
-        .select('id, rx_number, items, notes, medical_record_id, medical_records(visit_date)')
+        .select('id, rx_number, items, notes, review_after, medical_record_id, medical_records(visit_date)')
         .eq('patient_id', patientId)
         .order('rx_number');
 
@@ -33,7 +33,7 @@ class SupabasePrescriptionsRepository implements PrescriptionsRepository {
     final row = await _db
         .from('prescriptions')
         .insert(draft.toRow())
-        .select('id, rx_number, items, notes, medical_record_id, medical_records(visit_date)')
+        .select('id, rx_number, items, notes, review_after, medical_record_id, medical_records(visit_date)')
         .single();
     final record = row['medical_records'] as Map<String, dynamic>;
     return PrescriptionSummary.fromJson({

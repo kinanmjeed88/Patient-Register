@@ -1,5 +1,10 @@
 // Medical records: read model for the patient file plus the write side
 // (create / edit / delete — approved scope extension).
+//
+// Entry fields follow the consultation-sheet layout (user 2026-12-19):
+// PMH, P&H, Chief Complaint (stored in `complaint`) and the investigation
+// sub-fields ECG / Echo / Cath report / Lab tests. The legacy clinical
+// columns stay nullable for older rows.
 
 import 'package:clinic_app/core/errors.dart' show errInvalidValue;
 import 'package:clinic_app/features/patients/data/patients_repository.dart'
@@ -12,6 +17,12 @@ class MedicalRecordSummary {
     required this.visitDate,
     this.patientId,
     this.complaint,
+    this.pmh,
+    this.ph,
+    this.ecg,
+    this.echo,
+    this.cathReport,
+    this.labTests,
     this.diagnosis,
     this.followUpDate,
     this.diseaseType,
@@ -25,7 +36,19 @@ class MedicalRecordSummary {
 
   /// Present on cached/supabase rows (needed for offline lookups).
   final String? patientId;
+
+  /// Chief complaint (label `Chief Complaint` on the sheet).
   final String? complaint;
+
+  /// Consultation-sheet entry fields (labels exactly as on the sheet).
+  final String? pmh;
+  final String? ph;
+  final String? ecg;
+  final String? echo;
+  final String? cathReport;
+  final String? labTests;
+
+  // Legacy fields kept for rows created before the sheet rework.
   final String? diagnosis;
   final DateTime? followUpDate;
   final String? diseaseType;
@@ -38,6 +61,12 @@ class MedicalRecordSummary {
         'visit_date': visitDate.toIso8601String(),
         'patient_id': patientId,
         'complaint': complaint,
+        'pmh': pmh,
+        'ph': ph,
+        'ecg': ecg,
+        'echo': echo,
+        'cath_report': cathReport,
+        'lab_tests': labTests,
         'diagnosis': diagnosis,
         'follow_up_date': ymdOrNull(followUpDate),
         'disease_type': diseaseType,
@@ -52,6 +81,12 @@ class MedicalRecordSummary {
         visitDate: DateTime.parse(row['visit_date'] as String),
         patientId: row['patient_id'] as String?,
         complaint: row['complaint'] as String?,
+        pmh: row['pmh'] as String?,
+        ph: row['ph'] as String?,
+        ecg: row['ecg'] as String?,
+        echo: row['echo'] as String?,
+        cathReport: row['cath_report'] as String?,
+        labTests: row['lab_tests'] as String?,
         diagnosis: row['diagnosis'] as String?,
         followUpDate: parseDateField(row['follow_up_date'] as String?),
         diseaseType: row['disease_type'] as String?,
@@ -69,6 +104,12 @@ class MedicalRecordDraft {
     required this.patientId,
     required this.visitDate,
     this.complaint,
+    this.pmh,
+    this.ph,
+    this.ecg,
+    this.echo,
+    this.cathReport,
+    this.labTests,
     this.diagnosis,
     this.followUpDate,
     this.diseaseType,
@@ -84,6 +125,12 @@ class MedicalRecordDraft {
         patientId: json['patient_id'] as String,
         visitDate: DateTime.parse(json['visit_date'] as String),
         complaint: json['complaint'] as String?,
+        pmh: json['pmh'] as String?,
+        ph: json['ph'] as String?,
+        ecg: json['ecg'] as String?,
+        echo: json['echo'] as String?,
+        cathReport: json['cath_report'] as String?,
+        labTests: json['lab_tests'] as String?,
         diagnosis: json['diagnosis'] as String?,
         followUpDate: parseDateField(json['follow_up_date'] as String?),
         diseaseType: json['disease_type'] as String?,
@@ -99,6 +146,14 @@ class MedicalRecordDraft {
   final String patientId;
   final DateTime visitDate;
   final String? complaint;
+  final String? pmh;
+  final String? ph;
+  final String? ecg;
+  final String? echo;
+  final String? cathReport;
+  final String? labTests;
+
+  // Legacy fields kept for rows created before the sheet rework.
   final String? diagnosis;
   final DateTime? followUpDate;
   final String? diseaseType;
@@ -116,6 +171,12 @@ class MedicalRecordDraft {
       'patient_id': patientId,
       'visit_date': visitDate.toUtc().toIso8601String(),
       'complaint': complaint,
+      'pmh': pmh,
+      'ph': ph,
+      'ecg': ecg,
+      'echo': echo,
+      'cath_report': cathReport,
+      'lab_tests': labTests,
       'diagnosis': diagnosis,
       'follow_up_date': ymdOrNull(followUpDate),
       'disease_type': diseaseType,
@@ -131,6 +192,12 @@ class MedicalRecordDraft {
         'patient_id': patientId,
         'visit_date': visitDate.toIso8601String(),
         'complaint': complaint,
+        'pmh': pmh,
+        'ph': ph,
+        'ecg': ecg,
+        'echo': echo,
+        'cath_report': cathReport,
+        'lab_tests': labTests,
         'diagnosis': diagnosis,
         'follow_up_date': ymdOrNull(followUpDate),
         'disease_type': diseaseType,
@@ -146,6 +213,12 @@ class MedicalRecordDraft {
         patientId: patientId,
         visitDate: visitDate,
         complaint: complaint,
+        pmh: pmh,
+        ph: ph,
+        ecg: ecg,
+        echo: echo,
+        cathReport: cathReport,
+        labTests: labTests,
         diagnosis: diagnosis,
         followUpDate: followUpDate,
         diseaseType: diseaseType,

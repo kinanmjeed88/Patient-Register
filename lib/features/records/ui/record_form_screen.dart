@@ -3,15 +3,24 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
+import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
+import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
+import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
 
 /// Add/edit medical record (approved scope extension). `recordId == null`
-/// creates a new record; otherwise the row is loaded and edited. Deletion is
-/// available in edit mode (FK-restricted when a prescription references it).
+/// creates a new record; otherwise the row is loaded and edited. Deletion
+/// is available in edit mode (FK-restricted when a prescription references
+/// the record).
+///
+/// Entry fields follow the consultation sheet (user 2026-12-19): PMH, P&H,
+/// Chief Complaint and the investigation boxes ECG / Echo / Cath report /
+/// Lab tests. Each box suggests its own stored values as the user types.
 class RecordFormScreen extends ConsumerStatefulWidget {
   const RecordFormScreen({
     super.key,
@@ -30,18 +39,17 @@ class RecordFormScreen extends ConsumerStatefulWidget {
 
 class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
   final _formKey = GlobalKey<FormState>();
-  final _complaint = TextEditingController();
-  final _diagnosis = TextEditingController();
-  final _diseaseType = TextEditingController();
-  final _illnessDuration = TextEditingController();
-  final _notes = TextEditingController();
   final _visitDateText = TextEditingController();
-  final _diagnosisDateText = TextEditingController();
-  final _followUpDateText = TextEditingController();
+  final _chief = TextEditingController();
+  final _pmh = TextEditingController();
+  final _ph = TextEditingController();
+  final _ecg = TextEditingController();
+  final _echo = TextEditingController();
+  final _cath = TextEditingController();
+  final _labs = TextEditingController();
 
   DateTime? _visitDate;
-  DateTime? _diagnosisDate;
-  DateTime? _followUpDate;
+  MedicalRecordSummary? _legacy;
   bool _saving = false;
   bool _seeding = false;
   String? _error;
@@ -66,34 +74,28 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
 
   @override
   void dispose() {
-    _complaint.dispose();
-    _diagnosis.dispose();
-    _diseaseType.dispose();
-    _illnessDuration.dispose();
-    _notes.dispose();
     _visitDateText.dispose();
-    _diagnosisDateText.dispose();
-    _followUpDateText.dispose();
+    _chief.dispose();
+    _pmh.dispose();
+    _ph.dispose();
+    _ecg.dispose();
+    _echo.dispose();
+    _cath.dispose();
+    _labs.dispose();
     super.dispose();
   }
 
   void _fillFrom(MedicalRecordSummary record) {
+    _legacy = record;
     _visitDate = record.visitDate;
     _setText(_visitDateText, formatDate(record.visitDate));
-    _complaint.text = record.complaint ?? '';
-    _diagnosis.text = record.diagnosis ?? '';
-    _diseaseType.text = record.diseaseType ?? '';
-    _illnessDuration.text = record.illnessDuration ?? '';
-    _notes.text = record.notes ?? '';
-    _diagnosisDate = record.diagnosisDate;
-    _setText(
-        _diagnosisDateText,
-        record.diagnosisDate == null
-            ? ''
-            : formatDate(record.diagnosisDate!));
-    _followUpDate = record.followUpDate;
-    _setText(_followUpDateText,
-        record.followUpDate == null ? '' : formatDate(record.followUpDate!));
+    _chief.text = record.complaint ?? '';
+    _pmh.text = record.pmh ?? '';
+    _ph.text = record.ph ?? '';
+    _ecg.text = record.ecg ?? '';
+    _echo.text = record.echo ?? '';
+    _cath.text = record.cathReport ?? '';
+    _labs.text = record.labTests ?? '';
     _seeding = false;
   }
 
@@ -128,26 +130,6 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     }
   }
 
-  Future<void> _pickDate({
-    required DateTime? current,
-    required void Function(DateTime) onPicked,
-    required TextEditingController controller,
-  }) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current ?? DateTime(2000),
-      firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      onPicked(picked);
-      _setText(controller, formatDate(picked));
-    });
-  }
-
-  /// Seeds a read-only date field (selection at the end keeps the controller
-  /// value fully valid).
   void _setText(TextEditingController controller, String text) {
     controller.value = TextEditingValue(
       text: text,
@@ -155,14 +137,51 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     );
   }
 
-  /// Stored instant for a picked calendar date: UTC noon keeps the same
-  /// Baghdad calendar day regardless of the machine time zone.
-  DateTime _storedDay(DateTime picked) =>
-      DateTime.utc(picked.year, picked.month, picked.day, 12);
+  Future<void> _pickDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _visitDate ?? DateTime.now(),
+      firstDate: DateTime(1900),
+      lastDate: DateTime.now(),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      _visitDate = picked;
+      _setText(_visitDateText, formatDate(picked));
+    });
+  }
+
+  /// Records every non-empty box value in its own suggestion dictionary
+  /// (best-effort — never blocks the saved record).
+  Future<void> _recordSuggestions() async {
+    Future<void> keep(String scope, String value) async {
+      if (value.trim().isEmpty) return;
+      try {
+        await ref
+            .read(suggestionsRepositoryProvider)
+            .record(scope, [value.trim()]);
+      } catch (_) {
+        // Dictionary upkeep is an enhancement; the record itself is saved.
+      }
+    }
+
+    await keep(SuggestionScopes.chiefComplaint, _chief.text);
+    await keep(SuggestionScopes.pmh, _pmh.text);
+    await keep(SuggestionScopes.ph, _ph.text);
+    await keep(SuggestionScopes.ecg, _ecg.text);
+    await keep(SuggestionScopes.echo, _echo.text);
+    await keep(SuggestionScopes.cathReport, _cath.text);
+    await keep(SuggestionScopes.labTests, _labs.text);
+  }
 
   Future<void> _save() async {
     setState(() => _error = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final visitDate = _visitDate;
+    if (visitDate == null) {
+      setState(() => _error = dateTimeRequired);
+      return;
+    }
 
     setState(() => _saving = true);
     try {
@@ -170,22 +189,27 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
             MedicalRecordDraft(
               id: widget.recordId,
               patientId: widget.patientId,
-              visitDate: _storedDay(_visitDate ?? todayInBaghdad()),
+              visitDate: DateTime.utc(
+                  visitDate.year, visitDate.month, visitDate.day, 12),
               complaint:
-                  _complaint.text.trim().isEmpty ? null : _complaint.text.trim(),
-              diagnosis:
-                  _diagnosis.text.trim().isEmpty ? null : _diagnosis.text.trim(),
-              diseaseType: _diseaseType.text.trim().isEmpty
-                  ? null
-                  : _diseaseType.text.trim(),
-              diagnosisDate: _diagnosisDate,
-              illnessDuration: _illnessDuration.text.trim().isEmpty
-                  ? null
-                  : _illnessDuration.text.trim(),
-              notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
-              followUpDate: _followUpDate,
+                  _chief.text.trim().isEmpty ? null : _chief.text.trim(),
+              pmh: _pmh.text.trim().isEmpty ? null : _pmh.text.trim(),
+              ph: _ph.text.trim().isEmpty ? null : _ph.text.trim(),
+              ecg: _ecg.text.trim().isEmpty ? null : _ecg.text.trim(),
+              echo: _echo.text.trim().isEmpty ? null : _echo.text.trim(),
+              cathReport:
+                  _cath.text.trim().isEmpty ? null : _cath.text.trim(),
+              labTests: _labs.text.trim().isEmpty ? null : _labs.text.trim(),
+              // Legacy clinical columns are preserved as loaded.
+              diagnosis: _legacy?.diagnosis,
+              followUpDate: _legacy?.followUpDate,
+              diseaseType: _legacy?.diseaseType,
+              diagnosisDate: _legacy?.diagnosisDate,
+              illnessDuration: _legacy?.illnessDuration,
+              notes: _legacy?.notes,
             ),
           );
+      await _recordSuggestions();
       ref.invalidate(patientRecordsProvider(widget.patientId));
       if (!mounted) return;
       context.pop(saved);
@@ -199,24 +223,24 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
   }
 
   Future<void> _delete() async {
-    final ok = await showDialog<bool>(
+    final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(deleteRecord),
         content: Text(deleteRecordConfirm),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: Text(cancel),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
             child: Text(confirm),
           ),
         ],
       ),
     );
-    if (ok != true || !mounted) return;
+    if (confirmed != true) return;
     try {
       await ref.read(recordsRepositoryProvider).delete(widget.recordId!);
       ref.invalidate(patientRecordsProvider(widget.patientId));
@@ -255,68 +279,59 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                   labelText: visitDateLabel,
                   suffixIcon: const Icon(Icons.event),
                 ),
-                onTap: () => _pickDate(
-                  current: _visitDate,
-                  onPicked: (d) => _visitDate = d,
-                  controller: _visitDateText,
-                ),
+                onTap: _pickDate,
                 validator: (_) => _visitDate == null ? dateTimeRequired : null,
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _complaint,
+              SuggestionField(
+                controller: _pmh,
+                scope: SuggestionScopes.pmh,
+                label: sheetPmhLabel,
                 maxLines: 3,
-                decoration: InputDecoration(labelText: complaintLabel),
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _diagnosis,
+              SuggestionField(
+                controller: _ph,
+                scope: SuggestionScopes.ph,
+                label: sheetPhLabel,
                 maxLines: 3,
-                decoration: InputDecoration(labelText: diagnosisLabel),
               ),
               const SizedBox(height: 12),
-              TextFormField(
-                controller: _diseaseType,
-                decoration: InputDecoration(labelText: diseaseTypeLabel),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _diagnosisDateText,
-                readOnly: true,
-                decoration: InputDecoration(
-                  labelText: diagnosisDateLabel,
-                  suffixIcon: const Icon(Icons.event),
-                ),
-                onTap: () => _pickDate(
-                  current: _diagnosisDate,
-                  onPicked: (d) => _diagnosisDate = d,
-                  controller: _diagnosisDateText,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _illnessDuration,
-                decoration: InputDecoration(labelText: illnessDurationLabel),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _followUpDateText,
-                readOnly: true,
-                decoration: InputDecoration(
-                  labelText: followUpDateLabel,
-                  suffixIcon: const Icon(Icons.event),
-                ),
-                onTap: () => _pickDate(
-                  current: _followUpDate,
-                  onPicked: (d) => _followUpDate = d,
-                  controller: _followUpDateText,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _notes,
+              SuggestionField(
+                controller: _chief,
+                scope: SuggestionScopes.chiefComplaint,
+                label: sheetChiefComplaintLabel,
                 maxLines: 3,
-                decoration: InputDecoration(labelText: notesLabel),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                '$sheetInvestigationLabel:',
+                style: Theme.of(context).textTheme.titleSmall,
+              ),
+              const SizedBox(height: 8),
+              SuggestionField(
+                controller: _ecg,
+                scope: SuggestionScopes.ecg,
+                label: sheetEcgLabel,
+              ),
+              const SizedBox(height: 12),
+              SuggestionField(
+                controller: _echo,
+                scope: SuggestionScopes.echo,
+                label: sheetEchoLabel,
+              ),
+              const SizedBox(height: 12),
+              SuggestionField(
+                controller: _cath,
+                scope: SuggestionScopes.cathReport,
+                label: sheetCathLabel,
+              ),
+              const SizedBox(height: 12),
+              SuggestionField(
+                controller: _labs,
+                scope: SuggestionScopes.labTests,
+                label: sheetLabsLabel,
+                maxLines: 3,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),

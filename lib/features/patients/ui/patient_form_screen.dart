@@ -7,12 +7,15 @@ import 'package:clinic_app/core/age.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/phone.dart';
 import 'package:clinic_app/core/strings.dart';
-import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 
 /// Add/edit patient form (spec section 8). `patientId == null` creates a new
 /// patient; otherwise the record is loaded and edited.
+///
+/// Personal information contains only the four user-defined fields (name —
+/// required, age, phone — required, address). Legacy clinical columns of an
+/// edited patient are preserved untouched.
 class PatientFormScreen extends ConsumerStatefulWidget {
   const PatientFormScreen({super.key, this.patientId});
 
@@ -27,14 +30,9 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   final _fullName = TextEditingController();
   final _phone = TextEditingController();
   final _ageText = TextEditingController();
-  final _diagnosisText = TextEditingController();
   final _address = TextEditingController();
-  final _diseaseType = TextEditingController();
-  final _illnessDuration = TextEditingController();
-  final _notes = TextEditingController();
 
-  DateTime? _diagnosisDate;
-  String? _gender;
+  PatientDetails? _loaded;
   bool _saving = false;
   bool _seeding = false;
   String? _error;
@@ -55,11 +53,7 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
     _fullName.dispose();
     _phone.dispose();
     _ageText.dispose();
-    _diagnosisText.dispose();
     _address.dispose();
-    _diseaseType.dispose();
-    _illnessDuration.dispose();
-    _notes.dispose();
     super.dispose();
   }
 
@@ -76,19 +70,12 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         return;
       }
       setState(() {
+        _loaded = details;
         _fullName.text = details.fullName;
         _phone.text = details.phone;
         final age = yearsBetween(details.dateOfBirth);
         _ageText.text = age == null ? '' : age.toString();
-        _diagnosisDate = details.diagnosisDate;
-        _diagnosisText.text = details.diagnosisDate == null
-            ? ''
-            : formatDate(details.diagnosisDate!);
-        _gender = details.gender;
         _address.text = details.address ?? '';
-        _diseaseType.text = details.diseaseType ?? '';
-        _illnessDuration.text = details.illnessDuration ?? '';
-        _notes.text = details.notes ?? '';
         _seeding = false;
       });
     } catch (e) {
@@ -98,24 +85,6 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         _error = mapErrorToArabic(e);
       });
     }
-  }
-
-  Future<void> _pickDate({
-    required DateTime? current,
-    required void Function(DateTime) onPicked,
-    required TextEditingController controller,
-  }) async {
-    final picked = await showDatePicker(
-      context: context,
-      initialDate: current ?? DateTime(2000),
-      firstDate: DateTime(1900),
-      lastDate: DateTime.now(),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      onPicked(picked);
-      controller.text = formatDate(picked);
-    });
   }
 
   Future<void> _save() async {
@@ -167,16 +136,13 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         dateOfBirth: _ageText.text.trim().isEmpty
             ? null
             : dateOfBirthFromAge(int.parse(_ageText.text.trim())),
-        gender: _gender,
         address: _address.text.trim().isEmpty ? null : _address.text.trim(),
-        diseaseType: _diseaseType.text.trim().isEmpty
-            ? null
-            : _diseaseType.text.trim(),
-        diagnosisDate: _diagnosisDate,
-        illnessDuration: _illnessDuration.text.trim().isEmpty
-            ? null
-            : _illnessDuration.text.trim(),
-        notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+        // Legacy columns are preserved as loaded (no longer in the form).
+        gender: _loaded?.gender,
+        diseaseType: _loaded?.diseaseType,
+        diagnosisDate: _loaded?.diagnosisDate,
+        illnessDuration: _loaded?.illnessDuration,
+        notes: _loaded?.notes,
       ));
 
       ref.read(patientsListVersionProvider.notifier).state += 1;
@@ -226,15 +192,6 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
               ),
               const SizedBox(height: 12),
               TextFormField(
-                controller: _phone,
-                keyboardType: TextInputType.phone,
-                textDirection: TextDirection.ltr,
-                decoration: InputDecoration(labelText: phoneLabel),
-                validator: (value) =>
-                    normalizePhone(value ?? '') == null ? errPhoneInvalid : null,
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
                 controller: _ageText,
                 keyboardType: TextInputType.number,
                 decoration: InputDecoration(labelText: ageLabel),
@@ -247,45 +204,18 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                 },
               ),
               const SizedBox(height: 12),
-              _GenderField(
-                value: _gender,
-                onChanged: (value) => setState(() => _gender = value),
+              TextFormField(
+                controller: _phone,
+                keyboardType: TextInputType.phone,
+                textDirection: TextDirection.ltr,
+                decoration: InputDecoration(labelText: phoneLabel),
+                validator: (value) =>
+                    normalizePhone(value ?? '') == null ? errPhoneInvalid : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _address,
                 decoration: InputDecoration(labelText: addressLabel),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _diseaseType,
-                decoration: InputDecoration(labelText: diseaseTypeLabel),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _diagnosisText,
-                readOnly: true,
-                decoration: InputDecoration(
-                  labelText: diagnosisDateLabel,
-                  suffixIcon: const Icon(Icons.calendar_today),
-                ),
-                onTap: () => _pickDate(
-                  current: _diagnosisDate,
-                  onPicked: (date) => _diagnosisDate = date,
-                  controller: _diagnosisText,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _illnessDuration,
-                decoration:
-                    InputDecoration(labelText: illnessDurationLabel),
-              ),
-              const SizedBox(height: 12),
-              TextFormField(
-                controller: _notes,
-                maxLines: 3,
-                decoration: InputDecoration(labelText: notesLabel),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -320,41 +250,6 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
           ),
         ),
       ),
-    );
-  }
-}
-
-class _GenderField extends StatelessWidget {
-  const _GenderField({required this.value, required this.onChanged});
-
-  final String? value;
-  final ValueChanged<String?> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(genderLabel, style: Theme.of(context).textTheme.bodyMedium),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            ChoiceChip(
-              label: Text(genderMale),
-              selected: value == 'male',
-              onSelected: (selected) =>
-                  onChanged(selected ? 'male' : null),
-            ),
-            ChoiceChip(
-              label: Text(genderFemale),
-              selected: value == 'female',
-              onSelected: (selected) =>
-                  onChanged(selected ? 'female' : null),
-            ),
-          ],
-        ),
-      ],
     );
   }
 }

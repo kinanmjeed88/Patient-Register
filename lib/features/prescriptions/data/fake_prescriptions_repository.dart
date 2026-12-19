@@ -34,6 +34,7 @@ class FakePrescriptionsRepository implements PrescriptionsRepository {
       visitDate: draft.visitDate,
       medicalRecordId: draft.medicalRecordId,
       notes: draft.notes,
+      reviewAfter: draft.reviewAfter,
     );
     rows.add(row);
     return row;

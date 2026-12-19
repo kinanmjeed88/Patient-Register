@@ -62,7 +62,9 @@ class OfflinePrescriptionsRepository implements PrescriptionsRepository {
       rxNumber: provisional,
       items: effective.items,
       visitDate: effective.visitDate,
+      medicalRecordId: effective.medicalRecordId,
       notes: effective.notes,
+      reviewAfter: effective.reviewAfter,
     );
     cached.add(optimistic.toJson());
     await _store.putJson(OfflineCacheKeys.rxByPatient(effective.patientId), cached);

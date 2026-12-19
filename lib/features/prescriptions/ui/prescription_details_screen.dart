@@ -4,15 +4,20 @@ import 'package:printing/printing.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
-import 'package:clinic_app/features/prescriptions/ui/prescription_pdf.dart';
+import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_lines.dart';
+import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_pdf.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
+import 'package:clinic_app/features/records/providers/records_providers.dart';
 
-/// Prescription details: numbered title, visit date and the drug list,
-/// plus the A5 preview/print/share action (Phase 6).
+/// Prescription details: numbered title, visit date, the one-line
+/// treatments, "المراجعة بعد", and the A4 consultation-sheet print
+/// (user 2026-12-19: letterhead + personal + vitals + record + treatments).
 class PrescriptionDetailsScreen extends ConsumerWidget {
   const PrescriptionDetailsScreen({
     super.key,
@@ -23,18 +28,34 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
   final PrescriptionSummary prescription;
   final String patientId;
 
-  Future<void> _previewA5(BuildContext context, WidgetRef ref) async {
-    final patient =
-        ref.read(patientDetailsProvider(patientId)).valueOrNull;
+  Future<void> _printSheet(BuildContext context, WidgetRef ref) async {
+    final patient = ref.read(patientDetailsProvider(patientId)).valueOrNull;
     if (patient == null) return;
     try {
-      final bytes = await buildPrescriptionPdf(
-        prescription: prescription,
+      MedicalRecordSummary? record;
+      final recordId = prescription.medicalRecordId;
+      if (recordId != null) {
+        final rows =
+            await ref.read(recordsRepositoryProvider).listForPatient(patientId);
+        for (final row in rows) {
+          if (row.id == recordId) {
+            record = row;
+            break;
+          }
+        }
+      }
+      final vitals =
+          await ref.read(vitalsRepositoryProvider).fetchForPatient(patientId);
+      if (!context.mounted) return;
+      final bytes = await buildClinicSheetPdf(
         patient: patient,
+        prescription: prescription,
+        record: record,
+        vitals: vitals,
       );
       await Printing.layoutPdf(
         onLayout: (_) async => bytes,
-        name: 'prescription-${prescription.rxNumber}.pdf',
+        name: 'clinic-sheet-${prescription.rxNumber}.pdf',
       );
     } catch (e) {
       if (!context.mounted) return;
@@ -43,22 +64,13 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
     }
   }
 
-  Widget _field(BuildContext context, String label, String value) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: Theme.of(context).textTheme.bodySmall),
-          Text(value, style: Theme.of(context).textTheme.bodyMedium),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final patient = ref.watch(patientDetailsProvider(patientId)).valueOrNull;
+    final review =
+        prescription.reviewAfter == null || prescription.reviewAfter!.isEmpty
+            ? null
+            : prescription.reviewAfter;
 
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -73,61 +85,40 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
           style: Theme.of(context).textTheme.bodySmall,
         ),
         const SizedBox(height: 16),
+        // One line per treatment, exactly as printed: `1- name  note`.
         for (var i = 0; i < prescription.items.length; i++)
-          Card(
-            margin: const EdgeInsets.only(bottom: 8),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${i + 1}. ${prescription.items[i].name}',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  const SizedBox(height: 8),
-                  if (prescription.items[i].dose != null &&
-                      prescription.items[i].dose!.isNotEmpty)
-                    _field(context, doseLabel, prescription.items[i].dose!),
-                  if (prescription.items[i].frequency != null &&
-                      prescription.items[i].frequency!.isNotEmpty)
-                    _field(
-                      context,
-                      frequencyLabel,
-                      prescription.items[i].frequency!,
-                    ),
-                  if (prescription.items[i].duration != null &&
-                      prescription.items[i].duration!.isNotEmpty)
-                    _field(
-                      context,
-                      durationLabel,
-                      prescription.items[i].duration!,
-                    ),
-                  if (prescription.items[i].instructions != null &&
-                      prescription.items[i].instructions!.isNotEmpty)
-                    _field(
-                      context,
-                      instructionsLabel,
-                      prescription.items[i].instructions!,
-                    ),
-                ],
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  treatmentLineText(i + 1, prescription.items[i]),
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
               ),
             ),
           ),
-        if (prescription.notes != null &&
-            prescription.notes!.isNotEmpty) ...[
+        if (prescription.notes != null && prescription.notes!.isNotEmpty) ...[
           const SizedBox(height: 8),
           Text(
             '$notesLabel: ${prescription.notes}',
             style: Theme.of(context).textTheme.bodyMedium,
           ),
         ],
+        if (review != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            fieldLineText(sheetReviewAfterLabel, review),
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+        ],
         const SizedBox(height: 24),
         FilledButton.icon(
-          onPressed:
-              patient == null ? null : () => _previewA5(context, ref),
+          onPressed: patient == null ? null : () => _printSheet(context, ref),
           icon: const Icon(Icons.print_outlined),
-          label: Text(previewA5),
+          label: Text(printSheetLabel),
         ),
         const SizedBox(height: 8),
         if (patient == null)

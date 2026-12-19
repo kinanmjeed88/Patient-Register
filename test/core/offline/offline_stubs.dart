@@ -8,6 +8,8 @@ import 'package:clinic_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
+import 'package:clinic_app/features/patients/data/vitals_repository.dart';
+import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
 
 /// Throws a connectivity-looking error like a real network failure.
 void throwNetwork() =>
@@ -220,6 +222,8 @@ class StubPrescriptions implements PrescriptionsRepository {
       rxNumber: rows.length + 1,
       items: draft.items,
       visitDate: draft.visitDate,
+      medicalRecordId: draft.medicalRecordId,
+      reviewAfter: draft.reviewAfter,
     );
   }
 }
@@ -263,5 +267,55 @@ class StubDashboard implements DashboardRepository {
   Future<void> acknowledgeAllReminders() async {
     if (failNetwork) throwNetwork();
     ackedAll = true;
+  }
+}
+
+class StubVitals implements VitalsRepository {
+  bool failNetwork = false;
+  VitalsSnapshot? row;
+  final List<VitalsDraft> saved = [];
+
+  @override
+  Future<VitalsSnapshot?> fetchForPatient(String patientId) async {
+    if (failNetwork) throwNetwork();
+    return row;
+  }
+
+  @override
+  Future<VitalsSnapshot> save(VitalsDraft draft) async {
+    if (failNetwork) throwNetwork();
+    saved.add(draft);
+    row = draft.toSnapshot();
+    return row!;
+  }
+}
+
+class StubSuggestions implements SuggestionsRepository {
+  bool failNetwork = false;
+  final Map<String, Map<String, int>> scopes = {};
+  final List<String> recordedScopes = [];
+
+  @override
+  Future<List<String>> suggest(String scope, String prefix,
+      {int limit = 8}) async {
+    if (failNetwork) throwNetwork();
+    final needle = prefix.toLowerCase();
+    final matches = (scopes[scope] ?? const {}).entries
+        .where((e) => e.key.toLowerCase().startsWith(needle))
+        .toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return [for (final e in matches.take(limit)) e.key];
+  }
+
+  @override
+  Future<void> record(String scope, List<String> values) async {
+    if (failNetwork) throwNetwork();
+    recordedScopes.add(scope);
+    final bucket = scopes.putIfAbsent(scope, () => {});
+    for (final raw in values) {
+      final value = raw.trim();
+      if (value.isEmpty) continue;
+      bucket[value] = (bucket[value] ?? 0) + 1;
+    }
   }
 }

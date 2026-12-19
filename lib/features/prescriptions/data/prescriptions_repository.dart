@@ -1,11 +1,17 @@
 // Prescriptions: read model for the patient file plus numbered creation
 // (approved scope extension). rx_number is assigned by the DB trigger and
 // never changes (spec section 3).
+//
+// Content follows the treatment layout (user 2026-12-19): every drug line is
+// one line `name` (English) + free `note` (e.g. "بعد الطعام لمدة شهر"), and
+// the prescription ends with "المراجعة بعد" free text. Legacy lines that
+// stored dose/frequency/duration keep rendering through [displayNote].
 
 /// One drug line of a prescription (JSON `items` element).
 class DrugItem {
   const DrugItem({
     required this.name,
+    this.note,
     this.dose,
     this.frequency,
     this.duration,
@@ -14,6 +20,7 @@ class DrugItem {
 
   factory DrugItem.fromJson(Map<String, dynamic> json) => DrugItem(
         name: (json['drug_name'] as String?) ?? '',
+        note: json['note'] as String?,
         dose: json['dose'] as String?,
         frequency: json['frequency'] as String?,
         duration: json['duration'] as String?,
@@ -21,17 +28,32 @@ class DrugItem {
       );
 
   final String name;
+  final String? note;
+
+  // Legacy fields kept for items created before the treatment rework.
   final String? dose;
   final String? frequency;
   final String? duration;
   final String? instructions;
 
+  /// The trailing text of the line: the new `note`, or the legacy parts
+  /// joined (older prescriptions).
+  String get displayNote =>
+      (note != null && note!.trim().isNotEmpty)
+          ? note!.trim()
+          : [
+              if (dose != null && dose!.trim().isNotEmpty) dose!.trim(),
+              if (frequency != null && frequency!.trim().isNotEmpty)
+                frequency!.trim(),
+              if (duration != null && duration!.trim().isNotEmpty)
+                duration!.trim(),
+              if (instructions != null && instructions!.trim().isNotEmpty)
+                instructions!.trim(),
+            ].join(' ');
+
   Map<String, dynamic> toJson() => {
         'drug_name': name,
-        'dose': dose,
-        'frequency': frequency,
-        'duration': duration,
-        'instructions': instructions,
+        if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
       };
 }
 
@@ -44,6 +66,7 @@ class PrescriptionSummary {
     required this.visitDate,
     this.medicalRecordId,
     this.notes,
+    this.reviewAfter,
   });
 
   final String id;
@@ -55,6 +78,9 @@ class PrescriptionSummary {
   final String? medicalRecordId;
   final String? notes;
 
+  /// "المراجعة بعد" free text at the end of the prescription.
+  final String? reviewAfter;
+
   /// Cached flat row: the joined `visit_date` is stored directly.
   Map<String, dynamic> toJson() => {
         'id': id,
@@ -63,6 +89,7 @@ class PrescriptionSummary {
         'visit_date': visitDate.toIso8601String(),
         'medical_record_id': medicalRecordId,
         'notes': notes,
+        'review_after': reviewAfter,
       };
 
   factory PrescriptionSummary.fromJson(Map<String, dynamic> row) =>
@@ -76,6 +103,7 @@ class PrescriptionSummary {
         visitDate: DateTime.parse(row['visit_date'] as String),
         medicalRecordId: row['medical_record_id'] as String?,
         notes: row['notes'] as String?,
+        reviewAfter: row['review_after'] as String?,
       );
 }
 
@@ -89,6 +117,7 @@ class PrescriptionDraft {
     required this.visitDate,
     required this.items,
     this.notes,
+    this.reviewAfter,
   });
 
   factory PrescriptionDraft.fromJson(Map<String, dynamic> json) =>
@@ -102,6 +131,7 @@ class PrescriptionDraft {
             DrugItem.fromJson(Map<String, dynamic>.from(e as Map)),
         ],
         notes: json['notes'] as String?,
+        reviewAfter: json['review_after'] as String?,
       );
 
   /// Client-generated id for rows created while offline.
@@ -113,6 +143,7 @@ class PrescriptionDraft {
   final DateTime visitDate;
   final List<DrugItem> items;
   final String? notes;
+  final String? reviewAfter;
 
   Map<String, dynamic> toRow() => {
         if (assignedId != null) 'id': assignedId,
@@ -120,6 +151,8 @@ class PrescriptionDraft {
         'medical_record_id': medicalRecordId,
         'items': [for (final item in items) item.toJson()],
         if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
+        if (reviewAfter != null && reviewAfter!.trim().isNotEmpty)
+          'review_after': reviewAfter!.trim(),
       };
 
   PrescriptionDraft copyWith({String? assignedId}) => PrescriptionDraft(
@@ -129,6 +162,7 @@ class PrescriptionDraft {
         visitDate: visitDate,
         items: items,
         notes: notes,
+        reviewAfter: reviewAfter,
       );
 
   Map<String, dynamic> toJson() => {
@@ -138,6 +172,7 @@ class PrescriptionDraft {
         'visit_date': visitDate.toIso8601String(),
         'items': [for (final item in items) item.toJson()],
         'notes': notes,
+        'review_after': reviewAfter,
       };
 }
 

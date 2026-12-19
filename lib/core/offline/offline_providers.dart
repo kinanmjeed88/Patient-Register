@@ -11,14 +11,20 @@ import 'package:clinic_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:clinic_app/features/dashboard/data/offline_dashboard_repository.dart';
 import 'package:clinic_app/features/dashboard/data/supabase_dashboard_repository.dart';
 import 'package:clinic_app/features/patients/data/offline_patients_repository.dart';
+import 'package:clinic_app/features/patients/data/offline_vitals_repository.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/data/supabase_patients_repository.dart';
+import 'package:clinic_app/features/patients/data/vitals_repository.dart';
+import 'package:clinic_app/features/patients/data/supabase_vitals_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/offline_prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/supabase_prescriptions_repository.dart';
 import 'package:clinic_app/features/records/data/offline_records_repository.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/data/supabase_records_repository.dart';
+import 'package:clinic_app/features/suggestions/data/offline_suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/data/supabase_suggestions_repository.dart';
 
 /// Local cache + pending-write queue (shared_preferences backing).
 final offlineStoreProvider = Provider<OfflineStore>(
@@ -40,6 +46,8 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
   final remoteDashboard = SupabaseDashboardRepository(ClinicSupabase.client);
   final remoteRecords = SupabaseRecordsRepository(ClinicSupabase.client);
   final remotePrescriptions = SupabasePrescriptionsRepository(ClinicSupabase.client);
+  final remoteVitals = SupabaseVitalsRepository(ClinicSupabase.client);
+  final remoteSuggestions = SupabaseSuggestionsRepository(ClinicSupabase.client);
 
   final engine = SyncEngine(
     store: ref.watch(offlineStoreProvider),
@@ -94,6 +102,18 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
         );
         await remotePrescriptions.create(draft);
       },
+      OfflineOpKinds.vitalsSave: (op) async {
+        final draft = VitalsDraft.fromJson(
+          Map<String, dynamic>.from(op.payload['draft'] as Map),
+        );
+        await remoteVitals.save(draft);
+      },
+      OfflineOpKinds.suggestionRecord: (op) async {
+        await remoteSuggestions.record(
+          op.payload['scope'] as String,
+          [for (final v in op.payload['values'] as List) v as String],
+        );
+      },
     },
     autoFlushInterval: const Duration(seconds: 30),
     onStatus: (status) => ref.read(syncStatusProvider.notifier).state = status,
@@ -144,6 +164,25 @@ final offlinePrescriptionsRepositoryProvider =
 final offlineDashboardRepositoryProvider = Provider<DashboardRepository>((ref) {
   return OfflineDashboardRepository(
     SupabaseDashboardRepository(ClinicSupabase.client),
+    ref.watch(offlineStoreProvider),
+    ref.watch(syncEngineProvider),
+  );
+});
+
+/// Offline-first vitals repository.
+final offlineVitalsRepositoryProvider = Provider<VitalsRepository>((ref) {
+  return OfflineVitalsRepository(
+    SupabaseVitalsRepository(ClinicSupabase.client),
+    ref.watch(offlineStoreProvider),
+    ref.watch(syncEngineProvider),
+  );
+});
+
+/// Offline-first suggestions repository.
+final offlineSuggestionsRepositoryProvider =
+    Provider<SuggestionsRepository>((ref) {
+  return OfflineSuggestionsRepository(
+    SupabaseSuggestionsRepository(ClinicSupabase.client),
     ref.watch(offlineStoreProvider),
     ref.watch(syncEngineProvider),
   );
