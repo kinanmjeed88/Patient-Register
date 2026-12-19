@@ -177,6 +177,11 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
       notes: effective.notes,
     );
 
+    final before = await cacheSnapshot(_store, [
+      OfflineCacheKeys.apptsByPatient(effective.patientId),
+      OfflineCacheKeys.apptDay(dayKeyOf(effective.appointmentTime)),
+      OfflineCacheKeys.dashToday(),
+    ]);
     await _upsertRow(OfflineCacheKeys.apptsByPatient(effective.patientId), {
       ...summary.toJson(),
       'patient_id': effective.patientId,
@@ -198,31 +203,38 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
       ).toJson());
     }
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.appointmentCreate,
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
   }
 
   @override
   Future<void> updateStatus(String id, {required String status}) async {
     final patch = {'status': status};
-    await _patchRow(OfflineCacheKeys.apptById(id), id, patch);
-    await _patchRow(OfflineCacheKeys.dashToday(), id, patch);
     final raw = await _store.getJson(_manifestKey);
     final manifest = raw is List ? [for (final e in raw) e as String] : const <String>[];
+    final before = await cacheSnapshot(_store, [
+      OfflineCacheKeys.apptById(id),
+      OfflineCacheKeys.dashToday(),
+      ...manifest,
+    ]);
+    await _patchRow(OfflineCacheKeys.apptById(id), id, patch);
+    await _patchRow(OfflineCacheKeys.dashToday(), id, patch);
     for (final key in manifest) {
       await _patchRow(key, id, patch);
     }
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.appointmentStatus,
       payload: {'id': id, 'status': status},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
   }
 
   @override

@@ -40,14 +40,16 @@ class OfflineVitalsRepository implements VitalsRepository {
   @override
   Future<VitalsSnapshot> save(VitalsDraft draft) async {
     final snapshot = draft.toSnapshot();
+    final before = await cacheSnapshot(_store, [_key(draft.patientId)]);
     await _store.putJson(_key(draft.patientId), snapshot.toJson());
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.vitalsSave,
       payload: {'draft': draft.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
     return snapshot;
   }
 }

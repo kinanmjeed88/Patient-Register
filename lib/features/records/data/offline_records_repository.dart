@@ -73,18 +73,23 @@ class OfflineRecordsRepository implements RecordsRepository {
       'id': id,
     });
     final rows = await _rows(effective.patientId);
+    final before = await cacheSnapshot(_store, [
+      OfflineCacheKeys.recordsByPatient(effective.patientId),
+      OfflineCacheKeys.recordsIndex(),
+    ]);
     rows.removeWhere((r) => r['id'] == id);
     rows.add(saved.toJson());
     rows.sort((a, b) => (b['visit_date'] as String).compareTo(a['visit_date'] as String));
     await _putRows(effective.patientId, rows);
     await _indexRow(id, effective.patientId);
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.recordSave,
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
     return saved;
   }
 
@@ -95,17 +100,22 @@ class OfflineRecordsRepository implements RecordsRepository {
     if (raw is Map) {
       patientId = raw[id] as String?;
     }
+    final before = await cacheSnapshot(_store, [
+      if (patientId != null) OfflineCacheKeys.recordsByPatient(patientId),
+      OfflineCacheKeys.recordsIndex(),
+    ]);
     if (patientId != null) {
       final rows = await _rows(patientId);
       rows.removeWhere((r) => r['id'] == id);
       await _putRows(patientId, rows);
     }
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.recordDelete,
       payload: {'id': id},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
   }
 }

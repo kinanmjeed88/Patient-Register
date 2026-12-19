@@ -57,17 +57,19 @@ class OfflineSuggestionsRepository implements SuggestionsRepository {
       for (final raw in values)
         if (raw.trim().isNotEmpty) raw.trim(),
     ];
+    final before = await cacheSnapshot(_store, [_key(scope)]);
     for (final value in cleaned) {
       bucket[value] = (bucket[value] ?? 0) + 1;
     }
     await _store.putJson(_key(scope), bucket);
 
     if (cleaned.isEmpty) return;
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.suggestionRecord,
       payload: {'scope': scope, 'values': cleaned},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
   }
 }

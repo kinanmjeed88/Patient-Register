@@ -9,11 +9,18 @@ typedef PendingOpHandler = Future<void> Function(PendingOp op);
 
 /// Replays the pending-write queue in FIFO order and tracks connectivity.
 ///
-/// Write paths enqueue first, then call [flush] (also retried on a timer and
-/// by the dashboard "sync now" button). A network failure keeps the op queued
-/// and everything after it (order matters: patient before its appointment); a
-/// business failure records an Arabic message and also stops the run so the
-/// queue never reorders.
+/// Write paths enqueue first (which also replays immediately), then flush is
+/// retried on a timer and by the dashboard "sync now" button.
+///
+/// Failure handling (2026-12-19 fix — one bad op must never poison the
+/// queue again):
+///  * a **network** failure keeps the op queued and stops the run (order
+///    matters: the patient before its appointment);
+///  * a **business** failure (e.g. FK restrict 23503) **blocks** just that
+///    op — the batch CONTINUES with the rest — and records an Arabic
+///    message on it. The user can retry or discard the blocked ops from the
+///    dashboard banner; enqueuing callers get the rejection immediately so
+///    forms can roll back and show the mapped error.
 class SyncEngine {
   SyncEngine({
     required this.store,
@@ -38,11 +45,16 @@ class SyncEngine {
   bool _flushing = false;
   bool _online = true;
   int _pending = 0;
+  int _failed = 0;
   String? _lastError;
+
+  /// Original error objects of blocked ops, keyed by op id (call-time only).
+  final Map<String, Object> _rejectedErrors = {};
 
   SyncStatus get status => SyncStatus(
         isOnline: _online,
         pendingCount: _pending,
+        failedCount: _failed,
         lastError: _lastError,
       );
 
@@ -51,10 +63,20 @@ class SyncEngine {
     _timer = null;
   }
 
-  /// Queues [op] and replays the whole queue immediately.
-  Future<void> enqueue(PendingOp op) async {
+  /// Queues [op], replays the queue, and reports how the op ended up.
+  Future<OpResult> enqueue(PendingOp op) async {
     await store.enqueue(op);
     await flush();
+    for (final current in await store.pendingOps()) {
+      if (current.id != op.id) continue;
+      if (current.blocked) {
+        return OpResult(OpSyncState.rejected,
+            error: _rejectedErrors[op.id] ??
+                StateError(current.lastError ?? 'rejected'));
+      }
+      return const OpResult(OpSyncState.queued);
+    }
+    return const OpResult(OpSyncState.synced);
   }
 
   /// Replays queued operations oldest-first. Safe to call concurrently:
@@ -64,8 +86,8 @@ class SyncEngine {
     _flushing = true;
     try {
       final ops = await store.pendingOps();
-      _pending = ops.length;
       for (final op in ops) {
+        if (op.blocked) continue; // needs an explicit retry/discard
         final handler = handlers[op.kind];
         if (handler == null) {
           // Unknown kind must never block the queue forever.
@@ -76,24 +98,55 @@ class SyncEngine {
           await handler(op);
           await store.removeOp(op.id);
           _online = true;
-          _lastError = null;
         } catch (error) {
           if (isLikelyNetworkError(error)) {
             _online = false;
-            break;
+            break; // order matters: everything behind waits for this one
           }
+          // Business rejection: block just this op and keep the batch
+          // moving so later writes still reach the server in order.
           _lastError = mapErrorToArabic(error);
+          _rejectedErrors[op.id] = error;
           await store.updateOp(
-            op.copyWith(attempts: op.attempts + 1, lastError: _lastError),
+            op.copyWith(
+              attempts: op.attempts + 1,
+              lastError: _lastError,
+              blocked: true,
+            ),
           );
-          break;
         }
       }
-      _pending = (await store.pendingOps()).length;
+      final remaining = await store.pendingOps();
+      _pending = remaining.where((op) => !op.blocked).length;
+      _failed = remaining.where((op) => op.blocked).length;
+      // The rejection message belongs to the blocked ops: it clears only
+      // once every rejected op has been retried or discarded.
+      if (_failed == 0) _lastError = null;
     } finally {
       _flushing = false;
       _notify();
     }
+  }
+
+  /// Re-queues the blocked ops and tries them again (e.g. after the user
+  /// removed the related data that caused the FK restrict).
+  Future<void> retryFailed() async {
+    for (final op in await store.pendingOps()) {
+      if (!op.blocked) continue;
+      await store.updateOp(op.copyWith(blocked: false));
+    }
+    await flush();
+  }
+
+  /// Drops the blocked ops permanently (user chose «تجاهل»).
+  Future<void> discardFailed() async {
+    for (final op in await store.pendingOps()) {
+      if (!op.blocked) continue;
+      _rejectedErrors.remove(op.id);
+      await store.removeOp(op.id);
+    }
+    _lastError = null;
+    await flush();
   }
 
   /// A remote read failed with a network error: data on screen is cached.

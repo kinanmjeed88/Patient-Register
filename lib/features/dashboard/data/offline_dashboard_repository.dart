@@ -120,18 +120,23 @@ class OfflineDashboardRepository implements DashboardRepository {
 
   @override
   Future<void> acknowledgeReminder(String appointmentId) async {
+    final before =
+        await cacheSnapshot(_store, [OfflineCacheKeys.dashToday()]);
     await _patchToday(appointmentId, {'reminder_acknowledged': true});
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.reminderAck,
       payload: {'appointmentId': appointmentId},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
   }
 
   @override
   Future<void> acknowledgeAllReminders() async {
     final rows = await _todayFromCache();
+    final before =
+        await cacheSnapshot(_store, [OfflineCacheKeys.dashToday()]);
     final patched = [
       for (final row in rows)
         if (row.countsAsVisitor && !row.reminderAcknowledged)
@@ -152,11 +157,12 @@ class OfflineDashboardRepository implements DashboardRepository {
       [for (final r in patched) r.toJson()],
     );
 
-    await _engine.enqueue(PendingOp(
+    final result = await _engine.enqueue(PendingOp(
       id: newUuidV4(),
       kind: OfflineOpKinds.remindersAckAll,
       payload: const {},
       createdAt: DateTime.now().toUtc(),
     ));
+    await throwIfRejected(result, _store, before);
   }
 }
