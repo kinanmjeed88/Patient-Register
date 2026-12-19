@@ -24,6 +24,30 @@ ThemeData buildClinicTheme() {
   );
 }
 
+/// Material 3 dark theme (settings: dark mode), same design language as the
+/// light theme with dark-appropriate seed colors.
+ThemeData buildClinicDarkTheme() {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: const Color(0xFF00695C),
+    brightness: Brightness.dark,
+  );
+  return ThemeData(
+    useMaterial3: true,
+    colorScheme: scheme,
+    fontFamily: 'Cairo',
+    appBarTheme: AppBarTheme(
+      backgroundColor: scheme.primary,
+      foregroundColor: scheme.onPrimary,
+      centerTitle: true,
+    ),
+    inputDecorationTheme: const InputDecorationTheme(
+      border: OutlineInputBorder(),
+      isDense: true,
+    ),
+    snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
+  );
+}
+
 /// Bold heading style using the embedded Cairo-Bold.ttf (weight 700).
 /// Under `flutter test` google_fonts is skipped: its font registration posts
 /// a SystemFonts platform message that can land after a test disposes its

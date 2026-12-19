@@ -127,7 +127,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
           onPressed:
               patient == null ? null : () => _previewA5(context, ref),
           icon: const Icon(Icons.print_outlined),
-          label: const Text(previewA5),
+          label: Text(previewA5),
         ),
         const SizedBox(height: 8),
         if (patient == null)

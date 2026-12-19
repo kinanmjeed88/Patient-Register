@@ -26,14 +26,13 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   final _formKey = GlobalKey<FormState>();
   final _fullName = TextEditingController();
   final _phone = TextEditingController();
-  final _dobText = TextEditingController();
+  final _ageText = TextEditingController();
   final _diagnosisText = TextEditingController();
   final _address = TextEditingController();
   final _diseaseType = TextEditingController();
   final _illnessDuration = TextEditingController();
   final _notes = TextEditingController();
 
-  DateTime? _dateOfBirth;
   DateTime? _diagnosisDate;
   String? _gender;
   bool _saving = false;
@@ -55,7 +54,7 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   void dispose() {
     _fullName.dispose();
     _phone.dispose();
-    _dobText.dispose();
+    _ageText.dispose();
     _diagnosisText.dispose();
     _address.dispose();
     _diseaseType.dispose();
@@ -79,9 +78,8 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
       setState(() {
         _fullName.text = details.fullName;
         _phone.text = details.phone;
-        _dateOfBirth = details.dateOfBirth;
-        _dobText.text =
-            details.dateOfBirth == null ? '' : formatDate(details.dateOfBirth!);
+        final age = yearsBetween(details.dateOfBirth);
+        _ageText.text = age == null ? '' : age.toString();
         _diagnosisDate = details.diagnosisDate;
         _diagnosisText.text = details.diagnosisDate == null
             ? ''
@@ -142,16 +140,16 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         final proceed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text(phoneLabel),
+            title: Text(phoneLabel),
             content: Text(duplicatePhoneWarning(existing.fullName)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.of(context).pop(false),
-                child: const Text(cancel),
+                child: Text(cancel),
               ),
               FilledButton(
                 onPressed: () => Navigator.of(context).pop(true),
-                child: const Text(continueAction),
+                child: Text(continueAction),
               ),
             ],
           ),
@@ -166,7 +164,9 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         id: widget.patientId,
         fullName: _fullName.text,
         phone: phone,
-        dateOfBirth: _dateOfBirth,
+        dateOfBirth: _ageText.text.trim().isEmpty
+            ? null
+            : dateOfBirthFromAge(int.parse(_ageText.text.trim())),
         gender: _gender,
         address: _address.text.trim().isEmpty ? null : _address.text.trim(),
         diseaseType: _diseaseType.text.trim().isEmpty
@@ -216,7 +216,7 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
               const SizedBox(height: 16),
               TextFormField(
                 controller: _fullName,
-                decoration: const InputDecoration(labelText: fullNameLabel),
+                decoration: InputDecoration(labelText: fullNameLabel),
                 validator: (value) {
                   final text = value?.trim() ?? '';
                   if (text.isEmpty) return requiredField;
@@ -229,31 +229,23 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                 controller: _phone,
                 keyboardType: TextInputType.phone,
                 textDirection: TextDirection.ltr,
-                decoration: const InputDecoration(labelText: phoneLabel),
+                decoration: InputDecoration(labelText: phoneLabel),
                 validator: (value) =>
                     normalizePhone(value ?? '') == null ? errPhoneInvalid : null,
               ),
               const SizedBox(height: 12),
               TextFormField(
-                controller: _dobText,
-                readOnly: true,
-                decoration: InputDecoration(
-                  labelText: dateOfBirthLabel,
-                  suffixIcon: const Icon(Icons.calendar_today),
-                ),
-                onTap: () => _pickDate(
-                  current: _dateOfBirth,
-                  onPicked: (date) => _dateOfBirth = date,
-                  controller: _dobText,
-                ),
+                controller: _ageText,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: ageLabel),
+                validator: (value) {
+                  final text = value?.trim() ?? '';
+                  if (text.isEmpty) return null;
+                  final age = int.tryParse(text);
+                  if (age == null || age < 0 || age > 150) return ageInvalid;
+                  return null;
+                },
               ),
-              if (_dateOfBirth != null) ...[
-                const SizedBox(height: 4),
-                Text(
-                  formatAge(_dateOfBirth),
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-              ],
               const SizedBox(height: 12),
               _GenderField(
                 value: _gender,
@@ -262,12 +254,12 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
               const SizedBox(height: 12),
               TextFormField(
                 controller: _address,
-                decoration: const InputDecoration(labelText: addressLabel),
+                decoration: InputDecoration(labelText: addressLabel),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _diseaseType,
-                decoration: const InputDecoration(labelText: diseaseTypeLabel),
+                decoration: InputDecoration(labelText: diseaseTypeLabel),
               ),
               const SizedBox(height: 12),
               TextFormField(
@@ -287,13 +279,13 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
               TextFormField(
                 controller: _illnessDuration,
                 decoration:
-                    const InputDecoration(labelText: illnessDurationLabel),
+                    InputDecoration(labelText: illnessDurationLabel),
               ),
               const SizedBox(height: 12),
               TextFormField(
                 controller: _notes,
                 maxLines: 3,
-                decoration: const InputDecoration(labelText: notesLabel),
+                decoration: InputDecoration(labelText: notesLabel),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
@@ -314,13 +306,13 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                               height: 20,
                               child: CircularProgressIndicator(strokeWidth: 2),
                             )
-                          : const Text(save),
+                          : Text(save),
                     ),
                   ),
                   const SizedBox(width: 12),
                   TextButton(
                     onPressed: _saving ? null : () => context.pop(),
-                    child: const Text(cancel),
+                    child: Text(cancel),
                   ),
                 ],
               ),
@@ -349,13 +341,13 @@ class _GenderField extends StatelessWidget {
           spacing: 8,
           children: [
             ChoiceChip(
-              label: const Text(genderMale),
+              label: Text(genderMale),
               selected: value == 'male',
               onSelected: (selected) =>
                   onChanged(selected ? 'male' : null),
             ),
             ChoiceChip(
-              label: const Text(genderFemale),
+              label: Text(genderFemale),
               selected: value == 'female',
               onSelected: (selected) =>
                   onChanged(selected ? 'female' : null),

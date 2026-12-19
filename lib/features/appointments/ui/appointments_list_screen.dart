@@ -27,6 +27,13 @@ class _AppointmentsListScreenState
     super.initState();
     final b = toBaghdad(DateTime.now().toUtc());
     _day = DateTime(b.year, b.month, b.day, 12);
+    // Best-effort system roll of yesterday's unhandled appointments to
+    // no_show, then the visible day list refreshes (approved scope extension).
+    Future.microtask(() async {
+      await ref.read(autoCloseOverdueProvider.future);
+      if (!mounted) return;
+      ref.invalidate(appointmentsDayProvider(_dayKey));
+    });
   }
 
   String get _dayKey {
@@ -50,7 +57,7 @@ class _AppointmentsListScreenState
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/appointments/new'),
         icon: const Icon(Icons.event_available),
-        label: const Text(newAppointment),
+        label: Text(newAppointment),
       ),
       body: Column(
         children: [
@@ -84,7 +91,7 @@ class _AppointmentsListScreenState
                       final b = toBaghdad(DateTime.now().toUtc());
                       _goTo(DateTime(b.year, b.month, b.day, 12));
                     },
-                    child: const Text(todayAction),
+                    child: Text(todayAction),
                   ),
                 IconButton(
                   tooltip: nextDayTooltip,
@@ -108,7 +115,7 @@ class _AppointmentsListScreenState
         onRetry: () => ref.invalidate(appointmentsDayProvider(_dayKey)),
       ),
       data: (items) {
-        if (items.isEmpty) return const EmptyBox(text: noAppointmentsDay);
+        if (items.isEmpty) return EmptyBox(text: noAppointmentsDay);
         return RefreshIndicator(
           onRefresh: () async => ref.invalidate(appointmentsDayProvider(_dayKey)),
           child: ListView.separated(

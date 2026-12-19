@@ -27,12 +27,7 @@ class SupabaseDashboardRepository implements DashboardRepository {
       throw StateError('unexpected dashboard_stats response');
     }
 
-    return DashboardStats(
-      totalPatients: (row['total_patients'] as num).toInt(),
-      weekPatients: (row['week_patients'] as num).toInt(),
-      monthPatients: (row['month_patients'] as num).toInt(),
-      yearPatients: (row['year_patients'] as num).toInt(),
-    );
+    return DashboardStats.fromJson(row);
   }
 
   @override
@@ -50,16 +45,53 @@ class SupabaseDashboardRepository implements DashboardRepository {
 
     return rows.map((row) {
       final patient = row['patients'] as Map<String, dynamic>;
-      return TodayAppointment(
-        id: row['id'] as String,
-        appointmentTime: DateTime.parse(row['appointment_time'] as String),
-        status: row['status'] as String,
-        reminderAcknowledged: row['reminder_acknowledged'] as bool,
-        patientId: patient['id'] as String,
-        patientName: patient['full_name'] as String,
-        patientPhone: patient['phone'] as String,
-      );
+      return TodayAppointment.fromJson({
+        ...row,
+        'patient_id': patient['id'],
+        'patient_name': patient['full_name'],
+        'patient_phone': patient['phone'],
+      });
     }).toList();
+  }
+
+  @override
+  Future<Map<String, AppointmentStatusCounts>> fetchStatusCounts() async {
+    final nowUtc = DateTime.now().toUtc();
+    final to = endOfDayUtc(nowUtc);
+    return {
+      statusPeriodMonth:
+          await _statusCounts(startOfMonthUtc(nowUtc), to),
+      statusPeriodYear: await _statusCounts(startOfYearUtc(nowUtc), to),
+    };
+  }
+
+  Future<AppointmentStatusCounts> _statusCounts(
+    DateTime from,
+    DateTime to,
+  ) async {
+    final data = await _db.rpc('appointment_status_stats', params: {
+      'p_from': from.toIso8601String(),
+      'p_to': to.toIso8601String(),
+    });
+    var cancelled = 0;
+    var noShow = 0;
+    var total = 0;
+    for (final row in (data as List)) {
+      final map = Map<String, dynamic>.from(row as Map);
+      final cnt = (map['cnt'] as num).toInt();
+      total += cnt;
+      switch (map['status'] as String) {
+        case 'cancelled':
+          cancelled = cnt;
+        case 'no_show':
+          noShow = cnt;
+      }
+    }
+    return AppointmentStatusCounts(
+      cancelled: cancelled,
+      noShow: noShow,
+      total: total,
+    );
   }
 
   @override

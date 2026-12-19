@@ -5,7 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
+import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import '../../../core/errors.dart';
+import '../../../core/offline/offline_providers.dart';
 import '../../../core/strings.dart';
 import '../../../core/time.dart';
 import '../../patients/providers/patients_providers.dart';
@@ -26,6 +28,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   String _query = '';
 
   @override
+  void initState() {
+    super.initState();
+    // Best-effort system roll: yesterday's unhandled appointments become
+    // no_show, then today's list refreshes (approved scope extension).
+    Future.microtask(() async {
+      await ref.read(autoCloseOverdueProvider.future);
+      if (!mounted) return;
+      ref.invalidate(todayAppointmentsProvider);
+      ref.invalidate(dashboardStatusCountsProvider);
+    });
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
     super.dispose();
@@ -41,6 +56,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Future<void> _refresh() async {
     ref.invalidate(dashboardStatsProvider);
     ref.invalidate(todayAppointmentsProvider);
+    ref.invalidate(dashboardStatusCountsProvider);
     ref.invalidate(patientsSearchProvider);
   }
 
@@ -68,6 +84,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
+  Future<void> _syncNow() async {
+    final engine = ref.read(syncEngineProvider);
+    await engine.flush();
+    ref.invalidate(dashboardStatsProvider);
+    ref.invalidate(todayAppointmentsProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(engine.status.pendingCount == 0 ? syncDone : syncStillPending),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final statsAsync = ref.watch(dashboardStatsProvider);
@@ -83,10 +112,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _OfflineBanner(onSync: _syncNow),
           _StatsGrid(
             statsAsync: statsAsync,
             onRetry: () => ref.invalidate(dashboardStatsProvider),
           ),
+          const SizedBox(height: 16),
+          const _AppointmentStatusSection(),
           const SizedBox(height: 16),
           if (pendingCount > 0) ...[
             _ReminderBanner(
@@ -114,7 +146,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 16),
           TextField(
             onChanged: _onQueryChanged,
-            decoration: const InputDecoration(
+            decoration: InputDecoration(
               hintText: searchPatientsHint,
               prefixIcon: Icon(Icons.search),
             ),
@@ -207,7 +239,7 @@ class _ReminderBanner extends StatelessWidget {
               alignment: AlignmentDirectional.centerEnd,
               child: FilledButton.tonal(
                 onPressed: onConfirmAll,
-                child: const Text(confirmAllReminders),
+                child: Text(confirmAllReminders),
               ),
             ),
           ],
@@ -234,7 +266,7 @@ class _QuickActions extends StatelessWidget {
           child: FilledButton.icon(
             onPressed: onNewPatient,
             icon: const Icon(Icons.person_add),
-            label: const Text(newPatient),
+            label: Text(newPatient),
           ),
         ),
         const SizedBox(width: 12),
@@ -242,7 +274,7 @@ class _QuickActions extends StatelessWidget {
           child: FilledButton.tonalIcon(
             onPressed: onBookAppointment,
             icon: const Icon(Icons.event),
-            label: const Text(bookAppointment),
+            label: Text(bookAppointment),
           ),
         ),
       ],
@@ -270,7 +302,7 @@ class _TodayList extends StatelessWidget {
       error: (e, _) => SectionError(error: e, onRetry: onRetry),
       data: (items) {
         if (items.isEmpty) {
-          return const EmptyBox(text: noAppointmentsToday);
+          return EmptyBox(text: noAppointmentsToday);
         }
         return Column(
           children: [
@@ -324,7 +356,7 @@ class _PatientResults extends ConsumerWidget {
       ),
       data: (patients) {
         if (patients.isEmpty) {
-          return const EmptyBox(text: emptyList);
+          return EmptyBox(text: emptyList);
         }
         return Column(
           children: [
@@ -339,6 +371,132 @@ class _PatientResults extends ConsumerWidget {
                 onTap: () => context.push('/patients/${p.id}'),
               ),
           ],
+        );
+      },
+    );
+  }
+}
+
+/// Connectivity banner (approved offline scope): visible while the app is
+/// offline or writes are queued, with a manual "sync now" action.
+class _OfflineBanner extends ConsumerWidget {
+  const _OfflineBanner({required this.onSync});
+
+  final VoidCallback onSync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(syncStatusProvider);
+    if (!status.showBanner) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final lines = <String>[
+      if (!status.isOnline) offlineBanner,
+      if (status.pendingCount > 0) pendingOpsText(status.pendingCount),
+      if (status.lastError != null) status.lastError!,
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, color: theme.colorScheme.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in lines)
+                  Text(
+                    line,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onErrorContainer),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onSync, child: Text(syncNowAction)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Cancellation / no-show counters under the month and year visitor stats;
+/// each counter opens the names list (approved scope extension).
+class _AppointmentStatusSection extends ConsumerWidget {
+  const _AppointmentStatusSection();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(dashboardStatusCountsProvider);
+
+    Widget counter(
+      String label,
+      String periodKey,
+      String periodName,
+      int count,
+      int total,
+      String status,
+    ) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.push(
+          '/appointments/status?status=$status&period=$periodKey',
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            children: [
+              const Icon(Icons.event_busy, size: 18),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(statusRatioText(label, periodName, count, total)),
+              ),
+              const Icon(Icons.chevron_left),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return async.when(
+      loading: () => const SizedBox.shrink(),
+      error: (e, _) => const SizedBox.shrink(),
+      data: (counts) {
+        final month = counts[statusPeriodMonth] ?? const AppointmentStatusCounts();
+        final year = counts[statusPeriodYear] ?? const AppointmentStatusCounts();
+        return Container(
+          decoration: BoxDecoration(
+            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
+                child: Text(
+                  appointmentStatsTitle,
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+              ),
+              counter(cancelledLabel, 'month', monthPeriod, month.cancelled,
+                  month.total, 'cancelled'),
+              counter(noShowLabel, 'month', monthPeriod, month.noShow,
+                  month.total, 'no_show'),
+              const Divider(height: 4),
+              counter(cancelledLabel, 'year', yearPeriod, year.cancelled,
+                  year.total, 'cancelled'),
+              counter(noShowLabel, 'year', yearPeriod, year.noShow,
+                  year.total, 'no_show'),
+            ],
+          ),
         );
       },
     );

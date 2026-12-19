@@ -5,10 +5,12 @@ import 'package:flutter_localizations/flutter_localizations.dart'
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'app/connection_screen.dart';
 import 'app/router.dart';
 import 'app/theme.dart';
+import 'core/settings.dart';
 import 'core/strings.dart';
 import 'core/supabase_client.dart';
 import 'core/time.dart';
@@ -19,6 +21,8 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
   initializeClinicTimezone();
   await ClinicSupabase.initialize();
+  // Theme mode + UI language are restored before the first frame.
+  AppSettings.loadFrom(await SharedPreferences.getInstance());
   runApp(const ProviderScope(child: ClinicApp()));
 }
 
@@ -53,7 +57,9 @@ class ClinicApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       title: appTitle,
       theme: buildClinicTheme(),
-      locale: const Locale('ar'),
+      darkTheme: buildClinicDarkTheme(),
+      themeMode: ref.watch(themeModeProvider),
+      locale: Locale(ref.watch(localeProvider)),
       supportedLocales: _supportedLocales,
       localizationsDelegates: _localizationsDelegates,
       routerConfig: ref.watch(routerProvider),

@@ -16,13 +16,13 @@ class AppointmentDetailsScreen extends ConsumerWidget {
 
   final String appointmentId;
 
-  static const _scheduledActions = <String, String>{
+  static final _scheduledActions = <String, String>{
     'confirmed': confirmStatusAction,
     'completed': completeAction,
     'cancelled': cancelAction,
     'no_show': noShowAction,
   };
-  static const _confirmedActions = <String, String>{
+  static final _confirmedActions = <String, String>{
     'completed': completeAction,
     'cancelled': cancelAction,
     'no_show': noShowAction,
@@ -43,11 +43,11 @@ class AppointmentDetailsScreen extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text(cancel),
+            child: Text(cancel),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text(confirm),
+            child: Text(confirm),
           ),
         ],
       ),
@@ -79,7 +79,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
             ref.invalidate(appointmentDetailsProvider(appointmentId)),
       ),
       data: (details) {
-        if (details == null) return const EmptyBox(text: notFound);
+        if (details == null) return EmptyBox(text: notFound);
 
         final actions = details.status == 'scheduled'
             ? _scheduledActions

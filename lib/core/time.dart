@@ -1,6 +1,8 @@
 import 'package:timezone/data/latest_all.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 
+import 'settings.dart';
+
 /// The clinic time zone: all times are stored as UTC (`timestamptz`) and
 /// displayed/calculated in Asia/Baghdad through this file only.
 const String clinicTimeZone = 'Asia/Baghdad';
@@ -87,10 +89,11 @@ String formatTime12(DateTime instant) {
 }
 
 /// 12-hour clock from raw [hour] (0-23) and [minute], western digits.
+/// Arabic uses ص/م; English uses AM/PM.
 String formatClock(int hour, int minute) {
   var h = hour % 12;
   if (h == 0) h = 12;
-  final suffix = hour < 12 ? 'ص' : 'م';
+  final suffix = hour < 12 ? tr('ص', 'AM') : tr('م', 'PM');
   return '${_p2(h)}:${_p2(minute)} $suffix';
 }
 
