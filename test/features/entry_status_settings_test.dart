@@ -232,7 +232,11 @@ void main() {
                 body: TextButton(
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (_) => const RecordFormScreen(patientId: 'p1'),
+                      // The app renders forms inside the clinic shell's
+                      // Scaffold; mirror that ancestor here.
+                      builder: (_) => const Scaffold(
+                        body: RecordFormScreen(patientId: 'p1'),
+                      ),
                     ),
                   ),
                   child: const Text('open'),
