@@ -1,7 +1,7 @@
-/// Clinic letterhead and consultation-sheet constants (user 2026-12-19).
-///
-/// The printed A4 sheet always uses these exact Arabic lines regardless of
-/// the UI language; edit them here only.
+// Clinic letterhead and consultation-sheet constants (user 2026-12-19).
+//
+// The printed A4 sheet always uses these exact Arabic lines regardless of
+// the UI language; edit them here only.
 
 /// "عيادة الدكتور"
 const String sheetClinicLine = 'عيادة الدكتور';

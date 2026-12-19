@@ -543,7 +543,7 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
             Text(
               row == null
                   ? vitalsNone
-                  : '${vitalsLastMeasuredLabel}: ${formatDateTime(row.measuredAt)}'
+                  : '$vitalsLastMeasuredLabel: ${formatDateTime(row.measuredAt)}'
                       '${row.isFresh(now) ? '' : ' — $vitalsExpired'}',
               style: Theme.of(context).textTheme.bodySmall,
             ),
