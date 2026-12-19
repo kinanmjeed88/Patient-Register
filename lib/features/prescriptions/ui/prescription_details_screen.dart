@@ -129,7 +129,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  treatmentLineText(i + 1, prescription.items[i]),
+                  '${i + 1}- ${treatmentRowText(prescription.items[i])}',
                   style: Theme.of(context).textTheme.bodyLarge,
                 ),
               ),
