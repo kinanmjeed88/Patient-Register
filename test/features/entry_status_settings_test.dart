@@ -245,17 +245,27 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       // Surface any build exception as a short message (full dumps truncate).
-      final buildError = tester.takeException();
-      if (buildError != null) {
-        fail('form build failed: $buildError');
+      void check(Object? error, String stage) {
+        if (error == null) return;
+        final text = '$error';
+        final line = text
+            .split('\n')
+            .firstWhere(
+              (l) =>
+                  l.contains('Failed assertion') ||
+                  l.contains('Exception') ||
+                  l.contains('Error'),
+              orElse: () => text.substring(
+                  0, text.length < 200 ? text.length : 200),
+            );
+        fail('form $stage: $line');
       }
+
+      check(tester.takeException(), 'build');
 
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
-      final saveError = tester.takeException();
-      if (saveError != null) {
-        fail('form save failed: $saveError');
-      }
+      check(tester.takeException(), 'save');
 
       expect(find.text(visitDateLabel), findsNothing); // form popped
       final saved = await fake.listForPatient('p1');
