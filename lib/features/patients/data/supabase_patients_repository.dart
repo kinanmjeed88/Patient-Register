@@ -1,8 +1,6 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:clinic_app/core/arabic_text.dart';
-import 'package:clinic_app/core/errors.dart';
-import 'package:clinic_app/core/phone.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 
 /// Supabase implementation of [PatientsRepository].
@@ -35,7 +33,7 @@ class SupabasePatientsRepository implements PatientsRepository {
         .order('full_name')
         .order('id')
         .range(offset, offset + limit - 1);
-    return rows.map(_summary).toList();
+    return rows.map(PatientSummary.fromJson).toList();
   }
 
   @override
@@ -43,7 +41,7 @@ class SupabasePatientsRepository implements PatientsRepository {
     final rows =
         await _db.from('patients').select(_detailColumns).eq('id', id).limit(1);
     if (rows.isEmpty) return null;
-    return _details(rows.first);
+    return PatientDetails.fromJson(rows.first);
   }
 
   @override
@@ -55,34 +53,25 @@ class SupabasePatientsRepository implements PatientsRepository {
     }
     final rows = await builder.limit(1);
     if (rows.isEmpty) return null;
-    return _summary(rows.first);
+    return PatientSummary.fromJson(rows.first);
   }
 
   @override
   Future<PatientSummary> save(PatientDraft draft) async {
-    final phone = normalizePhone(draft.phone);
-    if (phone == null) {
-      throw FormatException(errPhoneInvalid);
-    }
-    final data = <String, dynamic>{
-      'full_name': draft.fullName.trim(),
-      'phone': phone,
-      'date_of_birth': _dateString(draft.dateOfBirth),
-      'gender': draft.gender,
-      'address': draft.address,
-      'disease_type': draft.diseaseType,
-      'diagnosis_date': _dateString(draft.diagnosisDate),
-      'illness_duration': draft.illnessDuration,
-      'notes': draft.notes,
-    };
+    // toRow() normalizes the phone and throws FormatException(errPhoneInvalid)
+    // on invalid input (spec section 9).
+    final data = draft.toRow();
 
     if (draft.id == null) {
       final row = await _db
           .from('patients')
-          .insert(data)
+          .insert({
+            ...data,
+            if (draft.assignedId != null) 'id': draft.assignedId,
+          })
           .select(_summaryColumns)
           .single();
-      return _summary(row);
+      return PatientSummary.fromJson(row);
     }
 
     final row = await _db
@@ -91,48 +80,11 @@ class SupabasePatientsRepository implements PatientsRepository {
         .eq('id', draft.id!)
         .select(_summaryColumns)
         .single();
-    return _summary(row);
+    return PatientSummary.fromJson(row);
   }
 
   @override
   Future<void> setActive(String id, {required bool active}) async {
     await _db.from('patients').update({'is_active': active}).eq('id', id);
   }
-
-  String? _dateString(DateTime? date) {
-    if (date == null) return null;
-    final m = date.month.toString().padLeft(2, '0');
-    final d = date.day.toString().padLeft(2, '0');
-    return '${date.year}-$m-$d';
-  }
-
-  PatientSummary _summary(Map<String, dynamic> row) => PatientSummary(
-        id: row['id'] as String,
-        fullName: row['full_name'] as String,
-        phone: row['phone'] as String,
-        isActive: row['is_active'] as bool,
-      );
-
-  PatientDetails _details(Map<String, dynamic> row) => PatientDetails(
-        id: row['id'] as String,
-        fullName: row['full_name'] as String,
-        phone: row['phone'] as String,
-        isActive: row['is_active'] as bool,
-        dateOfBirth: _parseDate(row['date_of_birth'] as String?),
-        gender: row['gender'] as String?,
-        address: row['address'] as String?,
-        diseaseType: row['disease_type'] as String?,
-        diagnosisDate: _parseDate(row['diagnosis_date'] as String?),
-        illnessDuration: row['illness_duration'] as String?,
-        firstVisitDate: (row['first_visit_date'] as String?) != null
-            ? DateTime.parse(row['first_visit_date'] as String)
-            : null,
-        lastVisitDate: (row['last_visit_date'] as String?) != null
-            ? DateTime.parse(row['last_visit_date'] as String)
-            : null,
-        notes: row['notes'] as String?,
-      );
-
-  DateTime? _parseDate(String? raw) =>
-      raw == null || raw.isEmpty ? null : DateTime.parse(raw);
 }

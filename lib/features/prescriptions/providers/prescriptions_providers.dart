@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
-import 'package:clinic_app/features/prescriptions/data/supabase_prescriptions_repository.dart';
 
-/// The app-wide prescriptions repository (Supabase implementation).
+/// The app-wide prescriptions repository: offline-first decorator over
+/// Supabase. Widget tests override it with `FakePrescriptionsRepository`.
 final prescriptionsRepositoryProvider = Provider<PrescriptionsRepository>(
-  (ref) => SupabasePrescriptionsRepository(ClinicSupabase.client),
+  (ref) => ref.watch(offlinePrescriptionsRepositoryProvider),
 );
 
 /// One patient's prescriptions for the file screen (auto-disposed).

@@ -1,6 +1,9 @@
 // Patient list row, full record, form payload and repository contract
 // (spec section 8: patients management).
 
+import 'package:clinic_app/core/errors.dart' show errPhoneInvalid;
+import 'package:clinic_app/core/phone.dart' show normalizePhone;
+
 /// One row of the patients list / search results.
 class PatientSummary {
   const PatientSummary({
@@ -14,6 +17,20 @@ class PatientSummary {
   final String fullName;
   final String phone;
   final bool isActive;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'full_name': fullName,
+        'phone': phone,
+        'is_active': isActive,
+      };
+
+  factory PatientSummary.fromJson(Map<String, dynamic> row) => PatientSummary(
+        id: row['id'] as String,
+        fullName: row['full_name'] as String,
+        phone: row['phone'] as String,
+        isActive: (row['is_active'] as bool?) ?? true,
+      );
 }
 
 /// Full patient record for the file screen and the edit form.
@@ -47,6 +64,38 @@ class PatientDetails {
   final DateTime? firstVisitDate;
   final DateTime? lastVisitDate;
   final String? notes;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'full_name': fullName,
+        'phone': phone,
+        'is_active': isActive,
+        'date_of_birth': ymdOrNull(dateOfBirth),
+        'gender': gender,
+        'address': address,
+        'disease_type': diseaseType,
+        'diagnosis_date': ymdOrNull(diagnosisDate),
+        'illness_duration': illnessDuration,
+        'first_visit_date': firstVisitDate?.toIso8601String(),
+        'last_visit_date': lastVisitDate?.toIso8601String(),
+        'notes': notes,
+      };
+
+  factory PatientDetails.fromJson(Map<String, dynamic> row) => PatientDetails(
+        id: row['id'] as String,
+        fullName: row['full_name'] as String,
+        phone: row['phone'] as String,
+        isActive: (row['is_active'] as bool?) ?? true,
+        dateOfBirth: parseDateField(row['date_of_birth'] as String?),
+        gender: row['gender'] as String?,
+        address: row['address'] as String?,
+        diseaseType: row['disease_type'] as String?,
+        diagnosisDate: parseDateField(row['diagnosis_date'] as String?),
+        illnessDuration: row['illness_duration'] as String?,
+        firstVisitDate: parseDateField(row['first_visit_date'] as String?),
+        lastVisitDate: parseDateField(row['last_visit_date'] as String?),
+        notes: row['notes'] as String?,
+      );
 }
 
 /// Create/edit payload of the patient form. `phone` is raw user input; the
@@ -54,6 +103,7 @@ class PatientDetails {
 class PatientDraft {
   PatientDraft({
     this.id,
+    this.assignedId,
     required this.fullName,
     required this.phone,
     this.dateOfBirth,
@@ -66,6 +116,10 @@ class PatientDraft {
   });
 
   final String? id; // null = create
+
+  /// Client-generated id for rows created while offline; honored on insert so
+  /// queued dependent writes (appointments) can reference the row.
+  final String? assignedId;
   final String fullName;
   final String phone;
   final DateTime? dateOfBirth;
@@ -75,7 +129,81 @@ class PatientDraft {
   final DateTime? diagnosisDate;
   final String? illnessDuration;
   final String? notes;
+
+  /// Row map for insert/update: phone normalized and validated (throws
+  /// [FormatException] with `errPhoneInvalid`), dates as `yyyy-MM-dd`.
+  Map<String, dynamic> toRow() {
+    final normalized = normalizePhone(phone);
+    if (normalized == null) {
+      throw FormatException(errPhoneInvalid);
+    }
+    return {
+      'full_name': fullName.trim(),
+      'phone': normalized,
+      'date_of_birth': ymdOrNull(dateOfBirth),
+      'gender': gender,
+      'address': address,
+      'disease_type': diseaseType,
+      'diagnosis_date': ymdOrNull(diagnosisDate),
+      'illness_duration': illnessDuration,
+      'notes': notes,
+    };
+  }
+
+  PatientDraft copyWith({String? id, String? assignedId}) => PatientDraft(
+        id: id ?? this.id,
+        assignedId: assignedId ?? this.assignedId,
+        fullName: fullName,
+        phone: phone,
+        dateOfBirth: dateOfBirth,
+        gender: gender,
+        address: address,
+        diseaseType: diseaseType,
+        diagnosisDate: diagnosisDate,
+        illnessDuration: illnessDuration,
+        notes: notes,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'assigned_id': assignedId,
+        'full_name': fullName,
+        'phone': phone,
+        'date_of_birth': dateOfBirth?.toIso8601String(),
+        'gender': gender,
+        'address': address,
+        'disease_type': diseaseType,
+        'diagnosis_date': diagnosisDate?.toIso8601String(),
+        'illness_duration': illnessDuration,
+        'notes': notes,
+      };
+
+  factory PatientDraft.fromJson(Map<String, dynamic> json) => PatientDraft(
+        id: json['id'] as String?,
+        assignedId: json['assigned_id'] as String?,
+        fullName: json['full_name'] as String,
+        phone: json['phone'] as String,
+        dateOfBirth: parseDateField(json['date_of_birth'] as String?),
+        gender: json['gender'] as String?,
+        address: json['address'] as String?,
+        diseaseType: json['disease_type'] as String?,
+        diagnosisDate: parseDateField(json['diagnosis_date'] as String?),
+        illnessDuration: json['illness_duration'] as String?,
+        notes: json['notes'] as String?,
+      );
 }
+
+/// `yyyy-MM-dd` for date columns, `null` passthrough.
+String? ymdOrNull(DateTime? date) {
+  if (date == null) return null;
+  final m = date.month.toString().padLeft(2, '0');
+  final d = date.day.toString().padLeft(2, '0');
+  return '${date.year}-$m-$d';
+}
+
+/// Tolerant date parsing for remote/cached rows (date-only or full ISO).
+DateTime? parseDateField(String? raw) =>
+    (raw == null || raw.isEmpty) ? null : DateTime.parse(raw);
 
 abstract interface class PatientsRepository {
   /// Paged list ordered by `full_name` then `id` (spec section 9).

@@ -21,15 +21,10 @@ class SupabaseRecordsRepository implements RecordsRepository {
         .limit(limit);
 
     return rows
-        .map((row) => MedicalRecordSummary(
-              id: row['id'] as String,
-              visitDate: DateTime.parse(row['visit_date'] as String),
-              complaint: row['complaint'] as String?,
-              diagnosis: row['diagnosis'] as String?,
-              followUpDate: (row['follow_up_date'] as String?) != null
-                  ? DateTime.parse(row['follow_up_date'] as String)
-                  : null,
-            ))
+        .map((row) => MedicalRecordSummary.fromJson({
+              ...row,
+              'patient_id': patientId,
+            }))
         .toList();
   }
 }

@@ -70,6 +70,9 @@ bool _looksLikeNetwork(String text) {
     'Connection closed',
     'Connection refused',
     'Connection reset',
+    'Connection timed out',
+    'HandshakeException',
+    'Network is unreachable',
     'NetworkException',
     'Internet connection',
   ];
@@ -77,4 +80,12 @@ bool _looksLikeNetwork(String text) {
     if (text.contains(m)) return true;
   }
   return false;
+}
+
+/// `true` when [error] looks like a connectivity problem. The offline layer
+/// uses this to fall back to the local cache and to keep writes queued.
+bool isLikelyNetworkError(Object error) {
+  if (error is AuthException) return _looksLikeNetwork(error.message);
+  if (error is PostgrestException) return _looksLikeNetwork(error.message);
+  return _looksLikeNetwork(error.toString());
 }

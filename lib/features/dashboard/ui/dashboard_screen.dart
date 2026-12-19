@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import '../../../core/errors.dart';
+import '../../../core/offline/offline_providers.dart';
 import '../../../core/strings.dart';
 import '../../../core/time.dart';
 import '../../patients/providers/patients_providers.dart';
@@ -68,6 +69,19 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     }
   }
 
+  Future<void> _syncNow() async {
+    final engine = ref.read(syncEngineProvider);
+    await engine.flush();
+    ref.invalidate(dashboardStatsProvider);
+    ref.invalidate(todayAppointmentsProvider);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(engine.status.pendingCount == 0 ? syncDone : syncStillPending),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final statsAsync = ref.watch(dashboardStatsProvider);
@@ -83,6 +97,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          _OfflineBanner(onSync: _syncNow),
           _StatsGrid(
             statsAsync: statsAsync,
             onRetry: () => ref.invalidate(dashboardStatsProvider),
@@ -341,6 +356,56 @@ class _PatientResults extends ConsumerWidget {
           ],
         );
       },
+    );
+  }
+}
+
+/// Connectivity banner (approved offline scope): visible while the app is
+/// offline or writes are queued, with a manual "sync now" action.
+class _OfflineBanner extends ConsumerWidget {
+  const _OfflineBanner({required this.onSync});
+
+  final VoidCallback onSync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(syncStatusProvider);
+    if (!status.showBanner) return const SizedBox.shrink();
+
+    final theme = Theme.of(context);
+    final lines = <String>[
+      if (!status.isOnline) offlineBanner,
+      if (status.pendingCount > 0) pendingOpsText(status.pendingCount),
+      if (status.lastError != null) status.lastError!,
+    ];
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.cloud_off, color: theme.colorScheme.onErrorContainer),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final line in lines)
+                  Text(
+                    line,
+                    style: theme.textTheme.bodySmall
+                        ?.copyWith(color: theme.colorScheme.onErrorContainer),
+                  ),
+              ],
+            ),
+          ),
+          TextButton(onPressed: onSync, child: const Text(syncNowAction)),
+        ],
+      ),
     );
   }
 }

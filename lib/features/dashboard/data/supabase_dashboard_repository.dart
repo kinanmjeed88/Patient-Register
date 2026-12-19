@@ -27,12 +27,7 @@ class SupabaseDashboardRepository implements DashboardRepository {
       throw StateError('unexpected dashboard_stats response');
     }
 
-    return DashboardStats(
-      totalPatients: (row['total_patients'] as num).toInt(),
-      weekPatients: (row['week_patients'] as num).toInt(),
-      monthPatients: (row['month_patients'] as num).toInt(),
-      yearPatients: (row['year_patients'] as num).toInt(),
-    );
+    return DashboardStats.fromJson(row);
   }
 
   @override
@@ -50,15 +45,12 @@ class SupabaseDashboardRepository implements DashboardRepository {
 
     return rows.map((row) {
       final patient = row['patients'] as Map<String, dynamic>;
-      return TodayAppointment(
-        id: row['id'] as String,
-        appointmentTime: DateTime.parse(row['appointment_time'] as String),
-        status: row['status'] as String,
-        reminderAcknowledged: row['reminder_acknowledged'] as bool,
-        patientId: patient['id'] as String,
-        patientName: patient['full_name'] as String,
-        patientPhone: patient['phone'] as String,
-      );
+      return TodayAppointment.fromJson({
+        ...row,
+        'patient_id': patient['id'],
+        'patient_name': patient['full_name'],
+        'patient_phone': patient['phone'],
+      });
     }).toList();
   }
 

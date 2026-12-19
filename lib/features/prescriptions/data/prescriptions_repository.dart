@@ -25,6 +25,14 @@ class DrugItem {
   final String? frequency;
   final String? duration;
   final String? instructions;
+
+  Map<String, dynamic> toJson() => {
+        'drug_name': name,
+        'dose': dose,
+        'frequency': frequency,
+        'duration': duration,
+        'instructions': instructions,
+      };
 }
 
 /// One prescription of a patient.
@@ -42,6 +50,27 @@ class PrescriptionSummary {
   final List<DrugItem> items;
   final DateTime visitDate; // visit_date of the linked medical record
   final String? notes;
+
+  /// Cached flat row: the joined `visit_date` is stored directly.
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'rx_number': rxNumber,
+        'items': [for (final item in items) item.toJson()],
+        'visit_date': visitDate.toIso8601String(),
+        'notes': notes,
+      };
+
+  factory PrescriptionSummary.fromJson(Map<String, dynamic> row) =>
+      PrescriptionSummary(
+        id: row['id'] as String,
+        rxNumber: (row['rx_number'] as num).toInt(),
+        items: [
+          for (final e in (row['items'] as List? ?? const []))
+            DrugItem.fromJson(Map<String, dynamic>.from(e as Map)),
+        ],
+        visitDate: DateTime.parse(row['visit_date'] as String),
+        notes: row['notes'] as String?,
+      );
 }
 
 abstract interface class PrescriptionsRepository {

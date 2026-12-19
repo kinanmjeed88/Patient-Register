@@ -108,6 +108,16 @@ String duplicatePhoneWarning(String name) => 'هذا الرقم مسجّل لل�
 /// «عدد الأدوية: N» for the prescription list subtitle.
 String medicationsCount(int count) => 'عدد الأدوية: $count';
 
+// Offline mode (approved scope extension)
+const String offlineBanner = 'وضع عدم الاتصال — تُعرض آخر البيانات المحفوظة';
+const String syncNowAction = 'مزامنة الآن';
+const String syncDone = 'تمت المزامنة';
+const String syncStillPending = 'تعذّرت المزامنة — سنتحقق لاحقاً';
+const String savedLocallyMessage = 'تم الحفظ محلياً — سيُرفع عند عودة الاتصال';
+
+/// «عمليات بانتظار المزامنة: N» for the offline banner.
+String pendingOpsText(int count) => 'عمليات بانتظار المزامنة: $count';
+
 // Appointments (Phase 5)
 const String newAppointment = 'حجز موعد';
 const String patientLabel = 'المريض';

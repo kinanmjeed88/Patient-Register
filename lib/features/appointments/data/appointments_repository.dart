@@ -13,6 +13,21 @@ class AppointmentSummary {
   final DateTime appointmentTime;
   final String status; // scheduled | confirmed | completed | cancelled | no_show
   final String? notes;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'appointment_time': appointmentTime.toIso8601String(),
+        'status': status,
+        'notes': notes,
+      };
+
+  factory AppointmentSummary.fromJson(Map<String, dynamic> row) =>
+      AppointmentSummary(
+        id: row['id'] as String,
+        appointmentTime: DateTime.parse(row['appointment_time'] as String),
+        status: row['status'] as String,
+        notes: row['notes'] as String?,
+      );
 }
 
 /// New appointment input (write side, Phase 5). The default duration is the
@@ -24,6 +39,7 @@ class AppointmentDraft {
     this.durationMinutes = 15,
     this.notes,
     this.status = 'scheduled',
+    this.assignedId,
   });
 
   final String patientId;
@@ -32,8 +48,49 @@ class AppointmentDraft {
   final String? notes;
   final String status;
 
+  /// Client-generated id for rows created while offline; honored on insert.
+  final String? assignedId;
+
   DateTime get endsAt =>
       appointmentTime.add(Duration(minutes: durationMinutes));
+
+  /// Insert row for the remote write (times as UTC instants).
+  Map<String, dynamic> toRow() => {
+        if (assignedId != null) 'id': assignedId,
+        'patient_id': patientId,
+        'appointment_time': appointmentTime.toUtc().toIso8601String(),
+        'ends_at': endsAt.toUtc().toIso8601String(),
+        'status': status,
+        if (notes != null && notes!.trim().isNotEmpty) 'notes': notes!.trim(),
+      };
+
+  AppointmentDraft copyWith({String? assignedId}) => AppointmentDraft(
+        patientId: patientId,
+        appointmentTime: appointmentTime,
+        durationMinutes: durationMinutes,
+        notes: notes,
+        status: status,
+        assignedId: assignedId ?? this.assignedId,
+      );
+
+  Map<String, dynamic> toJson() => {
+        'patient_id': patientId,
+        'appointment_time': appointmentTime.toIso8601String(),
+        'duration_minutes': durationMinutes,
+        'notes': notes,
+        'status': status,
+        'assigned_id': assignedId,
+      };
+
+  factory AppointmentDraft.fromJson(Map<String, dynamic> json) =>
+      AppointmentDraft(
+        patientId: json['patient_id'] as String,
+        appointmentTime: DateTime.parse(json['appointment_time'] as String),
+        durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 15,
+        notes: json['notes'] as String?,
+        status: (json['status'] as String?) ?? 'scheduled',
+        assignedId: json['assigned_id'] as String?,
+      );
 }
 
 /// One row of the day list with the patient denormalized.
@@ -60,6 +117,29 @@ class AppointmentListItem {
 
   int get durationMinutes =>
       endsAt.difference(appointmentTime).inMinutes;
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'appointment_time': appointmentTime.toIso8601String(),
+        'ends_at': endsAt.toIso8601String(),
+        'status': status,
+        'patient_id': patientId,
+        'patient_name': patientName,
+        'patient_phone': patientPhone,
+        'notes': notes,
+      };
+
+  factory AppointmentListItem.fromJson(Map<String, dynamic> row) =>
+      AppointmentListItem(
+        id: row['id'] as String,
+        appointmentTime: DateTime.parse(row['appointment_time'] as String),
+        endsAt: DateTime.parse(row['ends_at'] as String),
+        status: row['status'] as String,
+        patientId: row['patient_id'] as String,
+        patientName: (row['patient_name'] as String?) ?? '',
+        patientPhone: (row['patient_phone'] as String?) ?? '',
+        notes: row['notes'] as String?,
+      );
 }
 
 /// Full appointment row for the details screen.
@@ -91,6 +171,31 @@ class AppointmentDetails {
 
   bool get isClosed =>
       status == 'completed' || status == 'cancelled' || status == 'no_show';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'appointment_time': appointmentTime.toIso8601String(),
+        'ends_at': endsAt.toIso8601String(),
+        'status': status,
+        'reminder_acknowledged': reminderAcknowledged,
+        'patient_id': patientId,
+        'patient_name': patientName,
+        'patient_phone': patientPhone,
+        'notes': notes,
+      };
+
+  factory AppointmentDetails.fromJson(Map<String, dynamic> row) =>
+      AppointmentDetails(
+        id: row['id'] as String,
+        appointmentTime: DateTime.parse(row['appointment_time'] as String),
+        endsAt: DateTime.parse(row['ends_at'] as String),
+        status: row['status'] as String,
+        reminderAcknowledged: (row['reminder_acknowledged'] as bool?) ?? false,
+        patientId: row['patient_id'] as String,
+        patientName: (row['patient_name'] as String?) ?? '',
+        patientPhone: (row['patient_phone'] as String?) ?? '',
+        notes: row['notes'] as String?,
+      );
 }
 
 abstract interface class AppointmentsRepository {

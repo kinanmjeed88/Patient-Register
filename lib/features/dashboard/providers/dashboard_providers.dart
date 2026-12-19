@@ -1,13 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../../core/supabase_client.dart';
+import 'package:clinic_app/core/offline/offline_providers.dart';
 import '../data/dashboard_repository.dart';
-import '../data/supabase_dashboard_repository.dart';
 
-/// The app-wide dashboard repository (Supabase implementation).
+/// The app-wide dashboard repository: offline-first decorator over Supabase.
 /// Widget tests override it with `FakeDashboardRepository`.
 final dashboardRepositoryProvider = Provider<DashboardRepository>(
-  (ref) => SupabaseDashboardRepository(ClinicSupabase.client),
+  (ref) => ref.watch(offlineDashboardRepositoryProvider),
 );
 
 /// The four dashboard numbers, refreshed by pull-to-refresh.

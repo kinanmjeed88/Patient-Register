@@ -14,6 +14,20 @@ class DashboardStats {
   final int weekPatients;
   final int monthPatients;
   final int yearPatients;
+
+  Map<String, dynamic> toJson() => {
+        'total_patients': totalPatients,
+        'week_patients': weekPatients,
+        'month_patients': monthPatients,
+        'year_patients': yearPatients,
+      };
+
+  factory DashboardStats.fromJson(Map<String, dynamic> row) => DashboardStats(
+        totalPatients: (row['total_patients'] as num).toInt(),
+        weekPatients: (row['week_patients'] as num).toInt(),
+        monthPatients: (row['month_patients'] as num).toInt(),
+        yearPatients: (row['year_patients'] as num).toInt(),
+      );
 }
 
 /// One appointment of today with its embedded patient info.
@@ -39,6 +53,27 @@ class TodayAppointment {
   /// `مراجعو اليوم` are scheduled or confirmed appointments (spec section 3).
   bool get countsAsVisitor =>
       status == 'scheduled' || status == 'confirmed';
+
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'appointment_time': appointmentTime.toIso8601String(),
+        'status': status,
+        'reminder_acknowledged': reminderAcknowledged,
+        'patient_id': patientId,
+        'patient_name': patientName,
+        'patient_phone': patientPhone,
+      };
+
+  factory TodayAppointment.fromJson(Map<String, dynamic> row) =>
+      TodayAppointment(
+        id: row['id'] as String,
+        appointmentTime: DateTime.parse(row['appointment_time'] as String),
+        status: row['status'] as String,
+        reminderAcknowledged: (row['reminder_acknowledged'] as bool?) ?? false,
+        patientId: row['patient_id'] as String,
+        patientName: (row['patient_name'] as String?) ?? '',
+        patientPhone: (row['patient_phone'] as String?) ?? '',
+      );
 }
 
 abstract interface class DashboardRepository {

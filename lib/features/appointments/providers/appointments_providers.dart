@@ -1,12 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
-import 'package:clinic_app/features/appointments/data/supabase_appointments_repository.dart';
 
-/// The app-wide appointments repository (Supabase implementation).
+/// The app-wide appointments repository: offline-first decorator over
+/// Supabase. Widget tests override it with `FakeAppointmentsRepository`.
 final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
-  (ref) => SupabaseAppointmentsRepository(ClinicSupabase.client),
+  (ref) => ref.watch(offlineAppointmentsRepositoryProvider),
 );
 
 /// Refresh token: bumped after any create/status change so day lists,
