@@ -164,10 +164,10 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
               TextField(
                 controller: _search,
                 onChanged: _onSearchChanged,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: patientLabel,
                   hintText: selectPatientHint,
-                  prefixIcon: Icon(Icons.search),
+                  prefixIcon: const Icon(Icons.search),
                 ),
               ),
               const SizedBox(height: 8),
@@ -263,8 +263,8 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
       ),
       data: (items) {
         if (items.isEmpty) {
-          return const Padding(
-            padding: EdgeInsets.symmetric(vertical: 8),
+          return Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
             child: Text(emptyList),
           );
         }

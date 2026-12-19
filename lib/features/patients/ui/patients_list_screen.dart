@@ -115,9 +115,9 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
               onChanged: _onQueryChanged,
-              decoration: const InputDecoration(
+              decoration: InputDecoration(
                 hintText: searchPatientsHint,
-                prefixIcon: Icon(Icons.search),
+                prefixIcon: const Icon(Icons.search),
               ),
             ),
           ),

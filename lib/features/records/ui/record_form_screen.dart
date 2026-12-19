@@ -114,7 +114,8 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
         });
         return;
       }
-      setState(() => _fillFrom(found));
+      final resolved = found;
+      setState(() => _fillFrom(resolved));
     } catch (e) {
       if (!mounted) return;
       setState(() {

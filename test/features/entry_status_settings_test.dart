@@ -11,6 +11,7 @@ import 'package:clinic_app/core/settings.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
+import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import 'package:clinic_app/features/appointments/ui/status_appointments_screen.dart';
 import 'package:clinic_app/features/patients/data/fake_patients_repository.dart';
 import 'package:clinic_app/features/patients/data/offline_patients_repository.dart';
@@ -21,8 +22,11 @@ import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.
 import 'package:clinic_app/features/records/data/fake_records_repository.dart';
 import 'package:clinic_app/features/records/data/offline_records_repository.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
+import 'package:clinic_app/features/records/providers/records_providers.dart';
 import 'package:clinic_app/features/records/ui/record_form_screen.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../core/offline/offline_stubs.dart';
 
 void main() {
   final visitDate = DateTime.utc(2026, 12, 1, 12);

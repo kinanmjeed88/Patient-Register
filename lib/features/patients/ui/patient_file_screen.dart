@@ -40,7 +40,7 @@ class PatientFileScreen extends ConsumerWidget {
           child: Column(
             children: [
               _PatientHeader(patient: patient),
-              const Material(
+              Material(
                 child: TabBar(
                   isScrollable: true,
                   tabs: [
