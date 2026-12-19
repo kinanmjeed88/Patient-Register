@@ -36,7 +36,7 @@ void main() {
     });
 
     test('vitals strip is exactly one LTR line with fixed labels', () {
-      final line = vitalsLineText(const VitalsSnapshot(
+      final line = vitalsLineText(VitalsSnapshot(
         patientId: 'p1',
         measuredAt: _instant,
         bpSys: 120,
@@ -50,7 +50,7 @@ void main() {
     });
 
     test('missing numbers print as zeros', () {
-      final line = vitalsLineText(const VitalsSnapshot(
+      final line = vitalsLineText(VitalsSnapshot(
         patientId: 'p1',
         measuredAt: _instant,
       ));
@@ -198,4 +198,4 @@ void main() {
   });
 }
 
-const _instant = DateTime.utc(2026, 12, 19, 9);
+final _instant = DateTime.utc(2026, 12, 19, 9);

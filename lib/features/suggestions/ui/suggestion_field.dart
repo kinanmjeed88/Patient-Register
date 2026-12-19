@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
 
 /// Autocomplete text field (approved scope extension, user 2026-12-19):
@@ -118,7 +117,6 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
 
   void _showOverlay() {
     _removeOverlay();
-    final overlay = Overlay.of(context);
     _overlay = OverlayEntry(
       builder: (context) => Positioned(
         width: _fieldWidth(),

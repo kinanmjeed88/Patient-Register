@@ -133,7 +133,6 @@ String get noRecordForRx => tr(
     );
 String get addDrug => tr('إضافة دواء', 'Add drug');
 String get removeDrug => tr('حذف', 'Remove');
-String get drugNameLabel => tr('اسم الدواء', 'Drug name');
 String get atLeastOneDrug => tr('أضف دواءً واحداً على الأقل', 'Add at least one drug');
 String get maxDrugs => tr('30 دواء كحد أقصى', '30 drugs maximum');
 String get doseLabel => tr('الجرعة', 'Dose');
