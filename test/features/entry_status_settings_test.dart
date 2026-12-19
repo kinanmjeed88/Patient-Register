@@ -273,12 +273,12 @@ void main() {
       check(tester.takeException(), 'build');
 
       if (find.text(save).evaluate().isEmpty) {
-        final texts = tester
-            .widgetList<Text>(find.byType(Text))
-            .map((t) => t.data ?? '')
-            .take(25)
-            .join(' | ');
-        fail('save button missing; visible texts: $texts');
+        await tester.scrollUntilVisible(
+          find.text(save),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
       }
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
