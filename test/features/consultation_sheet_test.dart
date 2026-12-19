@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/features/patients/data/offline_vitals_repository.dart';
@@ -13,30 +14,34 @@ import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart
 import '../core/offline/offline_stubs.dart';
 
 void main() {
-  group('consultation sheet lines (A4, user 2026-12-19)', () {
-    test('personal strip is exactly one line with the four fields', () {
-      expect(
-        personalLineText(
-          name: 'أحمد علي',
-          age: 40,
-          phone: '07701234567',
-          address: 'بغداد',
-        ),
-        'الاسم: أحمد علي   العمر: 40   الهاتف: 07701234567   العنوان: بغداد',
+  group('consultation sheet lines (A4 design 2026-12-20)', () {
+    test('personal fields are four single-line label/value pairs', () {
+      final fields = personalFields(
+        name: 'أحمد علي',
+        age: 40,
+        phone: '07701234567',
+        address: 'بغداد',
       );
-      // Missing age/address degrade to dashes, still one line.
-      final line = personalLineText(
+      expect(fields, [
+        'الاسم: أحمد علي',
+        'العمر: 40',
+        'الهاتف: 07701234567',
+        'العنوان: بغداد',
+      ]);
+      // Missing age/address degrade to dashes, still one line each.
+      final fallback = personalFields(
         name: 'أحمد',
         age: null,
         phone: '07701234567',
         address: '  ',
       );
-      expect(line, 'الاسم: أحمد   العمر: -   الهاتف: 07701234567   العنوان: -');
-      expect(line.contains('\n'), isFalse);
+      expect(fallback[1], 'العمر: -');
+      expect(fallback[3], 'العنوان: -');
+      expect(fallback.any((line) => line.contains('\n')), isFalse);
     });
 
-    test('vitals strip is exactly one LTR line with fixed labels', () {
-      final line = vitalsLineText(VitalsSnapshot(
+    test('vitals fields are four LTR label/value pairs with fixed labels', () {
+      final fields = vitalsFields(VitalsSnapshot(
         patientId: 'p1',
         measuredAt: _instant,
         bpSys: 120,
@@ -45,33 +50,40 @@ void main() {
         spo2: 95,
         temperature: 36,
       ));
-      expect(line,
-          'BP: 120/70 mmHg   PR: 60 bpm   SpO₂: 95%   Temperature: 36°C');
+      expect(fields, [
+        'BP: 120/70 mmHg',
+        'PR: 60 bpm',
+        'SpO₂: 95%',
+        'Temperature: 36°C',
+      ]);
     });
 
     test('missing numbers print as zeros', () {
-      final line = vitalsLineText(VitalsSnapshot(
+      final fields = vitalsFields(VitalsSnapshot(
         patientId: 'p1',
         measuredAt: _instant,
       ));
-      expect(line,
-          'BP: 0/0 mmHg   PR: 0 bpm   SpO₂: 0%   Temperature: 0°C');
+      expect(fields, [
+        'BP: 0/0 mmHg',
+        'PR: 0 bpm',
+        'SpO₂: 0%',
+        'Temperature: 0°C',
+      ]);
     });
 
-    test('treatment lines are numbered with the note after the name', () {
+    test('treatment rows render name — note, number shown as a circle', () {
       expect(
-        treatmentLineText(
-          1,
+        treatmentRowText(
           const DrugItem(
-            name: 'Aspirin tab 100m 1x1',
-            note: 'بعد الطعام لمدة شهر',
+            name: 'Aspirin tab 100 mg',
+            note: 'Once daily.',
           ),
         ),
-        '1- Aspirin tab 100m 1x1   بعد الطعام لمدة شهر',
+        'Aspirin tab 100 mg — Once daily.',
       );
       expect(
-        treatmentLineText(2, const DrugItem(name: 'Atorvastatin 20mg')),
-        '2- Atorvastatin 20mg',
+        treatmentRowText(const DrugItem(name: 'Atorvastatin 20mg')),
+        'Atorvastatin 20mg',
       );
     });
 
@@ -82,13 +94,77 @@ void main() {
         duration: 'أسبوع',
       );
       expect(legacy.displayNote, '1x2 أسبوع');
-      expect(treatmentLineText(1, legacy), '1- Metformin 500mg   1x2 أسبوع');
+      expect(treatmentRowText(legacy), 'Metformin 500mg — 1x2 أسبوع');
+    });
+
+    test('the review pill centers label and value', () {
+      expect(reviewAfterText('أسبوعين'), 'المراجعة بعد أسبوعين');
+      expect(reviewAfterText('  '), 'المراجعة بعد');
+      expect(reviewAfterText(null), 'المراجعة بعد');
     });
 
     test('formatTemp prints whole numbers without decimals', () {
       expect(formatTemp(36), '36');
       expect(formatTemp(36.5), '36.5');
       expect(formatTemp(null), '0');
+    });
+  });
+
+  group('demo patient (2026-12-20 design reference)', () {
+    test('every demo value renders through the sheet builders', () {
+      final personal = personalFields(
+        name: 'أحمد محمد علي',
+        age: 58,
+        phone: '07700000000',
+        address: 'بابل - الحلة',
+      );
+      expect(personal.first, 'الاسم: أحمد محمد علي');
+      expect(personal[1], 'العمر: 58');
+      expect(personal[2], 'الهاتف: 07700000000');
+      expect(personal[3], 'العنوان: بابل - الحلة');
+
+      final vitals4 = vitalsFields(VitalsSnapshot(
+        patientId: 'demo',
+        measuredAt: _instant,
+        bpSys: 140,
+        bpDia: 90,
+        pr: 82,
+        spo2: 97,
+        temperature: 36.8,
+      ));
+      expect(vitals4, [
+        'BP: 140/90 mmHg',
+        'PR: 82 bpm',
+        'SpO₂: 97%',
+        'Temperature: 36.8°C',
+      ]);
+
+      expect(
+        fieldLineText(sheetPmhLabel, 'Hypertension, Type 2 Diabetes Mellitus.'),
+        'PMH: Hypertension, Type 2 Diabetes Mellitus.',
+      );
+      expect(
+        fieldLineText(sheetChiefComplaintLabel,
+            'Cough with shortness of breath on exertion.'),
+        'Chief Complaint: Cough with shortness of breath on exertion.',
+      );
+
+      final treatments = [
+        const DrugItem(name: 'Aspirin tab 100 mg', note: 'Once daily.'),
+        const DrugItem(name: 'Plavix tab 75 mg', note: 'Once daily.'),
+        const DrugItem(name: 'Metoprolol tab 50 mg', note: 'Half tablet daily.'),
+        const DrugItem(name: 'Rosuvastatin tab 40 mg', note: 'Once daily.'),
+        const DrugItem(
+          name: 'Pantoprazole tab 40 mg',
+          note: 'Once daily before food.',
+        ),
+      ];
+      expect(treatmentRowText(treatments[0]), 'Aspirin tab 100 mg — Once daily.');
+      expect(
+        treatmentRowText(treatments[4]),
+        'Pantoprazole tab 40 mg — Once daily before food.',
+      );
+      expect(reviewAfterText('أسبوعين'), 'المراجعة بعد أسبوعين');
     });
   });
 
@@ -115,8 +191,8 @@ void main() {
       expect(zeroed.bpSys, isNull);
       expect(zeroed.pr, isNull);
       expect(
-        vitalsLineText(zeroed),
-        'BP: 0/0 mmHg   PR: 0 bpm   SpO₂: 0%   Temperature: 0°C',
+        vitalsFields(zeroed),
+        ['BP: 0/0 mmHg', 'PR: 0 bpm', 'SpO₂: 0%', 'Temperature: 0°C'],
       );
     });
   });

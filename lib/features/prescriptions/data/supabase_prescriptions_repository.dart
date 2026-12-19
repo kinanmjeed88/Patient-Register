@@ -41,4 +41,9 @@ class SupabasePrescriptionsRepository implements PrescriptionsRepository {
       'visit_date': record['visit_date'],
     });
   }
+
+  @override
+  Future<void> delete(String id, {required String patientId}) async {
+    await _db.from('prescriptions').delete().eq('id', id);
+  }
 }

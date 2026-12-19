@@ -93,7 +93,17 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         context: context,
         builder: (context) => AlertDialog(
           title: Text(failedOpTitle),
-          content: Text(engine.status.lastError ?? ''),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(_failedKindsSummary(engine.status.failedKinds)),
+              if (engine.status.lastError != null) ...[
+                const SizedBox(height: 8),
+                Text(engine.status.lastError!),
+              ],
+            ],
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, 'discard'),
@@ -412,6 +422,20 @@ class _PatientResults extends ConsumerWidget {
 
 /// Connectivity banner (approved offline scope): visible while the app is
 /// offline or writes are queued, with a manual "sync now" action.
+/// «حذف مريض ×2، حذف سجل طبي» — counts each stuck op kind once.
+String _failedKindsSummary(List<String> kinds) {
+  final counts = <String, int>{};
+  for (final kind in kinds) {
+    counts[kind] = (counts[kind] ?? 0) + 1;
+  }
+  return [
+    for (final entry in counts.entries)
+      entry.value > 1
+          ? '${opKindLabel(entry.key)} ×${entry.value}'
+          : opKindLabel(entry.key),
+  ].join('، ');
+}
+
 class _OfflineBanner extends ConsumerWidget {
   const _OfflineBanner({required this.onSync});
 

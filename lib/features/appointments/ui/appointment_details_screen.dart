@@ -67,6 +67,39 @@ class AppointmentDetailsScreen extends ConsumerWidget {
     }
   }
 
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(deleteAppointment),
+        content: Text(deleteAppointmentConfirm),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(confirm),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    try {
+      await ref.read(appointmentsRepositoryProvider).delete(appointmentId);
+      ref.read(appointmentsVersionProvider.notifier).state += 1;
+      ref.invalidate(dashboardStatsProvider);
+      ref.invalidate(todayAppointmentsProvider);
+      if (!context.mounted) return;
+      Navigator.of(context).pop();
+    } catch (e) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(mapErrorToArabic(e))));
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(appointmentDetailsProvider(appointmentId));
@@ -103,6 +136,12 @@ class AppointmentDetailsScreen extends ConsumerWidget {
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: Chip(label: Text(statusLabel(details.status))),
+            ),
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              onPressed: () => _delete(context, ref),
+              icon: const Icon(Icons.delete_outline),
+              label: Text(deleteAppointment),
             ),
             const SizedBox(height: 8),
             Card(

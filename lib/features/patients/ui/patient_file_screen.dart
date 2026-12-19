@@ -535,7 +535,7 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
             Directionality(
               textDirection: TextDirection.ltr,
               child: Text(
-                vitalsLineText(effective),
+                vitalsFields(effective).join('   '),
                 style: Theme.of(context).textTheme.titleSmall,
               ),
             ),

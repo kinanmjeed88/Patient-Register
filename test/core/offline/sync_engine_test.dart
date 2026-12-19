@@ -81,6 +81,7 @@ void main() {
     expect(engine.status.isOnline, isTrue);
     expect(engine.status.pendingCount, 0);
     expect(engine.status.failedCount, 1);
+    expect(engine.status.failedKinds, ['a']); // identifies the stuck op
   });
 
   test('blocked ops are skipped by later flushes but stay queued', () async {
@@ -143,6 +144,7 @@ void main() {
 
     expect(await store.pendingOps(), isEmpty);
     expect(engine.status.failedCount, 0);
+    expect(engine.status.failedKinds, isEmpty);
     expect(engine.status.lastError, isNull);
   });
 

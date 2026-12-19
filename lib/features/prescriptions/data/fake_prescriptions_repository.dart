@@ -39,4 +39,9 @@ class FakePrescriptionsRepository implements PrescriptionsRepository {
     rows.add(row);
     return row;
   }
+
+  @override
+  Future<void> delete(String id, {required String patientId}) async {
+    _byPatient[patientId]?.removeWhere((row) => row.id == id);
+  }
 }

@@ -65,6 +65,11 @@ class SupabaseAppointmentsRepository implements AppointmentsRepository {
   }
 
   @override
+  Future<void> delete(String id) async {
+    await _db.from('appointments').delete().eq('id', id);
+  }
+
+  @override
   Future<void> closeOverdue() async {
     // One statement; the row trigger validates each scheduled/confirmed ->
     // no_show transition (both are legal state-machine moves).

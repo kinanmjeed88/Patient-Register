@@ -1,35 +1,39 @@
-// Pure text builders of the A4 consultation sheet (user 2026-12-19).
-// Kept free of pdf/widget imports so the exact printed lines are unit-
-// testable. The sheet is always Arabic RTL with the fixed labels defined in
-// `core/clinic_info.dart`.
+// Pure text builders of the A4 consultation sheet (image design,
+// user 2026-12-20). Kept free of pdf/widget imports so the exact printed
+// strings are unit-testable. The sheet is always Arabic RTL with the fixed
+// labels defined in `core/clinic_info.dart`; body text prints at 12pt.
 
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 
-/// The two-space separator of the one-line strips.
-const String sheetSep = '   ';
-
-/// Personal strip: exactly one line with the four user-defined fields.
-String personalLineText({
+/// Personal strip: four `label: value` strings for the four RTL boxes,
+/// in sheet order (name, age, phone, address). Each value prints on one
+/// line — the box scales it down instead of wrapping.
+List<String> personalFields({
   required String name,
   required int? age,
   required String phone,
   required String address,
 }) =>
-    '$sheetNameLabel: $name'
-    '$sheetSep$sheetAgeLabel: ${age == null ? '-' : '$age'}'
-    '$sheetSep$sheetPhoneLabel: $phone'
-    '$sheetSep$sheetAddressLabel: ${address.trim().isEmpty ? '-' : address.trim()}';
+    [
+      '$sheetNameLabel: $name',
+      '$sheetAgeLabel: ${age == null ? '-' : '$age'}',
+      '$sheetPhoneLabel: $phone',
+      '$sheetAddressLabel: ${address.trim().isEmpty ? '-' : address.trim()}',
+    ];
 
-/// Vitals strip: exactly one line, left to right, fixed labels/units.
+/// Vitals strip: four left-to-right `label: value unit` strings for the
+/// four RTL boxes, in sheet order (BP, PR, SpO₂, Temperature).
 /// [vitals] must already be passed through [VitalsSnapshot.effectiveAt]
 /// (zeros after the 24h window).
-String vitalsLineText(VitalsSnapshot vitals) =>
-    '$sheetBpLabel: ${vitals.bpSys ?? 0}/${vitals.bpDia ?? 0} $sheetBpUnit'
-    '$sheetSep$sheetPrLabel: ${vitals.pr ?? 0} $sheetPrUnit'
-    '$sheetSep$sheetSpo2Label: ${vitals.spo2 ?? 0}$sheetSpo2Unit'
-    '$sheetSep$sheetTempLabel: ${formatTemp(vitals.temperature)}$sheetTempUnit';
+List<String> vitalsFields(VitalsSnapshot vitals) =>
+    [
+      '$sheetBpLabel: ${vitals.bpSys ?? 0}/${vitals.bpDia ?? 0} $sheetBpUnit',
+      '$sheetPrLabel: ${vitals.pr ?? 0} $sheetPrUnit',
+      '$sheetSpo2Label: ${vitals.spo2 ?? 0}$sheetSpo2Unit',
+      '$sheetTempLabel: ${formatTemp(vitals.temperature)}$sheetTempUnit',
+    ];
 
 /// `36` for whole numbers, `36.5` otherwise, `0` when missing.
 String formatTemp(double? t) {
@@ -37,12 +41,20 @@ String formatTemp(double? t) {
   return t == t.roundToDouble() ? t.toInt().toString() : '$t';
 }
 
-/// One treatment line: `1- Aspirin tab 100m 1x1  بعد الطعام لمدة شهر`.
-String treatmentLineText(int index, DrugItem item) {
+/// One treatment row, centered next to its numbered circle:
+/// `Aspirin tab 100 mg — Once daily.` (legacy items merge into the note).
+String treatmentRowText(DrugItem item) {
   final note = item.displayNote;
-  return '$index- ${item.name}${note.isEmpty ? '' : '$sheetSep$note'}';
+  return '${item.name}${note.isEmpty ? '' : ' — $note'}';
 }
 
-/// `label: value` line of the record section (empty value keeps the label).
+/// `label: value` line of the record rows (empty value keeps the label).
 String fieldLineText(String label, String? value) =>
     '$label: ${value == null ? '' : value.trim()}';
+
+/// The centered review pill: `المراجعة بعد أسبوعين` (label alone when the
+/// value is empty).
+String reviewAfterText(String? value) {
+  final v = (value ?? '').trim();
+  return v.isEmpty ? sheetReviewAfterLabel : '$sheetReviewAfterLabel $v';
+}

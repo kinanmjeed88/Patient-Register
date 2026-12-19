@@ -4,6 +4,7 @@
 // Each name resolves against the active locale at read time (core/settings.dart,
 // default Arabic), so call sites keep using the same identifiers.
 
+import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/settings.dart';
 
 // App shell
@@ -98,8 +99,10 @@ String get enableConfirm => tr('هل تريد تفعيل هذا المريض؟',
 String get disableConfirm => tr('هل تريد تعطيل هذا المريض؟', 'Disable this patient?');
 String get patientStatus => tr('الحالة', 'Status');
 String get deletePatient => tr('حذف المريض', 'Delete patient');
-String get deletePatientConfirm =>
-    tr('هل تريد حذف هذا المريض نهائياً؟ لا يمكن التراجع.', 'Delete this patient permanently? This cannot be undone.');
+String get deletePatientConfirm => tr(
+      'هل تريد حذف هذا المريض نهائياً؟ سيُحذف معه كل بياناته: المواعيد والسجلات الطبية والوصفات والفعاليات الحيوية. لا يمكن التراجع.',
+      'Delete this patient permanently? All related data is deleted with them: appointments, medical records, prescriptions, and vitals. This cannot be undone.',
+    );
 
 /// Non-blocking duplicate-phone warning (spec section 8).
 String duplicatePhoneWarning(String name) => tr(
@@ -112,8 +115,20 @@ String get addRecord => tr('إضافة سجل طبي', 'Add medical record');
 String get recordNewTitle => tr('سجل طبي جديد', 'New medical record');
 String get recordEditTitle => tr('تعديل السجل الطبي', 'Edit medical record');
 String get deleteRecord => tr('حذف السجل الطبي', 'Delete record');
-String get deleteRecordConfirm =>
-    tr('هل تريد حذف هذا السجل؟', 'Delete this medical record?');
+String get deleteRecordConfirm => tr(
+      'هل تريد حذف هذا السجل نهائياً؟ ستُحذف وصفاته المرتبطة به. لا يمكن التراجع.',
+      'Delete this medical record permanently? Its prescriptions are deleted with it. This cannot be undone.',
+    );
+String get deleteAppointment => tr('حذف الموعد', 'Delete appointment');
+String get deleteAppointmentConfirm => tr(
+      'هل تريد حذف هذا الموعد نهائياً؟ لا يمكن التراجع.',
+      'Delete this appointment permanently? This cannot be undone.',
+    );
+String get deletePrescription => tr('حذف الوصفة', 'Delete prescription');
+String get deletePrescriptionConfirm => tr(
+      'هل تريد حذف هذه الوصفة نهائياً؟ لا يمكن التراجع.',
+      'Delete this prescription permanently? This cannot be undone.',
+    );
 String get visitDateLabel => tr('تاريخ الزيارة', 'Visit date');
 String get complaintLabel => tr('الشكوى', 'Complaint');
 String get diagnosisLabel => tr('التشخيص', 'Diagnosis');
@@ -289,6 +304,45 @@ String pendingOpsText(int count) =>
 /// «عمليات مرفوضة: N» / "Rejected operations: N".
 String failedOpsText(int count) =>
     tr('عمليات مرفوضة: $count', 'Rejected operations: $count');
+
+/// Lead-in line before the rejected-op kind summary in the recovery dialog.
+String get failedOpKindsLabel =>
+    tr('العمليات المرفوضة:', 'Rejected operations:');
+
+/// Arabic label of one queued sync-op kind (see [OfflineOpKinds]).
+String opKindLabel(String kind) {
+  switch (kind) {
+    case OfflineOpKinds.patientSave:
+      return tr('حفظ مريض', 'Patient save');
+    case OfflineOpKinds.patientSetActive:
+      return tr('تغيير حالة مريض', 'Patient status change');
+    case OfflineOpKinds.patientDelete:
+      return tr('حذف مريض', 'Patient delete');
+    case OfflineOpKinds.appointmentCreate:
+      return tr('إنشاء موعد', 'Appointment create');
+    case OfflineOpKinds.appointmentStatus:
+      return tr('تغيير حالة موعد', 'Appointment status change');
+    case OfflineOpKinds.appointmentDelete:
+      return tr('حذف موعد', 'Appointment delete');
+    case OfflineOpKinds.reminderAck:
+      return tr('تأكيد تذكير', 'Reminder acknowledgement');
+    case OfflineOpKinds.remindersAckAll:
+      return tr('تأكيد كل التذكيرات', 'Acknowledge all reminders');
+    case OfflineOpKinds.recordSave:
+      return tr('حفظ سجل طبي', 'Record save');
+    case OfflineOpKinds.recordDelete:
+      return tr('حذف سجل طبي', 'Record delete');
+    case OfflineOpKinds.prescriptionCreate:
+      return tr('إنشاء وصفة', 'Prescription create');
+    case OfflineOpKinds.prescriptionDelete:
+      return tr('حذف وصفة', 'Prescription delete');
+    case OfflineOpKinds.vitalsSave:
+      return tr('حفظ فعاليات حيوية', 'Vitals save');
+    case OfflineOpKinds.suggestionRecord:
+      return tr('تسجيل اقتراح', 'Suggestion record');
+  }
+  return tr('عملية مزامنة', 'Sync operation');
+}
 
 /// Dialog title for the failed-op recovery choices.
 String get failedOpTitle =>

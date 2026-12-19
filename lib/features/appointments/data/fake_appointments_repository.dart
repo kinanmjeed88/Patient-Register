@@ -108,6 +108,11 @@ class FakeAppointmentsRepository implements AppointmentsRepository {
   }
 
   @override
+  Future<void> delete(String id) async {
+    _rows.removeWhere((row) => row.id == id);
+  }
+
+  @override
   Future<void> closeOverdue() async {
     final todayStart = startOfDayUtc(DateTime.now());
     for (final r in _rows) {

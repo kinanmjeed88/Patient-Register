@@ -61,6 +61,13 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
     await _putRows(key, rows);
   }
 
+  Future<void> _removeRow(String key, String id) async {
+    final rows = await _rows(key);
+    final before = rows.length;
+    rows.removeWhere((row) => row['id'] == id);
+    if (rows.length != before) await _putRows(key, rows);
+  }
+
   Future<void> _patchRow(String key, String id, Map<String, Object?> patch) async {
     final rows = await _rows(key);
     var changed = false;
@@ -232,6 +239,33 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
       id: newUuidV4(),
       kind: OfflineOpKinds.appointmentStatus,
       payload: {'id': id, 'status': status},
+      createdAt: DateTime.now().toUtc(),
+    ));
+    await throwIfRejected(result, _store, before);
+  }
+
+  @override
+  Future<void> delete(String id) async {
+    // Optimistic: drop the row from every cached list; the remote delete
+    // syncs immediately when online, and the snapshot restores on rejection.
+    final raw = await _store.getJson(_manifestKey);
+    final manifest =
+        raw is List ? [for (final e in raw) e as String] : const <String>[];
+    final before = await cacheSnapshot(_store, [
+      OfflineCacheKeys.apptById(id),
+      OfflineCacheKeys.dashToday(),
+      ...manifest,
+    ]);
+    await _store.putJson(OfflineCacheKeys.apptById(id), null);
+    await _removeRow(OfflineCacheKeys.dashToday(), id);
+    for (final key in manifest) {
+      await _removeRow(key, id);
+    }
+
+    final result = await _engine.enqueue(PendingOp(
+      id: newUuidV4(),
+      kind: OfflineOpKinds.appointmentDelete,
+      payload: {'id': id},
       createdAt: DateTime.now().toUtc(),
     ));
     await throwIfRejected(result, _store, before);

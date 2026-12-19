@@ -46,6 +46,7 @@ class SyncEngine {
   bool _online = true;
   int _pending = 0;
   int _failed = 0;
+  List<String> _failedKinds = const [];
   String? _lastError;
 
   /// Original error objects of blocked ops, keyed by op id (call-time only).
@@ -55,6 +56,7 @@ class SyncEngine {
         isOnline: _online,
         pendingCount: _pending,
         failedCount: _failed,
+        failedKinds: _failedKinds,
         lastError: _lastError,
       );
 
@@ -118,7 +120,9 @@ class SyncEngine {
       }
       final remaining = await store.pendingOps();
       _pending = remaining.where((op) => !op.blocked).length;
-      _failed = remaining.where((op) => op.blocked).length;
+      final blockedOps = remaining.where((op) => op.blocked).toList();
+      _failed = blockedOps.length;
+      _failedKinds = [for (final op in blockedOps) op.kind];
       // The rejection message belongs to the blocked ops: it clears only
       // once every rejected op has been retried or discarded.
       if (_failed == 0) _lastError = null;
