@@ -39,7 +39,7 @@ class PatientFileScreen extends ConsumerWidget {
           return EmptyBox(text: notFound);
         }
         return DefaultTabController(
-          length: 4,
+          length: 5,
           child: Column(
             children: [
               _PatientHeader(patient: patient),
