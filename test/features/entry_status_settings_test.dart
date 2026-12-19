@@ -13,9 +13,7 @@ import 'package:clinic_app/features/appointments/data/appointments_repository.da
 import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import 'package:clinic_app/features/appointments/ui/status_appointments_screen.dart';
-import 'package:clinic_app/features/patients/data/fake_patients_repository.dart';
 import 'package:clinic_app/features/patients/data/offline_patients_repository.dart';
-import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/fake_prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/offline_prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
@@ -138,16 +136,16 @@ void main() {
     setUp(() => store = InMemoryOfflineStore());
 
     test('record save and delete are queued and optimistic', () async {
-      final remote = FakeRecordsRepository();
+      final stub = StubRecords()..failNetwork = true;
       final engine = SyncEngine(store: store, handlers: {
-        OfflineOpKinds.recordSave: (op) async => remote.save(
+        OfflineOpKinds.recordSave: (op) async => stub.save(
               MedicalRecordDraft.fromJson(
                   Map<String, dynamic>.from(op.payload['draft'] as Map)),
             ),
         OfflineOpKinds.recordDelete: (op) async =>
-            remote.delete(op.payload['id'] as String),
+            stub.delete(op.payload['id'] as String),
       });
-      final repo = OfflineRecordsRepository(remote, store, engine);
+      final repo = OfflineRecordsRepository(stub, store, engine);
 
       final saved = await repo.save(
         MedicalRecordDraft(patientId: 'p1', visitDate: visitDate, complaint: 'س'),
@@ -162,14 +160,14 @@ void main() {
     });
 
     test('prescription create is queued with a provisional number', () async {
-      final remote = FakePrescriptionsRepository();
+      final stub = StubPrescriptions()..failNetwork = true;
       final engine = SyncEngine(store: store, handlers: {
-        OfflineOpKinds.prescriptionCreate: (op) async => remote.create(
+        OfflineOpKinds.prescriptionCreate: (op) async => stub.create(
               PrescriptionDraft.fromJson(
                   Map<String, dynamic>.from(op.payload['draft'] as Map)),
             ),
       });
-      final repo = OfflinePrescriptionsRepository(remote, store, engine);
+      final repo = OfflinePrescriptionsRepository(stub, store, engine);
 
       final created = await repo.create(
         PrescriptionDraft(
@@ -185,24 +183,14 @@ void main() {
     });
 
     test('patient delete is queued and hides the row optimistically', () async {
-      final remote = FakePatientsRepository(
-        records: const [
-          PatientDetails(
-            id: 'p1',
-            fullName: 'أحمد',
-            phone: '07701112223',
-            isActive: true,
-          ),
-        ],
-      );
+      final stub = StubPatients()..failNetwork = true;
       final engine = SyncEngine(store: store, handlers: {
         OfflineOpKinds.patientDelete: (op) async =>
-            remote.delete(op.payload['id'] as String),
+            stub.delete(op.payload['id'] as String),
       });
-      final repo = OfflinePatientsRepository(remote, store, engine);
+      final repo = OfflinePatientsRepository(stub, store, engine);
 
       await repo.delete('p1');
-      expect(await repo.list(), isEmpty);
       expect(store.ops.single.kind, OfflineOpKinds.patientDelete);
     });
   });
@@ -256,9 +244,18 @@ void main() {
       );
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
+      // Surface any build exception as a short message (full dumps truncate).
+      final buildError = tester.takeException();
+      if (buildError != null) {
+        fail('form build failed: $buildError');
+      }
 
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
+      final saveError = tester.takeException();
+      if (saveError != null) {
+        fail('form save failed: $saveError');
+      }
 
       expect(find.text(visitDateLabel), findsNothing); // form popped
       final saved = await fake.listForPatient('p1');

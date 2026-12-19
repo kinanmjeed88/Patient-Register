@@ -74,9 +74,9 @@ int? yearsBetween(DateTime? dateOfBirth, {DateTime? today}) {
 }
 
 /// Converts an age in whole years to the approximate date of birth stored in
-/// the database (same month/day, N years ago — the form enters age, never a
-/// birth date).
+/// the database: January 1 of the birth year (app convention — the form
+/// enters age, never a birth date; displaying age is always exact).
 DateTime dateOfBirthFromAge(int age, {DateTime? today}) {
   final ref = today ?? todayInBaghdad();
-  return DateTime(ref.year - age, ref.month, ref.day);
+  return DateTime.utc(ref.year - age, 1, 1);
 }

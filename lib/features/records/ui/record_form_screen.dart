@@ -60,7 +60,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
       }
     } else {
       _visitDate = todayInBaghdad();
-      _visitDateText.text = formatDate(_visitDate!);
+      _setText(_visitDateText, formatDate(_visitDate!));
     }
   }
 
@@ -79,18 +79,21 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
 
   void _fillFrom(MedicalRecordSummary record) {
     _visitDate = record.visitDate;
-    _visitDateText.text = formatDate(record.visitDate);
+    _setText(_visitDateText, formatDate(record.visitDate));
     _complaint.text = record.complaint ?? '';
     _diagnosis.text = record.diagnosis ?? '';
     _diseaseType.text = record.diseaseType ?? '';
     _illnessDuration.text = record.illnessDuration ?? '';
     _notes.text = record.notes ?? '';
     _diagnosisDate = record.diagnosisDate;
-    _diagnosisDateText.text =
-        record.diagnosisDate == null ? '' : formatDate(record.diagnosisDate!);
+    _setText(
+        _diagnosisDateText,
+        record.diagnosisDate == null
+            ? ''
+            : formatDate(record.diagnosisDate!));
     _followUpDate = record.followUpDate;
-    _followUpDateText.text =
-        record.followUpDate == null ? '' : formatDate(record.followUpDate!);
+    _setText(_followUpDateText,
+        record.followUpDate == null ? '' : formatDate(record.followUpDate!));
     _seeding = false;
   }
 
@@ -139,8 +142,17 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     if (picked == null || !mounted) return;
     setState(() {
       onPicked(picked);
-      controller.text = formatDate(picked);
+      _setText(controller, formatDate(picked));
     });
+  }
+
+  /// Seeds a read-only date field (selection at the end keeps the controller
+  /// value fully valid).
+  void _setText(TextEditingController controller, String text) {
+    controller.value = TextEditingValue(
+      text: text,
+      selection: TextSelection.collapsed(offset: text.length),
+    );
   }
 
   /// Stored instant for a picked calendar date: UTC noon keeps the same
