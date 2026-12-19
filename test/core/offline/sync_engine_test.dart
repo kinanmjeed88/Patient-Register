@@ -163,7 +163,11 @@ void main() {
 
     final synced = await engine.enqueue(op('2', 'a'));
     expect(synced.state, OpSyncState.synced);
-    expect(await store.pendingOps(), isEmpty);
+    final pending = await store.pendingOps();
+    // The rejected op waits (blocked) for retry or discard — never silently
+    // dropped — while the synced one left the queue.
+    expect(pending.map((o) => o.id), ['1']);
+    expect(pending.single.blocked, isTrue);
   });
 
   test('successful replay after a network failure clears the queue',

@@ -73,6 +73,10 @@ class OfflineRecordsRepository implements RecordsRepository {
       'id': id,
     });
     final rows = await _rows(effective.patientId);
+    final before = await cacheSnapshot(_store, [
+      OfflineCacheKeys.recordsByPatient(effective.patientId),
+      OfflineCacheKeys.recordsIndex(),
+    ]);
     rows.removeWhere((r) => r['id'] == id);
     rows.add(saved.toJson());
     rows.sort((a, b) => (b['visit_date'] as String).compareTo(a['visit_date'] as String));
@@ -85,10 +89,7 @@ class OfflineRecordsRepository implements RecordsRepository {
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(result, _store, [
-      OfflineCacheKeys.recordsByPatient(effective.patientId),
-      OfflineCacheKeys.recordsIndex(),
-    ]);
+    await throwIfRejected(result, _store, before);
     return saved;
   }
 
@@ -99,6 +100,10 @@ class OfflineRecordsRepository implements RecordsRepository {
     if (raw is Map) {
       patientId = raw[id] as String?;
     }
+    final before = await cacheSnapshot(_store, [
+      if (patientId != null) OfflineCacheKeys.recordsByPatient(patientId),
+      OfflineCacheKeys.recordsIndex(),
+    ]);
     if (patientId != null) {
       final rows = await _rows(patientId);
       rows.removeWhere((r) => r['id'] == id);
@@ -111,9 +116,6 @@ class OfflineRecordsRepository implements RecordsRepository {
       payload: {'id': id},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(result, _store, [
-      if (patientId != null) OfflineCacheKeys.recordsByPatient(patientId),
-      OfflineCacheKeys.recordsIndex(),
-    ]);
+    await throwIfRejected(result, _store, before);
   }
 }

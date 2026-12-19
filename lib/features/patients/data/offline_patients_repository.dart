@@ -167,6 +167,8 @@ class OfflinePatientsRepository implements PatientsRepository {
       'first_visit_date': existing?['first_visit_date'],
       'last_visit_date': existing?['last_visit_date'],
     };
+    final before =
+        await cacheSnapshot(_store, [OfflineCacheKeys.patientsIndex()]);
     await _mergeRow(optimistic);
 
     final result = await _engine.enqueue(PendingOp(
@@ -175,14 +177,15 @@ class OfflinePatientsRepository implements PatientsRepository {
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(
-        result, _store, [OfflineCacheKeys.patientsIndex()]);
+    await throwIfRejected(result, _store, before);
     return PatientSummary.fromJson(optimistic);
   }
 
   @override
   Future<void> setActive(String id, {required bool active}) async {
     final rows = await _index();
+    final before =
+        await cacheSnapshot(_store, [OfflineCacheKeys.patientsIndex()]);
     for (final row in rows) {
       if (row['id'] == id) {
         row['is_active'] = active;
@@ -196,8 +199,7 @@ class OfflinePatientsRepository implements PatientsRepository {
       payload: {'id': id, 'active': active},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(
-        result, _store, [OfflineCacheKeys.patientsIndex()]);
+    await throwIfRejected(result, _store, before);
   }
 
   @override
@@ -206,6 +208,8 @@ class OfflinePatientsRepository implements PatientsRepository {
     // re-checked by the database (immediately when online) and the optimistic
     // hide is rolled back when the delete is rejected.
     final rows = await _index();
+    final before =
+        await cacheSnapshot(_store, [OfflineCacheKeys.patientsIndex()]);
     rows.removeWhere((row) => row['id'] == id);
     await _writeIndex(rows);
 
@@ -215,7 +219,6 @@ class OfflinePatientsRepository implements PatientsRepository {
       payload: {'id': id},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(
-        result, _store, [OfflineCacheKeys.patientsIndex()]);
+    await throwIfRejected(result, _store, before);
   }
 }

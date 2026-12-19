@@ -167,16 +167,24 @@ class OpResult {
   final Object? error;
 }
 
-/// Rolls the optimistic cache back and surfaces the remote rejection: call
-/// after `engine.enqueue` with the cache keys the write had patched.
+/// Reads [keys] before an optimistic patch so the patch can be undone.
+Future<Map<String, Object?>> cacheSnapshot(
+  OfflineStore store,
+  List<String> keys,
+) async {
+  return {for (final key in keys) key: await store.getJson(key)};
+}
+
+/// Restores [before] and surfaces the remote rejection: call after
+/// `engine.enqueue` when the optimistic patch must be undone on rejection.
 Future<void> throwIfRejected(
   OpResult result,
   OfflineStore store,
-  List<String> cacheKeys,
+  Map<String, Object?> before,
 ) async {
   if (result.state != OpSyncState.rejected) return;
-  for (final key in cacheKeys) {
-    await store.putJson(key, null);
+  for (final entry in before.entries) {
+    await store.putJson(entry.key, entry.value);
   }
   throw result.error!;
 }

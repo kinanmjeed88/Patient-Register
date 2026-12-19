@@ -66,6 +66,8 @@ class OfflinePrescriptionsRepository implements PrescriptionsRepository {
       notes: effective.notes,
       reviewAfter: effective.reviewAfter,
     );
+    final before = await cacheSnapshot(
+        _store, [OfflineCacheKeys.rxByPatient(effective.patientId)]);
     cached.add(optimistic.toJson());
     await _store.putJson(OfflineCacheKeys.rxByPatient(effective.patientId), cached);
 
@@ -75,8 +77,7 @@ class OfflinePrescriptionsRepository implements PrescriptionsRepository {
       payload: {'draft': effective.toJson()},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(result, _store,
-        [OfflineCacheKeys.rxByPatient(effective.patientId)]);
+    await throwIfRejected(result, _store, before);
     return optimistic;
   }
 }

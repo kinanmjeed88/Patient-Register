@@ -57,6 +57,7 @@ class OfflineSuggestionsRepository implements SuggestionsRepository {
       for (final raw in values)
         if (raw.trim().isNotEmpty) raw.trim(),
     ];
+    final before = await cacheSnapshot(_store, [_key(scope)]);
     for (final value in cleaned) {
       bucket[value] = (bucket[value] ?? 0) + 1;
     }
@@ -69,6 +70,6 @@ class OfflineSuggestionsRepository implements SuggestionsRepository {
       payload: {'scope': scope, 'values': cleaned},
       createdAt: DateTime.now().toUtc(),
     ));
-    await throwIfRejected(result, _store, [_key(scope)]);
+    await throwIfRejected(result, _store, before);
   }
 }

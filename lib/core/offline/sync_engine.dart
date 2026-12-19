@@ -98,7 +98,6 @@ class SyncEngine {
           await handler(op);
           await store.removeOp(op.id);
           _online = true;
-          _lastError = null;
         } catch (error) {
           if (isLikelyNetworkError(error)) {
             _online = false;
@@ -120,6 +119,9 @@ class SyncEngine {
       final remaining = await store.pendingOps();
       _pending = remaining.where((op) => !op.blocked).length;
       _failed = remaining.where((op) => op.blocked).length;
+      // The rejection message belongs to the blocked ops: it clears only
+      // once every rejected op has been retried or discarded.
+      if (_failed == 0) _lastError = null;
     } finally {
       _flushing = false;
       _notify();
