@@ -105,7 +105,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             ),
             TextButton(
               onPressed: () => Navigator.pop(context, 'cancel'),
-              child: Text(cancelLabel),
+              child: Text(cancel),
             ),
           ],
         ),
