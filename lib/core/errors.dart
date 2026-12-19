@@ -18,7 +18,15 @@ const String errPhoneInvalid = 'رقم الهاتف غير صالح';
 /// message. Raw error text is never surfaced to the user.
 String mapErrorToArabic(Object error) {
   if (error is PostgrestException) return _fromPostgrest(error);
-  if (error is AuthException) return errInvalidCredentials;
+  if (error is AuthException) {
+    // A network failure during sign-in throws AuthException too — never
+    // blame the password for a connectivity or rate-limit problem.
+    if (_looksLikeNetwork(error.message)) return errNoInternet;
+    if (error.message == 'Invalid login credentials') {
+      return errInvalidCredentials;
+    }
+    return errUnexpected;
+  }
   if (_looksLikeNetwork(error.toString())) return errNoInternet;
   return errUnexpected;
 }
@@ -56,6 +64,7 @@ bool _looksLikeNetwork(String text) {
   const markers = <String>[
     'SocketException',
     'ClientException',
+    'Failed to fetch',
     'Failed host lookup',
     'Unable to resolve host',
     'Connection closed',

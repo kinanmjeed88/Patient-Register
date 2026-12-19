@@ -37,6 +37,16 @@ jobs:
       - name: Generate android platform scaffold
         run: flutter create --org com.clinic --project-name clinic_app --platforms=android .
 
+      # Flutter's template ships INTERNET only in the debug manifest; without
+      # it the release APK cannot reach Supabase at all (login fails with a
+      # generic credentials error). Inject it into the main manifest.
+      - name: Add INTERNET permission to main manifest
+        run: |
+          grep -q 'android.permission.INTERNET' android/app/src/main/AndroidManifest.xml || \
+            sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
+          echo '--- main manifest permission lines ---'
+          grep -n 'uses-permission' android/app/src/main/AndroidManifest.xml
+
       - name: Remove template widget test
         run: rm -f test/widget_test.dart
 
