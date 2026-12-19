@@ -128,6 +128,7 @@ class SyncStatus {
     required this.isOnline,
     required this.pendingCount,
     this.failedCount = 0,
+    this.failedKinds = const [],
     this.lastError,
   });
 
@@ -136,6 +137,10 @@ class SyncStatus {
 
   /// Ops rejected by a business rule: skipped until retried or discarded.
   final int failedCount;
+
+  /// Kinds of the rejected ops (one entry per rejected op), so the recovery
+  /// dialog can tell the user exactly what is stuck.
+  final List<String> failedKinds;
 
   /// Arabic message of the last failed sync (shown in the banner, if any).
   final String? lastError;
