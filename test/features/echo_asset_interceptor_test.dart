@@ -37,7 +37,7 @@ void main() {
   test('returns 404 for missing bundled files without network fallback', () async {
     final response = await EchoStudioAssetInterceptor.handle(
       WebResourceRequest(
-        url: WebUri('https://appassets.androidplatform.net/echo/missing.js'),
+        url: WebUri('https://appassets.androidplatform.net/assets/echo/missing.js'),
         method: 'GET',
       ),
     );

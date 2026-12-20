@@ -57,6 +57,12 @@ jobs:
           echo '--- main manifest permission lines ---'
           grep -n 'uses-permission' android/app/src/main/AndroidManifest.xml
 
+      - name: Copy Echo Studio into native Android assets
+        run: |
+          mkdir -p android/app/src/main/assets/echo
+          cp -R assets/echo_studio/. android/app/src/main/assets/echo/
+          test -f android/app/src/main/assets/echo/index.html
+
       - name: Remove template widget test
         run: rm -f test/widget_test.dart
 

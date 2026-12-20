@@ -44,7 +44,7 @@ class _EchoStudioStandaloneScreenState
               webViewAssetLoader:
                   defaultTargetPlatform == TargetPlatform.android
                       ? WebViewAssetLoader(
-                          pathHandlers: [AssetsPathHandler(path: '/echo/')],
+                          pathHandlers: [AssetsPathHandler(path: '/assets/')],
                         )
                       : null,
             ),
@@ -58,6 +58,18 @@ class _EchoStudioStandaloneScreenState
                     : NavigationActionPolicy.CANCEL,
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
+            },
+            onConsoleMessage: (_, message) {
+              debugPrint(
+                'Echo Studio console [${message.messageLevel}]: ${message.message}',
+              );
+              if (mounted && message.messageLevel == ConsoleMessageLevel.ERROR) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text('Echo Studio: ${message.message}')),
+                  );
+              }
             },
             onReceivedError: (_, request, error) {
               if (request.isForMainFrame == true && mounted) {

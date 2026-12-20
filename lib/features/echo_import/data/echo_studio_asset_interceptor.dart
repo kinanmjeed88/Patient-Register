@@ -10,7 +10,7 @@ import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 abstract final class EchoStudioAssetInterceptor {
   static const _scheme = 'https';
   static const _host = 'appassets.androidplatform.net';
-  static const _prefix = '/echo/flutter_assets/assets/echo_studio/';
+  static const _prefix = '/assets/echo/';
 
   static final Uri documentUri = Uri(
     scheme: _scheme,
@@ -55,7 +55,7 @@ abstract final class EchoStudioAssetInterceptor {
     }
 
     final pathSegments = uri.pathSegments;
-    const assetRoot = ['echo', 'flutter_assets', 'assets', 'echo_studio'];
+    const assetRoot = ['assets', 'echo'];
     if (pathSegments.length < assetRoot.length ||
         pathSegments.take(assetRoot.length).join('/') != assetRoot.join('/')) {
       return _response(

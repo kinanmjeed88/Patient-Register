@@ -326,7 +326,7 @@ class _EchoStudioImportScreenState
               webViewAssetLoader:
                   defaultTargetPlatform == TargetPlatform.android
                       ? WebViewAssetLoader(
-                          pathHandlers: [AssetsPathHandler(path: '/echo/')],
+                          pathHandlers: [AssetsPathHandler(path: '/assets/')],
                         )
                       : null,
             ),
@@ -352,6 +352,14 @@ class _EchoStudioImportScreenState
             onLoadStop: (controller, _) => _sendPatientContext(controller, patient),
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
+            },
+            onConsoleMessage: (_, message) {
+              debugPrint(
+                'Echo Studio console [${message.messageLevel}]: ${message.message}',
+              );
+              if (mounted && message.messageLevel == ConsoleMessageLevel.ERROR) {
+                _showMessage('Echo Studio: ${message.message}');
+              }
             },
             onReceivedError: (_, request, error) {
               if (request.isForMainFrame == true) {
