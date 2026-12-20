@@ -1,0 +1,144 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'package:clinic_app/features/suggestions/data/fake_suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
+import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
+
+void main() {
+  testWidgets('selecting a full-value suggestion does not reopen the menu',
+      (tester) async {
+    const scope = SuggestionScopes.drugNote;
+    const savedSentence = 'Take one tablet every morning after breakfast';
+    final repository = FakeSuggestionsRepository();
+    await repository.record(scope, [savedSentence]);
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SuggestionField(
+                  controller: controller,
+                  scope: scope,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'Take one');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    final option = find.byKey(ValueKey('suggestion-$scope-$savedSentence'));
+    expect(option, findsOneWidget);
+
+    await tester.tap(option);
+    await tester.pump();
+    expect(controller.text, savedSentence);
+    expect(option, findsNothing);
+
+    // Wait longer than the debounce interval: selection must not issue a
+    // second query and show the same full sentence again.
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(option, findsNothing);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('a delayed stale lookup cannot replace newer suggestions',
+      (tester) async {
+    const scope = SuggestionScopes.drugNote;
+    final repository = _DelayedSuggestionsRepository();
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SuggestionField(controller: controller, scope: scope),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'a');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(repository.slowLookup, isNotNull);
+
+    await tester.enterText(find.byType(TextFormField), 'b');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    final currentOption = find.byKey(
+      const ValueKey('suggestion-rx.drug_note-Banana sentence'),
+    );
+    expect(currentOption, findsOneWidget);
+
+    repository.slowLookup!.complete(['Apple sentence']);
+    await tester.pump();
+    await tester.pumpAndSettle();
+    expect(currentOption, findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('suggestion-rx.drug_note-Apple sentence')),
+      findsNothing,
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  test('complete medicine fields are independently suggested by their prefix',
+      () async {
+    final repository = FakeSuggestionsRepository();
+    const drugName = 'Aspirin tablet 100 mg';
+    const drugNote = 'Take one tablet every morning after breakfast';
+    const reviewAfter = 'بعد أسبوعين من بدء العلاج';
+
+    await repository.record(SuggestionScopes.drugName, [drugName]);
+    await repository.record(SuggestionScopes.drugNote, [drugNote]);
+    await repository.record(SuggestionScopes.reviewAfter, [reviewAfter]);
+
+    expect(await repository.suggest(SuggestionScopes.drugName, 'Aspi'),
+        [drugName]);
+    expect(await repository.suggest(SuggestionScopes.drugNote, 'Take one'),
+        [drugNote]);
+    expect(await repository.suggest(SuggestionScopes.reviewAfter, 'بعد أسبوع'),
+        [reviewAfter]);
+    expect(await repository.suggest(SuggestionScopes.drugNote, 'after'), isEmpty);
+  });
+}
+
+class _DelayedSuggestionsRepository implements SuggestionsRepository {
+  Completer<List<String>>? slowLookup;
+
+  @override
+  Future<List<String>> suggest(String scope, String prefix, {int limit = 8}) {
+    if (prefix == 'a') {
+      slowLookup = Completer<List<String>>();
+      return slowLookup!.future;
+    }
+    return Future.value(['Banana sentence']);
+  }
+
+  @override
+  Future<void> record(String scope, List<String> values) async {}
+}

@@ -14,6 +14,7 @@ import 'package:clinic_app/features/records/data/records_repository.dart';
 
 // ── Sheet typography (user 2026-12-20: body 12, bigger bold headings) ─────
 const double _body = 12;
+const double _stripBody = 10.5;
 const double _doctorSize = 20;
 const double _clinicSize = 12;
 const double _sectionSize = 13;
@@ -77,78 +78,87 @@ Future<Uint8List> buildClinicSheetPdf({
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
       build: (context) => pw.Stack(
         children: [
-          pw.Directionality(
-            textDirection: pw.TextDirection.rtl,
-            child: pw.Padding(
-              padding: const pw.EdgeInsets.only(bottom: 52),
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-                children: [
-                  _letterhead(bold, regular, latinBold),
-                  pw.SizedBox(height: 5),
+          // Reserve a dedicated band for both the review line and footer.
+          // Scaling the content column down when necessary prevents its final
+          // rows from being clipped by the fixed bottom decorations.
+          pw.Positioned(
+            left: 0,
+            right: 0,
+            top: 0,
+            bottom: 78,
+            child: pw.FittedBox(
+              fit: pw.BoxFit.scaleDown,
+              alignment: pw.Alignment.topCenter,
+              child: pw.SizedBox(
+                width: PdfPageFormat.a4.width - 20,
+                child: pw.Directionality(
+                  textDirection: pw.TextDirection.rtl,
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                    children: [
+                      _letterhead(bold, regular, latinBold),
+                      pw.SizedBox(height: 5),
 
-                  // ── Personal + vitals: four-cell tables ────────────
-                  _fourBoxTable([personal[0], personal[1], personal[2], personal[3]],
-                      bold, [3, 2, 2, 3], ltr: false),
-                  pw.SizedBox(height: 3),
-                  _fourBoxTable([vitals4[0], vitals4[1], vitals4[2], vitals4[3]],
-                      bold, [3, 2, 2, 3], ltr: true),
-                  pw.SizedBox(height: 5),
-
-                  // ── التاريخ المرضي ────────────────────────────────
-                  _sectionPill(sheetHistoryTitle, bold),
-                  _recordRow(sheetPmhLabel, record?.pmh, bold),
-                  _recordRow(sheetPhLabel, record?.ph, bold),
-                  pw.SizedBox(height: 5),
-
-                  // ── الفحوصات والاستقصاءات ─────────────────────────
-                  _sectionPill(sheetFindingsTitle, bold),
-                  _recordRow(sheetChiefComplaintLabel, record?.complaint, bold),
-                  _recordRow(sheetInvestigationLabel, null, bold),
-                  _recordRow(sheetEcgLabel, record?.ecg, bold, indented: true),
-                  _recordRow(sheetEchoLabel, record?.echo, bold, indented: true),
-                  _recordRow(sheetCathLabel, record?.cathReport, bold, indented: true),
-                  _recordRow(sheetLabsLabel, record?.labTests, bold, indented: true),
-                  pw.SizedBox(height: 5),
-
-                  // ── العلاجات ──────────────────────────────────────
-                  _sectionPill(sheetTreatmentLabel, bold),
-                  for (var i = 0; i < prescription.items.length; i++)
-                    _treatmentRow(
-                        i + 1, treatmentRuns(prescription.items[i]), bold),
-                  pw.SizedBox(height: 5),
-
-                  // ── Review-after duration stays with the prescription ──
-                  pw.Align(
-                    alignment: pw.Alignment.centerLeft,
-                    child: pw.Container(
-                      padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 3,
+                      // ── Personal + vitals: four-cell tables ────────────
+                      // Table cells flow left-to-right; reverse the data list
+                      // so the Arabic name card starts at the right edge.
+                      _fourBoxTable(
+                        personalFieldsInLtrTableOrder(personal),
+                        bold,
+                        ltr: false,
                       ),
-                      decoration: pw.BoxDecoration(
-                        color: _softFill,
-                        borderRadius: pw.BorderRadius.circular(10),
-                        border: pw.Border.all(color: _accent, width: 0.8),
+                      pw.SizedBox(height: 3),
+                      _fourBoxTable(
+                        [vitals4[0], vitals4[1], vitals4[2], vitals4[3]],
+                        bold,
+                        ltr: true,
                       ),
-                      child: pw.Directionality(
-                        textDirection: pw.TextDirection.ltr,
-                        child: pw.Text(
-                          reviewAfterText(prescription.reviewAfter),
-                          textAlign: pw.TextAlign.left,
-                          style: pw.TextStyle(
-                            font: bold,
-                            fontSize: _reviewSize,
-                            color: _deepBlue,
-                          ),
-                        ),
+                      pw.SizedBox(height: 5),
+
+                      // ── التاريخ المرضي ────────────────────────────────
+                      _sectionPill(sheetHistoryTitle, bold),
+                      _recordRow(sheetPmhLabel, record?.pmh, bold),
+                      _recordRow(sheetPhLabel, record?.ph, bold),
+                      pw.SizedBox(height: 5),
+
+                      // ── الفحوصات والاستقصاءات ─────────────────────────
+                      _sectionPill(sheetFindingsTitle, bold),
+                      _recordRow(
+                        sheetChiefComplaintLabel,
+                        record?.complaint,
+                        bold,
                       ),
-                    ),
+                      _recordRow(sheetInvestigationLabel, null, bold),
+                      _recordRow(sheetEcgLabel, record?.ecg, bold),
+                      _recordRow(sheetEchoLabel, record?.echo, bold),
+                      _recordRow(sheetCathLabel, record?.cathReport, bold),
+                      _recordRow(sheetLabsLabel, record?.labTests, bold),
+                      pw.SizedBox(height: 5),
+
+                      // ── العلاجات ──────────────────────────────────────
+                      _sectionPill(sheetTreatmentLabel, bold),
+                      for (var i = 0; i < prescription.items.length; i++)
+                        _treatmentRow(
+                            i + 1, treatmentRuns(prescription.items[i]), bold),
+                      pw.SizedBox(height: 5),
+                    ],
                   ),
-                  // Trailing spacer: keeps the review pill off the exact
-                  // "last child" slot of the column.
-                  pw.SizedBox(height: 1),
-                ],
+                ),
+              ),
+            ),
+          ),
+
+          // Keep the review line in its own reserved band so treatment
+          // growth can never push it behind the footer or off the page.
+          pw.Positioned(
+            left: 0,
+            right: 0,
+            bottom: 42,
+            child: pw.Align(
+              alignment: pw.Alignment.center,
+              child: _reviewAfterPill(
+                reviewAfterRuns(prescription.reviewAfter),
+                bold,
               ),
             ),
           ),
@@ -268,33 +278,27 @@ pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font latinBold) =>
 
 // ── Grids and rows (tables keep every row inside the page width) ───────
 
-/// Four RTL boxes in one row, widths [3,2,2,3] of the page width.
+/// Four equal-width, equal-height cells for either personal info or vitals.
 pw.Widget _fourBoxTable(
   List<String> texts,
-  pw.Font bold,
-  List<int> weights, {
+  pw.Font bold, {
   required bool ltr,
 }) =>
-    pw.Table(
-      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-      columnWidths: {
-        for (var i = 0; i < weights.length; i++)
-          i: pw.FlexColumnWidth(weights[i].toDouble()),
-      },
-      children: [
-        pw.TableRow(
-          children: [
-            for (var i = 0; i < texts.length; i++)
-              pw.Padding(
-                padding: const pw.EdgeInsets.symmetric(horizontal: 2),
-                child: pw.Container(
-                  padding:
-                      const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
-                  decoration: pw.BoxDecoration(
-                    color: _boxFill,
-                    borderRadius: pw.BorderRadius.circular(7),
-                    border: pw.Border.all(color: _boxBorder, width: 0.7),
-                  ),
+    pw.Directionality(
+      textDirection: pw.TextDirection.ltr,
+      child: pw.Row(
+        children: [
+          for (var i = 0; i < texts.length; i++) ...[
+            pw.Expanded(
+              child: pw.Container(
+                height: 42,
+                padding: const pw.EdgeInsets.symmetric(horizontal: 4),
+                decoration: pw.BoxDecoration(
+                  color: _boxFill,
+                  borderRadius: pw.BorderRadius.circular(7),
+                  border: pw.Border.all(color: _boxBorder, width: 0.7),
+                ),
+                child: pw.Center(
                   child: pw.Directionality(
                     textDirection:
                         ltr ? pw.TextDirection.ltr : pw.TextDirection.rtl,
@@ -303,15 +307,17 @@ pw.Widget _fourBoxTable(
                       child: pw.Text(
                         texts[i],
                         maxLines: 1,
-                        style: pw.TextStyle(font: bold, fontSize: _body),
+                        style: pw.TextStyle(font: bold, fontSize: _stripBody),
                       ),
                     ),
                   ),
                 ),
               ),
+            ),
+            if (i < texts.length - 1) pw.SizedBox(width: 4),
           ],
-        ),
-      ],
+        ],
+      ),
     );
 
 /// Section pill: dark blue rounded English label anchored to the left edge.
@@ -346,14 +352,9 @@ pw.Widget _sectionPill(String title, pw.Font bold) => pw.Padding(
     );
 
 /// Record row: fixed label cell (bold blue, LTR) + flexible value cell.
-pw.Widget _recordRow(String label, String? value, pw.Font bold,
-        {bool indented = false}) =>
+pw.Widget _recordRow(String label, String? value, pw.Font bold) =>
     pw.Padding(
-      padding: pw.EdgeInsets.only(
-        right: indented ? 12 : 0,
-        top: 1,
-        bottom: 1,
-      ),
+      padding: const pw.EdgeInsets.symmetric(vertical: 1),
       child: pw.Container(
         padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: pw.BoxDecoration(
@@ -393,6 +394,38 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold,
               ),
             ],
           ),
+        ),
+      ),
+    );
+
+/// Review line in a fixed band above the footer.
+pw.Widget _reviewAfterPill(List<(String, bool)> runs, pw.Font bold) =>
+    pw.Container(
+      padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 3),
+      decoration: pw.BoxDecoration(
+        color: _softFill,
+        borderRadius: pw.BorderRadius.circular(10),
+        border: pw.Border.all(color: _accent, width: 0.8),
+      ),
+      child: pw.Directionality(
+        textDirection: pw.TextDirection.rtl,
+        child: pw.Row(
+          mainAxisSize: pw.MainAxisSize.min,
+          children: [
+            for (final (text, arabic) in runs)
+              pw.Directionality(
+                textDirection:
+                    arabic ? pw.TextDirection.rtl : pw.TextDirection.ltr,
+                child: pw.Text(
+                  text,
+                  style: pw.TextStyle(
+                    font: bold,
+                    fontSize: _reviewSize,
+                    color: _deepBlue,
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

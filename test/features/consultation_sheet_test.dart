@@ -37,6 +37,15 @@ void main() {
       );
       expect(fallback[1], 'العمر: -');
       expect(fallback[3], 'العنوان: -');
+      expect(
+        personalFieldsInLtrTableOrder(fields),
+        [
+          'العنوان: بغداد',
+          'الهاتف: 07701234567',
+          'العمر: 40',
+          'الاسم: أحمد علي',
+        ],
+      );
       expect(fallback.any((line) => line.contains('\n')), isFalse);
     });
 
@@ -101,6 +110,11 @@ void main() {
       expect(reviewAfterText('أسبوعين'), 'Review after: أسبوعين');
       expect(reviewAfterText('  '), 'Review after:');
       expect(reviewAfterText(null), 'Review after:');
+      expect(reviewAfterRuns('أسبوعين'), [
+        ('المراجعة بعد: ', true),
+        ('أسبوعين', true),
+      ]);
+      expect(reviewAfterRuns(null), [('المراجعة بعد: ', true)]);
     });
 
     test('sheet section headings are English', () {
@@ -261,7 +275,8 @@ void main() {
       expect(cached!.bpSys, 120);
     });
 
-    test('suggestion recording is queued and serves offline', () async {
+    test('complete prescription field values are queued and suggested offline',
+        () async {
       final stub = StubSuggestions()..failNetwork = true;
       final engine = SyncEngine(store: store, handlers: {
         OfflineOpKinds.suggestionRecord: (op) async => stub.record(
@@ -270,12 +285,18 @@ void main() {
             ),
       });
       final repo = OfflineSuggestionsRepository(stub, store, engine);
+      const note = 'Take one tablet every morning after breakfast';
+      const reviewAfter = 'بعد أسبوعين من بدء العلاج';
 
-      await repo.record(SuggestionScopes.drugName, ['Aspirin']);
-      expect(store.ops.single.kind, OfflineOpKinds.suggestionRecord);
+      await repo.record(SuggestionScopes.drugNote, [note]);
+      await repo.record(SuggestionScopes.reviewAfter, [reviewAfter]);
+      expect(store.ops, hasLength(2));
+      expect(store.ops.map((op) => op.kind),
+          everyElement(OfflineOpKinds.suggestionRecord));
 
-      expect(await repo.suggest(SuggestionScopes.drugName, 'asp'),
-          ['Aspirin']);
+      expect(await repo.suggest(SuggestionScopes.drugNote, 'Take one'), [note]);
+      expect(await repo.suggest(SuggestionScopes.reviewAfter, 'بعد أسبوع'),
+          [reviewAfter]);
     });
   });
 

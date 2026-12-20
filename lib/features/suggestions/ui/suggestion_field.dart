@@ -5,13 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
 
-/// Autocomplete text field (approved scope extension, user 2026-12-19):
-/// typing suggests the values already stored in this box's dictionary.
-/// The suggestion list is drawn ABOVE the field, stacked one under the
-/// other going up (the closest suggestion sits right on top of the box).
-///
-/// In [wordMode] the dictionary holds individual words and only the word
-/// being typed is replaced on selection (the "المراجعة بعد" field).
+/// Autocomplete text field. Suggestions are complete saved field values and
+/// appear above the input. In [wordMode], only the last word is searched and
+/// replaced; this remains available for callers that explicitly need it.
 class SuggestionField extends ConsumerStatefulWidget {
   const SuggestionField({
     super.key,
@@ -49,18 +45,36 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   final _focus = FocusNode();
   OverlayEntry? _overlay;
   Timer? _debounce;
+  Timer? _blurTimer;
   List<String> _options = const [];
+  String _lastObservedText = '';
+  TextEditingValue? _programmaticValue;
+  int _queryVersion = 0;
 
   @override
   void initState() {
     super.initState();
+    _lastObservedText = widget.controller.text;
     _focus.addListener(_onFocusChanged);
     widget.controller.addListener(_onTextChanged);
   }
 
   @override
+  void didUpdateWidget(covariant SuggestionField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller == widget.controller) return;
+    oldWidget.controller.removeListener(_onTextChanged);
+    widget.controller.addListener(_onTextChanged);
+    _lastObservedText = widget.controller.text;
+    _queryVersion++;
+    _debounce?.cancel();
+    _clearOptions();
+  }
+
+  @override
   void dispose() {
     _debounce?.cancel();
+    _blurTimer?.cancel();
     _removeOverlay();
     _focus.removeListener(_onFocusChanged);
     widget.controller.removeListener(_onTextChanged);
@@ -69,15 +83,32 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   }
 
   void _onFocusChanged() {
-    if (!_focus.hasFocus) {
-      // Delay so an option tap lands before the overlay disappears.
-      Timer(const Duration(milliseconds: 180), _removeOverlay);
+    if (_focus.hasFocus) {
+      _blurTimer?.cancel();
+      _blurTimer = null;
+      return;
     }
+    // Delay so an option tap lands before the overlay disappears.
+    _debounce?.cancel();
+    _queryVersion++;
+    _blurTimer?.cancel();
+    _blurTimer = Timer(const Duration(milliseconds: 180), _clearOptions);
   }
 
   void _onTextChanged() {
+    final value = widget.controller.value;
+    if (_programmaticValue == value) {
+      _programmaticValue = null;
+      _lastObservedText = value.text;
+      return;
+    }
+    // Selection/cursor changes alone do not require another lookup.
+    if (value.text == _lastObservedText) return;
+    _lastObservedText = value.text;
+    _queryVersion++;
+    final version = _queryVersion;
     _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 200), _query);
+    _debounce = Timer(const Duration(milliseconds: 200), () => _query(version));
   }
 
   /// The text the lookup runs on: everything, or the word being typed.
@@ -88,19 +119,18 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
     return text.substring(lastSpace + 1);
   }
 
-  Future<void> _query() async {
-    if (!mounted) return;
+  Future<void> _query(int version) async {
+    if (!mounted || !_focus.hasFocus || version != _queryVersion) return;
     final prefix = _prefix;
     if (prefix.trim().isEmpty) {
-      setState(() => _options = const []);
-      _removeOverlay();
+      _clearOptions();
       return;
     }
     try {
       final values = await ref
           .read(suggestionsRepositoryProvider)
           .suggest(widget.scope, prefix);
-      if (!mounted) return;
+      if (!mounted || !_focus.hasFocus || version != _queryVersion) return;
       setState(() => _options = values);
       if (values.isEmpty) {
         _removeOverlay();
@@ -109,10 +139,18 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
       }
     } catch (_) {
       // The dictionary is an enhancement; never block typing on it.
-      if (!mounted) return;
-      setState(() => _options = const []);
-      _removeOverlay();
+      if (!mounted || version != _queryVersion) return;
+      _clearOptions();
     }
+  }
+
+  TextDirection _directionForSuggestion(String text) {
+    if (widget.textDirection != null) return widget.textDirection!;
+    if (RegExp(r'[\u0600-\u06FF]').hasMatch(text)) {
+      return TextDirection.rtl;
+    }
+    if (RegExp(r'[A-Za-z]').hasMatch(text)) return TextDirection.ltr;
+    return Directionality.of(context);
   }
 
   void _showOverlay() {
@@ -137,6 +175,7 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
               children: [
                 for (final option in _options)
                   InkWell(
+                    key: ValueKey('suggestion-${widget.scope}-$option'),
                     onTap: () => _select(option),
                     child: Container(
                       width: double.infinity,
@@ -151,7 +190,18 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
                           ),
                         ),
                       ),
-                      child: Text(option, textAlign: TextAlign.right),
+                      child: Builder(
+                        builder: (context) {
+                          final direction = _directionForSuggestion(option);
+                          return Text(
+                            option,
+                            textDirection: direction,
+                            textAlign: direction == TextDirection.ltr
+                                ? TextAlign.left
+                                : TextAlign.right,
+                          );
+                        },
+                      ),
                     ),
                   ),
               ],
@@ -169,17 +219,33 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   }
 
   void _select(String option) {
-    if (widget.wordMode) {
-      final text = widget.controller.text;
-      final lastSpace = text.lastIndexOf(RegExp(r'\s'));
-      final head = text.substring(0, lastSpace + 1);
-      widget.controller.text = '$head$option ';
-    } else {
-      widget.controller.text = option;
+    final currentText = widget.controller.text;
+    final nextText = widget.wordMode
+        ? '${currentText.substring(0, currentText.lastIndexOf(RegExp(r'\s')) + 1)}$option '
+        : option;
+    final nextValue = TextEditingValue(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextText.length),
+    );
+
+    // Ignore this programmatic controller notification so selecting a value
+    // does not trigger a new query and reopen the same suggestion menu.
+    _queryVersion++;
+    _debounce?.cancel();
+    _lastObservedText = nextText;
+    if (widget.controller.value != nextValue) {
+      _programmaticValue = nextValue;
+      widget.controller.value = nextValue;
     }
-    widget.controller.selection =
-        TextSelection.collapsed(offset: widget.controller.text.length);
-    setState(() => _options = const []);
+    _clearOptions();
+  }
+
+  void _clearOptions() {
+    if (mounted && _options.isNotEmpty) {
+      setState(() => _options = const []);
+    } else {
+      _options = const [];
+    }
     _removeOverlay();
   }
 

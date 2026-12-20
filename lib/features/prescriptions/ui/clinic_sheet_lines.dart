@@ -23,6 +23,11 @@ List<String> personalFields({
       '$sheetAddressLabel: ${address.trim().isEmpty ? '-' : address.trim()}',
     ];
 
+/// The PDF table paints cells left-to-right, so reverse the logical Arabic
+/// reading order to place the name card at the right edge.
+List<String> personalFieldsInLtrTableOrder(List<String> fields) =>
+    fields.reversed.toList();
+
 /// Vitals strip: four left-to-right `label: value unit` strings for the
 /// four RTL boxes, in sheet order (BP, PR, SpO₂, Temperature).
 /// [vitals] must already be passed through [VitalsSnapshot.effectiveAt]
@@ -79,4 +84,17 @@ String fieldLineText(String label, String? value) =>
 String reviewAfterText(String? value) {
   final v = (value ?? '').trim();
   return v.isEmpty ? '$sheetReviewAfterLabel:' : '$sheetReviewAfterLabel: $v';
+}
+
+/// Arabic label for the PDF-only review band; keep the app-wide label intact.
+const String sheetReviewAfterArabicLabel = 'المراجعة بعد';
+
+/// Keep the Arabic label and entered duration in separate direction runs for
+/// reliable centered rendering in the PDF (including English durations).
+List<(String, bool)> reviewAfterRuns(String? value) {
+  final v = (value ?? '').trim();
+  return [
+    ('$sheetReviewAfterArabicLabel: ', true),
+    if (v.isNotEmpty) (v, isArabicText(v)),
+  ];
 }
