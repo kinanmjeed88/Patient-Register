@@ -130,6 +130,10 @@ jobs:
       # Desktop polish (same template-generated files every build): the
       # window title shows the product name, not the project id, and the
       # default window is a bit taller for organized content.
+      - name: Configure WebView Windows compiler compatibility
+        shell: bash
+        run: ./tool/configure_windows_webview_build.sh
+
       - name: Polish desktop window title and default size
         shell: bash
         run: |

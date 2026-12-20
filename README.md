@@ -44,7 +44,7 @@ flutter run --dart-define-from-file=env.json
 - ملفات المنصات (android/windows/web): إن لم تكن موجودة أنشئها بـ
   `flutter create --platforms=android,windows,web --org com.clinic --project-name clinic_app .`
   (اسم الحزمة `clinic_app`، واسم العرض في أندرويد «العيادة»، و applicationId مؤقت:
-  `com.clinic.clinic_app`).
+  `com.clinic.clinic_app`). بعد إنشاء Windows شغّل `./tool/configure_windows_webview_build.sh` لإضافة تعريف توافق MSVC المطلوب لإصدار `flutter_inappwebview_windows` الحالي.
 
 ## استوديو الإيكو المدمج (Android وWindows، دون اتصال)
 
