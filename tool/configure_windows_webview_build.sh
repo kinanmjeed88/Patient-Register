@@ -10,11 +10,11 @@ if [[ ! -f "$CMAKE_FILE" ]]; then
 fi
 
 if ! grep -Fq "$DEFINITION" "$CMAKE_FILE"; then
-  if ! grep -Eq 'add_subdirectory.*flutter' "$CMAKE_FILE"; then
-    echo "Could not find Flutter CMake inclusion point in $CMAKE_FILE" >&2
+  if ! grep -Fq 'project(' "$CMAKE_FILE"; then
+    echo "Could not find the CMake project declaration in $CMAKE_FILE" >&2
     exit 1
   fi
-  sed -i "/add_subdirectory.*flutter/i $DEFINITION" "$CMAKE_FILE"
+  sed -i '/project(/a add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)' "$CMAKE_FILE"
 fi
 
 echo "Configured current MSVC coroutine compatibility for flutter_inappwebview Windows plugin"
