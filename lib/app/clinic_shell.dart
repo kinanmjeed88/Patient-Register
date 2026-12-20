@@ -158,6 +158,11 @@ class ClinicShell extends ConsumerWidget {
     if (wide) {
       return Scaffold(
         appBar: appBar,
+        floatingActionButton: FloatingActionButton.small(
+          tooltip: echoStandaloneAction,
+          onPressed: () => context.push('/echo-studio'),
+          child: const Icon(Icons.monitor_heart_outlined),
+        ),
         body: Row(
           children: [
             NavigationRail(
@@ -196,6 +201,11 @@ class ClinicShell extends ConsumerWidget {
 
     return Scaffold(
       appBar: appBar,
+      floatingActionButton: FloatingActionButton.small(
+        tooltip: echoStandaloneAction,
+        onPressed: () => context.push('/echo-studio'),
+        child: const Icon(Icons.monitor_heart_outlined),
+      ),
       body: CenteredContent(child: child),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,

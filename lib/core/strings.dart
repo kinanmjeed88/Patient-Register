@@ -13,6 +13,8 @@ String get navHome => tr('الرئيسية', 'Home');
 String get navPatients => tr('المرضى', 'Patients');
 String get navAppointments => tr('المواعيد', 'Appointments');
 String get navEcho => tr('تقارير الإيكو', 'Echo Studio');
+String get echoStandaloneAction =>
+    tr('استوديو الإيكو دون تسجيل دخول', 'Open Echo Studio without signing in');
 String get logout => tr('تسجيل الخروج', 'Sign out');
 String get settingsTitle => tr('الإعدادات', 'Settings');
 
