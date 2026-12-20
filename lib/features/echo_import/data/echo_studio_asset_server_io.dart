@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show FlutterError;
+import 'package:flutter/foundation.dart' show FlutterError, debugPrint;
 import 'package:flutter/services.dart';
 
 /// Serves only the bundled Echo UI on loopback so WebView gets a stable,
@@ -55,13 +55,19 @@ class EchoStudioAssetServer {
         ..set('X-Content-Type-Options', 'nosniff')
         ..set(HttpHeaders.cacheControlHeader,
             relativePath == 'index.html' ? 'no-cache' : 'public, max-age=31536000, immutable');
-      response.contentLength = data.lengthInBytes;
-      if (request.method == 'GET') response.add(data.buffer.asUint8List());
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      response.contentLength = bytes.length;
+      if (request.method == 'GET') response.add(bytes);
       await response.close();
-    } on FlutterError {
+    } on FlutterError catch (error) {
+      debugPrint('Echo Studio asset not found for ${request.uri.path}: $error');
       response.statusCode = HttpStatus.notFound;
       await response.close();
-    } on Object {
+    } on Object catch (error, stackTrace) {
+      debugPrint('Echo Studio failed to serve ${request.uri}: $error\n$stackTrace');
       response.statusCode = HttpStatus.internalServerError;
       await response.close();
     }
