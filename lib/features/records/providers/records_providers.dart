@@ -15,3 +15,11 @@ final patientRecordsProvider =
   (ref, patientId) =>
       ref.watch(recordsRepositoryProvider).listForPatient(patientId),
 );
+
+/// Broader record view for Echo import de-duplication (normal view shows 50).
+final patientRecordsForEchoImportProvider =
+    FutureProvider.autoDispose.family<List<MedicalRecordSummary>, String>(
+  (ref, patientId) => ref
+      .watch(recordsRepositoryProvider)
+      .listForPatient(patientId, limit: 1000),
+);

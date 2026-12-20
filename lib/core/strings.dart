@@ -112,6 +112,90 @@ String duplicatePhoneWarning(String name) => tr(
 
 // Medical records
 String get addRecord => tr('إضافة سجل طبي', 'Add medical record');
+String get echoImportAction =>
+    tr('استيراد خلاصة إيكو', 'Import Echo conclusion');
+String get echoImportTitle =>
+    tr('استيراد تقارير Echo Studio', 'Import Echo Studio reports');
+String get echoImportHelp => tr(
+      'اختر نسخة احتياطية ZIP أو تقرير JSON من Echo Report Studio. تتم القراءة والحفظ محلياً، وتُضاف الخلاصة إلى حقل Echo بعد مراجعتك.',
+      'Choose an Echo Report Studio ZIP backup or a single JSON report. The file is read locally; the conclusion is added to Echo only after your review.',
+    );
+String get echoChooseFile =>
+    tr('اختيار ملف التصدير', 'Choose export file');
+String get echoNoMatchingName => tr(
+      'لا توجد تقارير يطابق اسم مريضها اسم الملف الحالي. لم يُستورد أي شيء.',
+      'No report has a patient name matching this patient file. Nothing was imported.',
+    );
+String get echoNoReports =>
+    tr('لا توجد تقارير في الملف المحدد', 'The selected file contains no reports');
+String get echoNoConclusion =>
+    tr('لا تحتوي هذه التقارير على خلاصة قابلة للاستيراد', 'These reports have no conclusion to import');
+String get echoSourcePatient => tr('اسم المريض في التقرير', 'Patient name in report');
+String get echoSourceAge => tr('العمر في التقرير', 'Age in report');
+String get echoSourceFileNumber => tr('رقم الملف في التقرير', 'File number in report');
+String get echoConclusionLabel => tr('الخلاصة', 'Conclusion');
+String get echoImportConfirmTitle =>
+    tr('تأكيد استيراد الخلاصة', 'Confirm conclusion import');
+String get echoTargetPatient =>
+    tr('سيُربط السجل بالمريض المحدد', 'The record will be linked to this patient');
+String get echoStablePatientId =>
+    tr('معرّف المريض الثابت', 'Stable patient ID');
+String get echoIdentityNotice => tr(
+      'ملف Echo Studio لا يتضمن معرّف المريض الداخلي. الاسم للعثور على التقارير فقط؛ راجع العمر ورقم الملف، وتأكد من هوية المريض قبل الاستيراد.',
+      'Echo Studio files do not contain this app’s patient ID. The name only filters reports; verify the age and file number and confirm the patient before importing.',
+    );
+String get echoImportConfirmAction =>
+    tr('تأكيد الاستيراد', 'Confirm import');
+String get echoConfirmIdentity =>
+    tr('راجعت البيانات وأؤكد أن هذه الخلاصة تخص هذا المريض', 'I verified the details and confirm this conclusion belongs to this patient');
+String echoReportCount(int count) =>
+    tr('عدد التقارير: $count', 'Reports: $count');
+String echoImportSelectedCount(int count) =>
+    tr('استيراد $count تقرير', 'Import $count report(s)');
+String echoImportSuccess(int count) =>
+    tr('تمت إضافة $count خلاصة إلى السجل الطبي', 'Added $count conclusion(s) to the medical record');
+String get echoAlreadyImported =>
+    tr('مستورد سابقاً', 'Already imported');
+String get echoImportDuplicate =>
+    tr('تم استيراد هذا التقرير مسبقاً', 'This report has already been imported');
+String get echoImportFailure => tr(
+      'تعذّر حفظ التقرير. تحقق من حالة المزامنة وحاول مجدداً.',
+      'Could not save the report. Check sync status and try again.',
+    );
+String echoImportFileError(String code) {
+  switch (code) {
+    case 'empty':
+      return tr('الملف فارغ', 'The selected file is empty');
+    case 'too_large':
+    case 'report_too_large':
+      return tr('حجم الملف أكبر من الحد المسموح', 'The file exceeds the allowed size');
+    case 'unsupported_file':
+      return tr('اختر ملف ZIP أو JSON', 'Choose a ZIP or JSON file');
+    case 'not_echo_backup':
+      return tr('هذا ليس تصديراً احتياطياً من Echo Report Studio', 'This is not an Echo Report Studio backup');
+    case 'unsupported_version':
+      return tr('إصدار النسخة الاحتياطية غير مدعوم', 'This backup version is not supported');
+    case 'no_matching_name':
+      return echoNoMatchingName;
+    case 'no_reports':
+      return echoNoReports;
+    case 'all_already_imported':
+      return echoImportDuplicate;
+    case 'save_failed':
+      return echoImportFailure;
+    case 'read_failed':
+      return tr('تعذّرت قراءة الملف المحدد', 'Could not read the selected file');
+    case 'corrupt_archive':
+    case 'invalid_manifest':
+    case 'missing_report':
+    case 'invalid_report':
+    case 'invalid_json':
+    case 'duplicate_report_id':
+      return tr('الملف تالف أو بياناته غير مكتملة', 'The file is damaged or incomplete');
+    default:
+      return tr('تعذّرت قراءة الملف المحدد', 'Could not read the selected file');
+  }
+}
 String get recordNewTitle => tr('سجل طبي جديد', 'New medical record');
 String get recordEditTitle => tr('تعديل السجل الطبي', 'Edit medical record');
 String get deleteRecord => tr('حذف السجل الطبي', 'Delete record');
