@@ -28,9 +28,17 @@ class EchoStudioAssetServer {
   Future<void> _serve(HttpRequest request) async {
     final response = request.response;
     try {
-      if (request.connectionInfo?.remoteAddress.type != InternetAddressType.IPv4 ||
-          !request.connectionInfo!.remoteAddress.isLoopback ||
-          request.headers.host != '$_host:$_port' ||
+      // The socket is bound only to IPv4 loopback, so non-local devices cannot
+      // reach it. Do not re-check the peer address family here: Android WebView
+      // can report IPv4 loopback peers differently across Android versions.
+      final hostHeader = request.headers.host;
+      final localHosts = <String>{
+        '$_host:$_port',
+        '127.0.0.1:$_port',
+        '[::1]:$_port',
+      };
+      if (hostHeader == null ||
+          !localHosts.contains(hostHeader.toLowerCase()) ||
           (request.method != 'GET' && request.method != 'HEAD')) {
         response.statusCode = HttpStatus.forbidden;
         await response.close();

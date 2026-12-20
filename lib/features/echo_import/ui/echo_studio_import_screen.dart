@@ -393,6 +393,13 @@ class _EchoStudioImportScreenState
                 _showMessage('$echoStudioLoadFailure: ${error.description}');
               }
             },
+            onReceivedHttpError: (_, request, error) {
+              if (request.isForMainFrame == true) {
+                _showMessage(
+                  '$echoStudioLoadFailure: HTTP ${error.statusCode} ${error.reasonPhrase ?? ''}',
+                );
+              }
+            },
           ),
         ),
       ],
