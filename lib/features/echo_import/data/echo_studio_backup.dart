@@ -255,7 +255,7 @@ Uint8List _fileBytes(ArchiveFile file, {required int maxBytes}) {
     throw const EchoStudioImportException('report_too_large');
   }
   final content = file.content;
-  if (content is! List<int> || content.length > maxBytes) {
+  if (content.length > maxBytes) {
     throw const EchoStudioImportException('invalid_report');
   }
   return Uint8List.fromList(content);

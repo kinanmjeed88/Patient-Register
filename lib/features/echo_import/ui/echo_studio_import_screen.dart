@@ -6,7 +6,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
-import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/strings.dart';
