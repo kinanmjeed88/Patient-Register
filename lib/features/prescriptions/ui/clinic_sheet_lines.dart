@@ -86,12 +86,15 @@ String reviewAfterText(String? value) {
   return v.isEmpty ? '$sheetReviewAfterLabel:' : '$sheetReviewAfterLabel: $v';
 }
 
-/// Separate LTR label and value runs so Arabic durations are not reversed by
-/// the PDF engine inside a mixed-direction text span.
+/// Arabic label for the PDF-only review band; keep the app-wide label intact.
+const String sheetReviewAfterArabicLabel = 'المراجعة بعد';
+
+/// Keep the Arabic label and entered duration in separate direction runs for
+/// reliable centered rendering in the PDF (including English durations).
 List<(String, bool)> reviewAfterRuns(String? value) {
   final v = (value ?? '').trim();
   return [
-    ('$sheetReviewAfterLabel: ', false),
+    ('$sheetReviewAfterArabicLabel: ', true),
     if (v.isNotEmpty) (v, isArabicText(v)),
   ];
 }

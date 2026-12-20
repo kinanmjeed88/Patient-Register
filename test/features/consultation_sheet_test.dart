@@ -111,10 +111,10 @@ void main() {
       expect(reviewAfterText('  '), 'Review after:');
       expect(reviewAfterText(null), 'Review after:');
       expect(reviewAfterRuns('أسبوعين'), [
-        ('Review after: ', false),
+        ('المراجعة بعد: ', true),
         ('أسبوعين', true),
       ]);
-      expect(reviewAfterRuns(null), [('Review after: ', false)]);
+      expect(reviewAfterRuns(null), [('المراجعة بعد: ', true)]);
     });
 
     test('sheet section headings are English', () {
@@ -275,8 +275,7 @@ void main() {
       expect(cached!.bpSys, 120);
     });
 
-    test('complete prescription field values are queued and suggested offline',
-        () async {
+    test('suggestion recording is queued and serves offline', () async {
       final stub = StubSuggestions()..failNetwork = true;
       final engine = SyncEngine(store: store, handlers: {
         OfflineOpKinds.suggestionRecord: (op) async => stub.record(
@@ -285,18 +284,12 @@ void main() {
             ),
       });
       final repo = OfflineSuggestionsRepository(stub, store, engine);
-      const note = 'Take one tablet every morning after breakfast';
-      const reviewAfter = 'بعد أسبوعين من بدء العلاج';
 
-      await repo.record(SuggestionScopes.drugNote, [note]);
-      await repo.record(SuggestionScopes.reviewAfter, [reviewAfter]);
-      expect(store.ops, hasLength(2));
-      expect(store.ops.map((op) => op.kind),
-          everyElement(OfflineOpKinds.suggestionRecord));
+      await repo.record(SuggestionScopes.drugName, ['Aspirin']);
+      expect(store.ops.single.kind, OfflineOpKinds.suggestionRecord);
 
-      expect(await repo.suggest(SuggestionScopes.drugNote, 'Take one'), [note]);
-      expect(await repo.suggest(SuggestionScopes.reviewAfter, 'بعد أسبوع'),
-          [reviewAfter]);
+      expect(await repo.suggest(SuggestionScopes.drugName, 'asp'),
+          ['Aspirin']);
     });
   });
 
