@@ -23,6 +23,11 @@ void main() {
   final appointmentTime = DateTime.utc(2026, 12, 18, 9);
 
   Future<void> pumpFile(WidgetTester tester) async {
+    // Wide surface: the scrollable TabBar's fifth tab (الوصفات، آخر قسم)
+    // must be tappable without dragging.
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
