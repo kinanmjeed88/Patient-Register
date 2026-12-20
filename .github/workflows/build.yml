@@ -68,9 +68,9 @@ jobs:
           status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            details=$(printf '%s\n' "$out" | grep -iE 'error|failed|exception|what went wrong|could not|not found' | tail -30)
-            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30); fi
-            printf '%s\n' "$details" | sed 's/^/::error::APK build: /'
+            details=$(printf '%s\n' "$out" | awk '/\* What went wrong:/{capture=1;count=0} capture && count++ < 20 {print}' | tr '\n' ' ' | cut -c1-3500)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
+            printf '::error::APK build: %s\n' "$details"
             exit "$status"
           fi
 
