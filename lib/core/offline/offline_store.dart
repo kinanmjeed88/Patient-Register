@@ -35,6 +35,8 @@ abstract final class OfflineCacheKeys {
   static String recordsByPatient(String patientId) =>
       'records.byPatient.$patientId';
   static String recordsIndex() => 'records.index';
+  static String echoImportsByPatient(String patientId) =>
+      'echo.imported.$patientId';
   static String rxByPatient(String patientId) => 'rx.byPatient.$patientId';
   static String dashStats() => 'dash.stats';
   static String dashStatusCounts() => 'dash.statusCounts';

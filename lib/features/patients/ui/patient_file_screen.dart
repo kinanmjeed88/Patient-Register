@@ -337,6 +337,18 @@ class _RecordsPanel extends ConsumerWidget {
             ),
           ),
         ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+          child: SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: () =>
+                  context.push('/patients/$patientId/records/import-echo'),
+              icon: const Icon(Icons.file_download_outlined),
+              label: Text(echoImportAction),
+            ),
+          ),
+        ),
         Expanded(
           child: async.when(
             loading: () => const SectionLoading(),
@@ -357,6 +369,8 @@ class _RecordsPanel extends ConsumerWidget {
                             '$complaintLabel: ${r.complaint}',
                           if (r.diagnosis != null && r.diagnosis!.isNotEmpty)
                             '$diagnosisLabel: ${r.diagnosis}',
+                          if (r.echo != null && r.echo!.isNotEmpty)
+                            '$sheetEchoLabel: ${r.echo}',
                         ].join('\n'),
                       ),
                       trailing: IconButton(

@@ -13,6 +13,7 @@ import 'package:clinic_app/features/appointments/ui/appointment_form_screen.dart
 import 'package:clinic_app/features/appointments/ui/appointments_list_screen.dart';
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
+import 'package:clinic_app/features/echo_import/ui/echo_studio_import_screen.dart';
 import 'package:clinic_app/features/patients/ui/patient_file_screen.dart';
 import 'package:clinic_app/features/patients/ui/patient_form_screen.dart';
 import 'package:clinic_app/features/patients/ui/patients_list_screen.dart';
@@ -89,6 +90,12 @@ GoRouter buildRouter(SupabaseClient client) {
           GoRoute(
             path: '/patients/:id/records/new',
             builder: (context, state) => RecordFormScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/records/import-echo',
+            builder: (context, state) => EchoStudioImportScreen(
               patientId: state.pathParameters['id']!,
             ),
           ),
