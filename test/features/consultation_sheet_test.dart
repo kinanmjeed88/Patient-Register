@@ -170,7 +170,7 @@ void main() {
         treatmentRowText(treatments[4]),
         'Pantoprazole tab 40 mg — Once daily before food.',
       );
-      expect(reviewAfterText('أسبوعين'), 'المراجعة بعد أسبوعين');
+      expect(reviewAfterText('أسبوعين'), 'Review after: أسبوعين');
     });
   });
 
