@@ -441,7 +441,6 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
                   pw.Directionality(
                     textDirection: pw.TextDirection.rtl,
                     child: pw.Row(
-                      textDirection: pw.TextDirection.rtl,
                       mainAxisAlignment: pw.MainAxisAlignment.center,
                       children: [
                         for (final (text, arabic) in runs)
