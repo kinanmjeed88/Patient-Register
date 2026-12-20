@@ -425,7 +425,9 @@ void main() {
         'review_after': 'أسبوع',
       });
       expect(draft.id, 'rx-1');
+      expect(draft.reviewAfter, 'أسبوع');
       expect(draft.toJson()['id'], 'rx-1');
+      expect(draft.toJson()['review_after'], 'أسبوع');
     });
 
     test('AppointmentDraft round-trips the existing row id', () {

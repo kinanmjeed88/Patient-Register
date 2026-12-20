@@ -41,12 +41,10 @@ String formatTemp(double? t) {
   return t == t.roundToDouble() ? t.toInt().toString() : '$t';
 }
 
-/// One treatment row, centered next to its numbered circle:
+/// One treatment row, shown English-first with the note beside it:
 /// `Aspirin tab 100 mg — Once daily.` (legacy items merge into the note).
-String treatmentRowText(DrugItem item) {
-  final note = item.displayNote;
-  return '${item.name}${note.isEmpty ? '' : ' — $note'}';
-}
+String treatmentRowText(DrugItem item) =>
+    treatmentRuns(item).map((run) => run.$1).join();
 
 /// True when [s] contains Arabic script. The pdf engine reverses RTL runs
 /// inside mixed-direction text, so every printed run must be single-
@@ -58,24 +56,27 @@ bool isArabicText(String s) => RegExp(r'[\u0600-\u06FF]').hasMatch(s);
 /// its own direction instead of reversing the Arabic run.
 List<(String, bool)> treatmentRuns(DrugItem item) {
   final note = item.displayNote;
-  final runs = <(String, bool)>[
-    (item.name, isArabicText(item.name)),
-  ];
-  if (note.isNotEmpty) {
-    runs
-      ..add((' — ', false))
-      ..add((note, isArabicText(note)));
-  }
-  return runs;
+  final nameIsArabic = isArabicText(item.name);
+  final noteIsArabic = isArabicText(note);
+
+  // When both languages are present, always print the English part first,
+  // independent of which input field it was entered in.
+  if (note.isEmpty) return [(item.name, nameIsArabic)];
+  final nameRun = (item.name, nameIsArabic);
+  final noteRun = (note, noteIsArabic);
+  final ordered = nameIsArabic && !noteIsArabic
+      ? [noteRun, nameRun]
+      : [nameRun, noteRun];
+  return [ordered.first, (' — ', false), ordered.last];
 }
 
 /// `label: value` line of the record rows (empty value keeps the label).
 String fieldLineText(String label, String? value) =>
     '$label: ${value == null ? '' : value.trim()}';
 
-/// The centered review pill: `المراجعة بعد أسبوعين` (label alone when the
-/// value is empty).
+/// The review line printed directly below the treatment rows, before the
+/// closing footer. The user-entered duration is retained verbatim.
 String reviewAfterText(String? value) {
   final v = (value ?? '').trim();
-  return v.isEmpty ? sheetReviewAfterLabel : '$sheetReviewAfterLabel $v';
+  return v.isEmpty ? '$sheetReviewAfterLabel:' : '$sheetReviewAfterLabel: $v';
 }

@@ -97,10 +97,16 @@ void main() {
       expect(treatmentRowText(legacy), 'Metformin 500mg — 1x2 أسبوع');
     });
 
-    test('the review pill centers label and value', () {
-      expect(reviewAfterText('أسبوعين'), 'المراجعة بعد أسبوعين');
-      expect(reviewAfterText('  '), 'المراجعة بعد');
-      expect(reviewAfterText(null), 'المراجعة بعد');
+    test('review-after line includes the entered duration verbatim', () {
+      expect(reviewAfterText('أسبوعين'), 'Review after: أسبوعين');
+      expect(reviewAfterText('  '), 'Review after:');
+      expect(reviewAfterText(null), 'Review after:');
+    });
+
+    test('sheet section headings are English', () {
+      expect(sheetHistoryTitle, 'Medical History');
+      expect(sheetFindingsTitle, 'Examinations & Investigations');
+      expect(sheetTreatmentLabel, 'Treatments');
     });
 
     test('formatTemp prints whole numbers without decimals', () {
@@ -285,10 +291,11 @@ void main() {
 
       const arabicName = DrugItem(name: 'مرتين يوميا', note: 'aspren 1*2');
       expect(treatmentRuns(arabicName), [
-        ('مرتين يوميا', true),
-        (' — ', false),
         ('aspren 1*2', false),
+        (' — ', false),
+        ('مرتين يوميا', true),
       ]);
+      expect(treatmentRowText(arabicName), 'aspren 1*2 — مرتين يوميا');
 
       const noNote = DrugItem(name: 'X');
       expect(treatmentRuns(noNote), [('X', false)]);
