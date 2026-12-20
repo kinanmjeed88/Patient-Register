@@ -14,7 +14,7 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/echo_import/data/echo_record_mapper.dart';
 import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
-import 'package:clinic_app/features/echo_import/data/echo_studio_asset_server.dart';
+import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -35,9 +35,6 @@ class EchoStudioImportScreen extends ConsumerStatefulWidget {
 
 class _EchoStudioImportScreenState
     extends ConsumerState<EchoStudioImportScreen> {
-  late final EchoStudioAssetServer _assetServer;
-  Uri? _studioUri;
-  String? _serverError;
   String? _selectedPatientId;
   String _patientQuery = '';
   double _progress = 0;
@@ -48,23 +45,6 @@ class _EchoStudioImportScreenState
   void initState() {
     super.initState();
     _selectedPatientId = widget.patientId;
-    _assetServer = EchoStudioAssetServer();
-    if (!kIsWeb) unawaited(_startAssetServer());
-  }
-
-  Future<void> _startAssetServer() async {
-    try {
-      final uri = await _assetServer.start();
-      if (mounted) setState(() => _studioUri = uri);
-    } catch (error) {
-      if (mounted) setState(() => _serverError = error.toString());
-    }
-  }
-
-  @override
-  void dispose() {
-    unawaited(_assetServer.close());
-    super.dispose();
   }
 
   String _nameKey(String value) =>
@@ -290,28 +270,6 @@ class _EchoStudioImportScreenState
   }
 
   Widget _studioForPatient(PatientDetails patient) {
-    final uri = _studioUri;
-    if (uri == null) {
-      if (_serverError != null) {
-        return Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(echoStudioStartFailure),
-                const SizedBox(height: 8),
-                Text(_serverError!, textAlign: TextAlign.center),
-                const SizedBox(height: 12),
-                FilledButton(onPressed: () => unawaited(_startAssetServer()), child: Text(retry)),
-              ],
-            ),
-          ),
-        );
-      }
-      return const SectionLoading();
-    }
-
     return Column(
       children: [
         Material(
@@ -350,7 +308,9 @@ class _EchoStudioImportScreenState
         Expanded(
           child: InAppWebView(
             key: ValueKey(patient.id),
-            initialUrlRequest: URLRequest(url: WebUri(uri.toString())),
+            initialUrlRequest: URLRequest(
+              url: WebUri(EchoStudioAssetInterceptor.documentUri.toString()),
+            ),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
               javaScriptCanOpenWindowsAutomatically: false,
@@ -361,8 +321,11 @@ class _EchoStudioImportScreenState
               allowUniversalAccessFromFileURLs: false,
               thirdPartyCookiesEnabled: false,
               cacheEnabled: true,
+              useShouldInterceptRequest: true,
               useShouldOverrideUrlLoading: true,
             ),
+            shouldInterceptRequest: (_, request) =>
+                EchoStudioAssetInterceptor.handle(request),
             onWebViewCreated: (controller) {
               _webViewController = controller;
               controller.addJavaScriptHandler(
@@ -374,16 +337,12 @@ class _EchoStudioImportScreenState
                 callback: _onReportSaved,
               );
             },
-            shouldOverrideUrlLoading: (_, action) async {
-              final target = action.request.url;
-              if (target == null ||
-                  target.scheme != uri.scheme ||
-                  target.host != uri.host ||
-                  target.port != uri.port) {
-                return NavigationActionPolicy.CANCEL;
-              }
-              return NavigationActionPolicy.ALLOW;
-            },
+            shouldOverrideUrlLoading: (_, action) async =>
+                EchoStudioAssetInterceptor.allowsNavigation(
+                  action.request.url,
+                )
+                    ? NavigationActionPolicy.ALLOW
+                    : NavigationActionPolicy.CANCEL,
             onLoadStop: (controller, _) => _sendPatientContext(controller, patient),
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);

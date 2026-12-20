@@ -1,0 +1,177 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show FlutterError, debugPrint;
+import 'package:flutter/services.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+/// Supplies the bundled Echo Studio files directly to WebView requests.
+///
+/// No HTTP server, localhost port, or network connection is involved. The
+/// virtual HTTPS origin keeps IndexedDB stable while each file is read from
+/// Flutter's assets in the installed APK/desktop bundle.
+abstract final class EchoStudioAssetInterceptor {
+  static const _scheme = 'https';
+  static const _host = 'appassets.androidplatform.net';
+  static const _prefix = '/echo/';
+
+  static final Uri documentUri = Uri(
+    scheme: _scheme,
+    host: _host,
+    path: '${_prefix}index.html',
+  );
+
+  static bool allowsNavigation(Uri? uri) =>
+      uri != null &&
+      uri.scheme == _scheme &&
+      uri.host == _host &&
+      uri.port == 443 &&
+      uri.path.startsWith(_prefix);
+
+  static Future<WebResourceResponse?> handle(
+    WebResourceRequest request,
+  ) async {
+    final uri = request.url.uriValue;
+    if (uri.scheme == 'data' || uri.scheme == 'blob' || uri.scheme == 'about') {
+      return null;
+    }
+    if (uri.scheme != _scheme || uri.host != _host || uri.port != 443) {
+      if (uri.scheme == 'http' || uri.scheme == 'https') {
+        return _response(
+          statusCode: 403,
+          reasonPhrase: 'Offline Resource Blocked',
+          contentType: 'text/plain',
+          bytes: Uint8List(0),
+        );
+      }
+      return null;
+    }
+
+    final method = (request.method ?? 'GET').toUpperCase();
+    if (method != 'GET' && method != 'HEAD') {
+      return _response(
+        statusCode: 405,
+        reasonPhrase: 'Method Not Allowed',
+        contentType: 'text/plain',
+        bytes: Uint8List(0),
+      );
+    }
+
+    final pathSegments = uri.pathSegments;
+    if (pathSegments.isEmpty || pathSegments.first != 'echo') {
+      return _response(
+        statusCode: 404,
+        reasonPhrase: 'Not Found',
+        contentType: 'text/plain',
+        bytes: Uint8List(0),
+      );
+    }
+
+    final segments = pathSegments.skip(1).where((part) => part.isNotEmpty);
+    if (segments.any(
+      (part) =>
+          part == '.' ||
+          part == '..' ||
+          part.contains('/') ||
+          part.contains('\\'),
+    )) {
+      return _response(
+        statusCode: 400,
+        reasonPhrase: 'Bad Request',
+        contentType: 'text/plain',
+        bytes: Uint8List(0),
+      );
+    }
+
+    var relativePath = segments.join('/');
+    if (relativePath.isEmpty || !relativePath.contains('.')) {
+      relativePath = 'index.html';
+    }
+    final assetPath = 'assets/echo_studio/$relativePath';
+
+    try {
+      final data = await rootBundle.load(assetPath);
+      final bytes = data.buffer.asUint8List(
+        data.offsetInBytes,
+        data.lengthInBytes,
+      );
+      return _response(
+        statusCode: 200,
+        reasonPhrase: 'OK',
+        contentType: _contentType(relativePath),
+        bytes: method == 'HEAD' ? Uint8List(0) : bytes,
+        cacheControl: relativePath == 'index.html'
+            ? 'no-cache'
+            : 'public, max-age=31536000, immutable',
+      );
+    } on FlutterError catch (error) {
+      debugPrint('Echo Studio asset missing ($assetPath): $error');
+      return _response(
+        statusCode: 404,
+        reasonPhrase: 'Not Found',
+        contentType: 'text/plain',
+        bytes: Uint8List(0),
+      );
+    } on Object catch (error, stackTrace) {
+      debugPrint('Echo Studio asset read failed ($assetPath): $error\n$stackTrace');
+      return _response(
+        statusCode: 500,
+        reasonPhrase: 'Internal Server Error',
+        contentType: 'text/plain',
+        bytes: Uint8List(0),
+      );
+    }
+  }
+
+  static WebResourceResponse _response({
+    required int statusCode,
+    required String reasonPhrase,
+    required String contentType,
+    required Uint8List bytes,
+    String? cacheControl,
+  }) =>
+      WebResourceResponse(
+        data: bytes,
+        contentType: contentType,
+        contentEncoding: contentType.startsWith('text/') ||
+                contentType == 'application/javascript' ||
+                contentType == 'application/json'
+            ? 'utf-8'
+            : null,
+        statusCode: statusCode,
+        reasonPhrase: reasonPhrase,
+        headers: {
+          'X-Content-Type-Options': 'nosniff',
+          if (cacheControl != null) 'Cache-Control': cacheControl,
+          'Content-Length': '${bytes.length}',
+        },
+      );
+
+  static String _contentType(String path) {
+    switch (path.split('.').last.toLowerCase()) {
+      case 'html':
+        return 'text/html';
+      case 'js':
+        return 'application/javascript';
+      case 'css':
+        return 'text/css';
+      case 'json':
+      case 'webmanifest':
+        return 'application/json';
+      case 'svg':
+        return 'image/svg+xml';
+      case 'png':
+        return 'image/png';
+      case 'jpg':
+      case 'jpeg':
+        return 'image/jpeg';
+      case 'ico':
+        return 'image/vnd.microsoft.icon';
+      case 'woff':
+        return 'font/woff';
+      case 'woff2':
+        return 'font/woff2';
+      default:
+        return 'application/octet-stream';
+    }
+  }
+}

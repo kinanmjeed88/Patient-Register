@@ -56,10 +56,6 @@ jobs:
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           echo '--- main manifest permission lines ---'
           grep -n 'uses-permission' android/app/src/main/AndroidManifest.xml
-          mkdir -p android/app/src/main/res/xml
-          cp tool/echo_localhost_network_security_config.xml android/app/src/main/res/xml/
-          grep -q 'android:networkSecurityConfig=' android/app/src/main/AndroidManifest.xml || \
-            sed -i 's|<application|<application android:networkSecurityConfig="@xml/echo_localhost_network_security_config"|' android/app/src/main/AndroidManifest.xml
 
       - name: Remove template widget test
         run: rm -f test/widget_test.dart
