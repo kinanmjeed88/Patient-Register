@@ -155,7 +155,17 @@ jobs:
 
       - name: Build release Windows app
         shell: bash
-        run: flutter build windows --release --dart-define-from-file=env.json
+        run: |
+          set +e
+          out=$(flutter build windows --release --dart-define-from-file=env.json 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            details=$(printf '%s\n' "$out" | grep -iE 'error:|fatal error|CMake Error|FAILED|undefined reference|error C[0-9]+' | tail -30 | tr '\n' ' ' | cut -c1-3500)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
+            printf '::error::Windows build: %s\n' "$details"
+            exit "$status"
+          fi
 
       - name: Build Windows installer (Inno Setup)
         shell: bash
