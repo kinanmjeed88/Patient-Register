@@ -29,18 +29,10 @@ class EchoStudioAssetServer {
     final response = request.response;
     try {
       // The socket is bound only to IPv4 loopback, so non-local devices cannot
-      // reach it. Do not re-check the peer address family here: Android WebView
-      // can report IPv4 loopback peers differently across Android versions.
-      final hostHeader = request.headers.host;
-      final localHosts = <String>{
-        '$_host:$_port',
-        '127.0.0.1:$_port',
-        '[::1]:$_port',
-      };
-      if (hostHeader == null ||
-          !localHosts.contains(hostHeader.toLowerCase()) ||
-          (request.method != 'GET' && request.method != 'HEAD')) {
-        response.statusCode = HttpStatus.forbidden;
+      // reach it. Avoid validating Host: Android WebView may format that header
+      // differently while requesting the same localhost URL.
+      if (request.method != 'GET' && request.method != 'HEAD') {
+        response.statusCode = HttpStatus.methodNotAllowed;
         await response.close();
         return;
       }
