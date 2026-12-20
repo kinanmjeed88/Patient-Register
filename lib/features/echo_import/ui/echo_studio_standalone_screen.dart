@@ -41,6 +41,12 @@ class _EchoStudioStandaloneScreenState
               cacheEnabled: true,
               useShouldInterceptRequest: true,
               useShouldOverrideUrlLoading: true,
+              webViewAssetLoader:
+                  defaultTargetPlatform == TargetPlatform.android
+                      ? WebViewAssetLoader(
+                          pathHandlers: [AssetsPathHandler(path: '/echo/')],
+                        )
+                      : null,
             ),
             shouldInterceptRequest: (_, request) =>
                 EchoStudioAssetInterceptor.handle(request),
