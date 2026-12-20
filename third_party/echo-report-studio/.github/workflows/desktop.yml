@@ -1,0 +1,112 @@
+name: Windows Desktop
+
+on:
+  push:
+    branches: ['**']
+    paths:
+      - 'src/**'
+      - 'electron/**'
+      - 'public/**'
+      - 'assets/**'
+      - 'scripts/**'
+      - 'build/**'
+      - 'resources/**'
+      - 'electron-builder.yml'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'vite.config.ts'
+      - '.github/workflows/desktop.yml'
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  windows:
+    name: Build Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify (tests must pass before packaging)
+        run: |
+          npm run typecheck
+          npm run lint
+          npm test
+
+      - name: Build renderer
+        run: npm run build
+
+      - name: Verify Electron entry points exist
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'electron/main.cjs')) { throw 'electron/main.cjs missing' }
+          if (-not (Test-Path 'electron/preload.cjs')) { throw 'electron/preload.cjs missing' }
+          if (-not (Test-Path 'dist/index.html')) { throw 'dist/index.html missing' }
+          if (-not (Test-Path 'build/icon.ico')) { throw 'build/icon.ico missing' }
+
+      - name: Package (NSIS installer + portable exe)
+        run: npx electron-builder --win --x64 --publish never
+        env:
+          # Unsigned build: no code-signing certificate is provisioned for this repo.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: Inspect release output
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'release')) {
+            Write-Host "::error title=No release directory::electron-builder produced no release/ folder"
+            exit 1
+          }
+          $items = @(Get-ChildItem -Path 'release' -Recurse -File)
+          $lines = $items | ForEach-Object { "$($_.FullName)|$($_.Length)" }
+          $body = ($lines -join "%0A")
+          Write-Host "files: $($items.Count)"
+          $items | Format-Table FullName, Length | Out-String | Write-Host
+          # Surface the listing as an annotation: job logs are not downloadable
+          # from every environment, annotations are.
+          Write-Host "::notice title=release contents::$body"
+
+      - name: Verify packaged artefacts
+        shell: pwsh
+        run: |
+          $exes = @(Get-ChildItem -Path 'release' -Recurse -File -Filter '*.exe')
+          $names = ($exes | ForEach-Object { "$($_.Name)=$([math]::Round($_.Length/1MB,1))MB" }) -join ', '
+          Write-Host "executables: $names"
+          if ($exes.Count -lt 1) {
+            Write-Host "::error title=Missing executables::no .exe found in release/ ($($exes.Count))"
+            exit 1
+          }
+          $big = @($exes | Where-Object { $_.Length -ge 20MB })
+          if ($big.Count -lt 1) {
+            Write-Host "::error title=Executables too small::found $($exes.Count) exe(s) but none >= 20MB: $names"
+            exit 1
+          }
+          Write-Host "::notice title=Windows artefacts verified::$names"
+
+      - name: Upload Windows artefacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: echo-report-windows
+          path: |
+            release/*.exe
+            release/*.exe.blockmap
+          retention-days: 30
+          if-no-files-found: error

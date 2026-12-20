@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en" dir="ltr">
+  <head>
+    <meta charset="UTF-8" />
+    <!--
+      `viewport-fit=cover` lets the page paint behind the notch / gesture bar,
+      and `interactive-widget=resizes-content` shrinks the viewport instead of
+      sliding it when the sheet's keyboard opens — the field being typed in
+      stays visible. `src/styles/app.css` keeps the content clear of the system
+      bars with `env(safe-area-inset-*)`.
+    -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content"
+    />
+    <meta name="theme-color" content="#0f766e" />
+    <meta name="description" content="Echocardiography report studio — Dr. Hassan Ali Ajeel Al-Jubouri" />
+    <meta name="format-detection" content="telephone=no" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="تقارير الإيكو" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+    <link rel="icon" type="image/png" sizes="64x64" href="./favicon.png" />
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <!--
+      Clinical data remains local. The Android updater fetches release metadata
+      from GitHub's REST API, so that one host is explicitly permitted by CSP.
+      Remote scripts are still blocked; image/data URLs remain available to the
+      canvas pipeline used by the Word and PNG exporters.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' https://api.github.com; font-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'"
+    />
+    <title>Echo Report Studio — Dr. Hassan Ali Ajeel Al-Jubouri</title>
+    <script type="module" crossorigin src="./assets/index-DiBZaK5d.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-Lr3eZW2d.css">
+  </head>
+  <body>
+    <div id="root"></div>
+  </body>
+</html>

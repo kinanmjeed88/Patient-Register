@@ -94,6 +94,16 @@ GoRouter buildRouter(SupabaseClient client) {
             ),
           ),
           GoRoute(
+            path: '/echo-studio',
+            builder: (context, state) => const EchoStudioImportScreen(),
+          ),
+          GoRoute(
+            path: '/patients/:id/echo-studio',
+            builder: (context, state) => EchoStudioImportScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
             path: '/patients/:id/records/import-echo',
             builder: (context, state) => EchoStudioImportScreen(
               patientId: state.pathParameters['id']!,

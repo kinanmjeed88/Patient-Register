@@ -1,0 +1,1768 @@
+/* =====================================================================
+   Echo Report Studio — design system
+   Bright, luminous clinical UI. The printed sheet stays pure black/white
+   so exports match the doctor's template exactly.
+   ===================================================================== */
+:root {
+  /* Brand: luminous teal → cyan (matches the app icon) */
+  --brand-50: #f0fdfa;
+  --brand-100: #ccfbf1;
+  --brand-200: #99f6e4;
+  --brand-300: #5eead4;
+  --brand-400: #2dd4bf;
+  --brand-500: #14b8a6;
+  --brand-600: #0d9488;
+  --brand-700: #0f766e;
+  --brand-800: #115e59;
+  --brand-900: #134e4a;
+
+  --cyan-400: #22d3ee;
+  --cyan-500: #06b6d4;
+  --cyan-600: #0891b2;
+
+  /* Neutrals — cool, light */
+  --ink-900: #0b1b2b;
+  --ink-800: #132a3f;
+  --ink-700: #1e3a52;
+  --ink-500: #51697f;
+  --ink-400: #7b8fa3;
+  --ink-300: #a9bac9;
+  --ink-200: #d7e2ec;
+  --ink-100: #ecf2f7;
+  --ink-50: #f6fafc;
+  --white: #ffffff;
+
+  /* Semantic */
+  --ok-600: #0f766e;
+  --ok-50: #ecfdf5;
+  --warn-600: #b45309;
+  --warn-50: #fffbeb;
+  --danger-600: #b91c1c;
+  --danger-50: #fef2f2;
+  --danger-200: #fecaca;
+
+  /* Elevation */
+  --shadow-xs: 0 1px 2px rgba(11, 27, 43, 0.06);
+  --shadow-sm: 0 2px 6px rgba(11, 27, 43, 0.07);
+  --shadow-md: 0 8px 22px rgba(11, 27, 43, 0.09);
+  --shadow-lg: 0 20px 46px rgba(11, 27, 43, 0.14);
+  --ring: 0 0 0 3px rgba(20, 184, 166, 0.22);
+
+  --radius-xs: 6px;
+  --radius-sm: 9px;
+  --radius: 13px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
+
+  --font-ui: 'Inter', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', Arial, sans-serif;
+  --font-ar: 'Segoe UI', 'Noto Naskh Arabic', 'Traditional Arabic', Tahoma, sans-serif;
+  --font-doc: 'Times New Roman', Times, 'Liberation Serif', serif;
+  /*
+   * Document face that also covers Arabic. The printed sheet is Times New Roman
+   * for Latin and Naskh for Arabic; the editable overlay must offer the same
+   * fallbacks, otherwise Android has no glyph for Arabic and shows tofu.
+   */
+  --font-doc-ar:
+    'Times New Roman', Times, 'Liberation Serif', 'Noto Naskh Arabic', 'Traditional Arabic', 'Amiri',
+    'Segoe UI', Tahoma, serif;
+
+  --topbar-h: 66px;
+  --actions-h: 61px;
+
+  /*
+   * Device insets (notch, status bar, gesture bar).
+   *
+   * The Android 15 / iOS 15+ shells draw edge-to-edge, so the web view starts at
+   * the very top of the screen. `env()` is 0 on desktop and on devices without a
+   * cutout, and the `0px` fallback keeps older browsers working.
+   */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  /*
+   * The top bar is sticky and must never slide *under* the status bar. When the
+   * device reports an inset (`viewport-fit=cover` + Android 15 / notched phone)
+   * the bar's own padding already provides the gap; the scroll margin keeps the
+   * content clear in the same way for browsers that scroll to an anchor.
+   */
+  scroll-padding-top: calc(var(--topbar-h) + var(--safe-top));
+  /** Total height of the sticky top bar, including the status-bar inset. */
+  --shell-top: calc(var(--topbar-h) + var(--safe-top));
+  --shell-actions: calc(var(--actions-h) + var(--safe-top));
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+html {
+  /* Prevents the rubber-band scroll from revealing the area under the status bar. */
+  overscroll-behavior-y: none;
+}
+
+body {
+  font-family: var(--font-ui);
+  color: var(--ink-900);
+  background:
+    radial-gradient(1200px 600px at 8% -10%, #e6fffb 0%, rgba(230, 255, 251, 0) 60%),
+    radial-gradient(900px 500px at 100% 0%, #e8f6ff 0%, rgba(232, 246, 255, 0) 55%),
+    linear-gradient(180deg, #f8fdfe 0%, #eef5f9 100%);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+[dir='rtl'] body,
+[dir='rtl'] {
+  font-family: var(--font-ar);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+:focus-visible {
+  outline: none;
+  box-shadow: var(--ring);
+  border-radius: var(--radius-xs);
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ================================================================ shell */
+.app {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1300;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 18px;
+  height: var(--shell-top);
+  /* The padding is where the status bar sits: brand and buttons never overlap
+     the clock, the notifications or the notch. */
+  padding: var(--safe-top) calc(22px + var(--safe-right)) 0 calc(22px + var(--safe-left));
+  background: rgba(255, 255, 255, 0.86);
+  backdrop-filter: saturate(160%) blur(14px);
+  border-bottom: 1px solid var(--ink-100);
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.8),
+    var(--shadow-xs);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+}
+
+.brand-mark {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  flex: 0 0 auto;
+  overflow: hidden;
+  box-shadow: 0 6px 16px rgba(8, 145, 178, 0.34);
+}
+
+.brand-mark img,
+.brand-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.brand-text {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.22;
+  min-width: 0;
+}
+
+.brand-text strong {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--ink-900);
+}
+
+.brand-text span {
+  font-size: 12px;
+  color: var(--ink-500);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Search ------------------------------------------------------------- */
+.header-tools {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.header-tools .icon-button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  padding: 0;
+}
+.icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+.searchbar {
+  margin: 12px auto 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  width: 100%;
+  max-width: 560px;
+}
+
+.searchbar svg {
+  position: absolute;
+  inset-inline-start: 13px;
+  width: 17px;
+  height: 17px;
+  color: var(--ink-400);
+  pointer-events: none;
+}
+
+.searchbar input {
+  width: 100%;
+  height: 40px;
+  padding: 0 14px 0 40px;
+  border-radius: 999px;
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  box-shadow: var(--shadow-xs);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+[dir='rtl'] .searchbar input {
+  padding: 0 40px 0 14px;
+}
+
+.searchbar input::placeholder {
+  color: var(--ink-400);
+}
+
+.searchbar input:focus {
+  border-color: var(--brand-400);
+  box-shadow: var(--ring);
+}
+
+/* Navigation --------------------------------------------------------- */
+.topnav {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.nav-button {
+  height: 38px;
+  padding: 0 14px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--ink-700);
+  font-weight: 600;
+  font-size: 13px;
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.nav-button:hover {
+  background: var(--ink-50);
+  color: var(--ink-900);
+}
+
+.nav-button.is-active {
+  background: linear-gradient(180deg, var(--brand-50), #ffffff);
+  border-color: var(--brand-200);
+  color: var(--brand-800);
+  box-shadow: var(--shadow-xs);
+}
+
+/* ============================================================== buttons */
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-900);
+  font-weight: 650;
+  font-size: 13.5px;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: var(--shadow-xs);
+  transition:
+    background 0.15s ease,
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.06s ease;
+}
+
+.button:hover:not(:disabled) {
+  background: var(--ink-50);
+  border-color: var(--ink-300);
+  box-shadow: var(--shadow-sm);
+}
+
+.button:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.button.primary {
+  background: linear-gradient(135deg, var(--brand-500), var(--cyan-600));
+  border-color: transparent;
+  color: var(--white);
+  box-shadow: 0 8px 18px rgba(8, 145, 178, 0.28);
+}
+
+.button.primary:hover:not(:disabled) {
+  background: linear-gradient(135deg, var(--brand-600), var(--cyan-600));
+  box-shadow: 0 10px 24px rgba(8, 145, 178, 0.34);
+}
+
+.button.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+  color: var(--ink-700);
+}
+
+.button.ghost:hover:not(:disabled) {
+  background: var(--ink-50);
+}
+
+.button.small {
+  height: 34px;
+  padding: 0 13px;
+  font-size: 12.5px;
+}
+
+.button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  color: var(--ink-700);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.icon-button:hover {
+  background: var(--ink-50);
+  border-color: var(--ink-300);
+  color: var(--ink-900);
+}
+
+.icon-button.danger:hover {
+  background: var(--danger-50);
+  border-color: var(--danger-200);
+  color: var(--danger-600);
+}
+
+.select {
+  height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  box-shadow: var(--shadow-xs);
+  cursor: pointer;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+/* ================================================================ main */
+.main {
+  flex: 1;
+  width: 100%;
+  max-width: 1640px;
+  margin: 0 auto;
+  /* Landscape cutouts sit on the sides; the gesture bar sits at the bottom. */
+  padding: 22px calc(22px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(22px + var(--safe-left));
+}
+
+/* ============================================================= archive */
+.archive {
+  display: grid;
+  grid-template-columns: minmax(250px, 330px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.patient-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px;
+  background: var(--white);
+  border: 1px solid var(--ink-100);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  max-height: calc(100dvh - var(--shell-top) - 64px - var(--safe-bottom));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.patient-item {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 11px 13px;
+  text-align: start;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    border-color 0.12s ease;
+}
+
+.patient-item:hover {
+  background: var(--ink-50);
+}
+
+.patient-item.is-selected {
+  background: linear-gradient(180deg, var(--brand-50), #ffffff);
+  border-color: var(--brand-200);
+  box-shadow: inset 3px 0 0 var(--brand-500);
+}
+
+[dir='rtl'] .patient-item.is-selected {
+  box-shadow: inset -3px 0 0 var(--brand-500);
+}
+
+.patient-name {
+  font-weight: 650;
+  font-size: 14px;
+  color: var(--ink-900);
+}
+
+.patient-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 11.5px;
+  color: var(--ink-500);
+}
+
+.patient-count {
+  font-size: 10.5px;
+  font-weight: 650;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--brand-50);
+  color: var(--brand-800);
+}
+
+.study-panel {
+  background: var(--white);
+  border: 1px solid var(--ink-100);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 20px;
+  min-height: 340px;
+}
+
+.study-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.study-header h2 {
+  margin: 0;
+  font-size: 19px;
+  letter-spacing: -0.01em;
+}
+
+.month-group {
+  margin-top: 20px;
+}
+
+.month-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0 0 10px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-400);
+}
+
+.month-label::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--ink-100);
+}
+
+.study-row {
+  display: flex;
+  align-items: stretch;
+  gap: 10px;
+  padding: 11px 12px;
+  border: 1px solid var(--ink-100);
+  border-radius: var(--radius);
+  margin-bottom: 8px;
+  background: var(--white);
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    transform 0.06s ease;
+}
+
+.study-row:hover {
+  border-color: var(--brand-300);
+  box-shadow: var(--shadow-sm);
+}
+
+.study-main {
+  display: grid;
+  grid-template-columns: 104px minmax(120px, 210px) minmax(0, 1fr);
+  grid-template-areas:
+    'date name summary'
+    'date updated summary';
+  align-items: center;
+  gap: 2px 16px;
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  text-align: start;
+  cursor: pointer;
+  padding: 0;
+}
+
+.study-date {
+  grid-area: date;
+  font-weight: 700;
+  font-size: 12.5px;
+  color: var(--brand-700);
+  font-variant-numeric: tabular-nums;
+}
+
+.study-name {
+  grid-area: name;
+  font-weight: 650;
+  font-size: 14px;
+}
+
+.study-summary {
+  grid-area: summary;
+  color: var(--ink-500);
+  font-size: 12.5px;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.study-updated {
+  grid-area: updated;
+  font-size: 11px;
+  color: var(--ink-400);
+}
+
+.study-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.empty-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 72px 24px;
+  background: var(--white);
+  border: 1px dashed var(--ink-200);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.empty-state .empty-icon {
+  width: 68px;
+  height: 68px;
+  border-radius: 20px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--brand-50), #e6f9ff);
+  color: var(--brand-600);
+}
+
+.empty-state h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.empty-state p {
+  margin: 0;
+  max-width: 43ch;
+  color: var(--ink-500);
+  font-size: 13.5px;
+  line-height: 1.55;
+}
+
+/* ============================================================== editor */
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/*
+ * ---- persistent action bar (single line, always visible) ----------
+ * Rendered twice by the editor: once at the top of the page and once after the
+ * last card. Both copies stick directly under the top bar, so save and export
+ * are one click away no matter where the page is scrolled to.
+ */
+.action-bar {
+  position: sticky;
+  top: var(--shell-top);
+  z-index: 1300;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--actions-h);
+  padding: 10px calc(12px + var(--safe-right)) 10px calc(12px + var(--safe-left));
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: saturate(160%) blur(12px);
+  border: 1px solid var(--ink-100);
+  border-radius: var(--radius);
+  box-shadow: var(--shadow-sm);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+  /* One line, always: the row scrolls sideways rather than wrapping. */
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.action-bar > * {
+  flex: 0 0 auto;
+}
+
+.action-bar .spacer + * {
+  margin-inline-start: auto;
+}
+
+.action-bar::-webkit-scrollbar {
+  height: 5px;
+}
+
+.action-bar::-webkit-scrollbar-thumb {
+  background: var(--ink-200);
+  border-radius: 999px;
+}
+
+.action-bar .spacer {
+  flex: 1 1 auto;
+  min-width: 8px;
+}
+
+/* Download-arrow icon button (image export) — compact square slot. */
+.export-image-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  min-width: 36px;
+  padding: 0;
+}
+
+.export-image-button svg,
+.action-bar .icon-button svg {
+  width: 19px;
+  height: 19px;
+}
+
+.save-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ok-600);
+  background: var(--ok-50);
+  padding: 5px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.save-state::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.save-state.is-dirty {
+  color: var(--warn-600);
+  background: var(--warn-50);
+}
+
+/* ---- layout ------------------------------------------------------- */
+.editor-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  justify-items: center;
+}
+
+.editor-grid .editor-page {
+  direction: ltr;
+  aspect-ratio: 1387/1962;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-width: none;
+  overflow-anchor: none;
+  width: 100%;
+  max-width: 900px;
+  min-width: 0;
+  max-width: min(
+    900px,
+    calc((100svh - var(--shell-top) - var(--actions-h) - 44px - var(--safe-bottom)) * 210 / 297)
+  );
+}
+.sheet-frame {
+  width: 100%;
+  position: relative;
+  overflow: clip;
+}
+.sheet-frame .sheet {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: top left;
+  width: var(--paper-width, 100%);
+  transform: scale(var(--paper-scale, 1));
+}
+@media print {
+  .sheet-frame {
+    width: 100% !important;
+  }
+  .sheet-frame .sheet {
+    width: 100%;
+    transform: none;
+  }
+}
+.card-title {
+  margin: 0 0 14px;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--brand-700);
+}
+
+.card-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.card-title-row .card-title {
+  margin-bottom: 14px;
+}
+
+.muted {
+  color: var(--ink-500);
+  font-size: 12px;
+}
+
+input[dir='auto'] {
+  text-align: start;
+}
+
+.form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.form-field.is-narrow {
+  max-width: 150px;
+}
+
+.form-field label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-500);
+}
+
+.form-field input {
+  height: 42px;
+  padding: 0 13px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--ink-200);
+  background: var(--white);
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.form-field input:hover {
+  border-color: var(--ink-300);
+}
+
+.form-field input:focus {
+  border-color: var(--brand-400);
+  box-shadow: var(--ring);
+}
+
+.form-field.has-error input {
+  border-color: var(--danger-200);
+  background: var(--danger-50);
+}
+
+.field-error {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--danger-600);
+}
+
+/* ============================================================ settings */
+.settings-panel {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+  gap: 18px;
+  align-items: start;
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  padding: 20px;
+  background: var(--white);
+  border: 1px solid var(--ink-100);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.clinic-group {
+  grid-column: 1 / -1;
+}
+
+.app-about-group,
+.app-developer-group {
+  grid-column: 1 / -1;
+}
+
+.app-about-heading,
+.developer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.app-about-brand {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.app-about-mark {
+  display: block;
+  width: 64px;
+  height: 64px;
+  flex: 0 0 64px;
+  overflow: hidden;
+  border-radius: 15px;
+  box-shadow: var(--shadow-sm);
+}
+
+.app-about-mark svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.app-about-heading strong,
+.developer-copy strong {
+  display: block;
+  color: var(--ink-900);
+  font-size: 17px;
+}
+
+.app-about-heading .hint,
+.developer-copy .hint {
+  margin: 5px 0 0;
+}
+
+.stable-badge {
+  padding: 7px 12px;
+  border-radius: 999px;
+  color: var(--brand-700);
+  background: var(--ink-100);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.developer-copy {
+  display: grid;
+  gap: 4px;
+}
+
+.telegram-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  color: #fff;
+  background: #229ed9;
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.telegram-link:hover {
+  background: #168ac2;
+}
+
+.telegram-link svg {
+  width: 21px;
+  height: 21px;
+  fill: currentColor;
+}
+
+.clinic-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.clinic-fields input {
+  height: 42px;
+  padding: 0 13px;
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+}
+
+.clinic-logo {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-top: 4px;
+  flex-wrap: wrap;
+}
+
+.clinic-logo-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 150px;
+  height: 72px;
+  padding: 6px;
+  border: 1px dashed var(--ink-200);
+  border-radius: var(--radius-sm);
+  background: var(--ink-50);
+}
+
+.clinic-logo-preview img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.clinic-logo-pick {
+  cursor: pointer;
+  text-align: center;
+}
+
+.clinic-logo-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.settings-group h2 {
+  margin: 0;
+  font-size: 11px;
+  font-weight: 750;
+  letter-spacing: 0.11em;
+  text-transform: uppercase;
+  color: var(--brand-700);
+}
+
+.segmented {
+  display: inline-flex;
+  gap: 3px;
+  width: fit-content;
+  padding: 3px;
+  background: var(--ink-100);
+  border-radius: 999px;
+}
+
+.segmented button {
+  padding: 8px 17px;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-500);
+  cursor: pointer;
+  transition:
+    background 0.15s ease,
+    color 0.15s ease;
+}
+
+.segmented button.is-selected {
+  background: var(--white);
+  color: var(--brand-800);
+  font-weight: 700;
+  box-shadow: var(--shadow-xs);
+}
+
+.range-field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.range-field input[type='range'] {
+  flex: 1;
+  accent-color: var(--brand-600);
+}
+
+.range-value {
+  min-width: 98px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-500);
+}
+
+.checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+}
+
+.checkbox-field input {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--brand-600);
+}
+
+.hint {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--ink-500);
+}
+
+/* ============================================================== toast */
+.toast {
+  position: fixed;
+  inset-inline-end: calc(22px + var(--safe-right));
+  bottom: calc(22px + var(--safe-bottom));
+  z-index: 1400;
+  max-width: min(480px, calc(100vw - 44px));
+  padding: 13px 17px;
+  border-radius: var(--radius);
+  font-size: 13px;
+  font-weight: 550;
+  box-shadow: var(--shadow-lg);
+  cursor: pointer;
+  animation: toast-in 0.2s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+
+.toast-success {
+  background: linear-gradient(135deg, var(--brand-700), var(--brand-900));
+  color: var(--white);
+}
+
+.toast-error {
+  background: var(--danger-600);
+  color: var(--white);
+}
+
+.toast-info {
+  background: var(--ink-900);
+  color: var(--white);
+}
+
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ========================================================= responsive */
+@media (max-width: 940px) {
+  .topbar {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    height: auto;
+    padding: calc(var(--safe-top) + 12px) calc(16px + var(--safe-right)) 12px calc(16px + var(--safe-left));
+  }
+
+  .topnav {
+    grid-column: 1/-1;
+    flex-wrap: wrap;
+  }
+  .searchbar {
+    max-width: calc(100% - 28px);
+  }
+
+  .main {
+    padding: 14px;
+  }
+
+  .archive {
+    grid-template-columns: 1fr;
+  }
+
+  .patient-list {
+    max-height: 280px;
+  }
+
+  .study-main {
+    grid-template-columns: 1fr;
+    grid-template-areas: 'date' 'name' 'summary' 'updated';
+    gap: 4px;
+  }
+
+  .action-bar {
+    position: sticky;
+    top: 0;
+    border-radius: 0;
+    margin: -14px -14px 0;
+  }
+}
+
+@media print {
+  /*
+   * Print sends exactly one thing to the printer: the painted A4 page kept in
+   * `.print-sheet`. Everything else — chrome, toolbars, toasts — is
+   * removed so the paper copy is identical to the exported sheet.
+   */
+  .topbar,
+  .searchbar,
+  .action-bar,
+  .editor-grid,
+  .editor-float-stack,
+  .toast,
+  .update-overlay,
+  .notice-overlay,
+  .empty-state {
+    display: none !important;
+  }
+
+  .main {
+    padding: 0;
+  }
+
+  .editor {
+    display: block;
+    margin: 0;
+    padding: 0;
+  }
+
+  .print-sheet {
+    display: block !important;
+    width: 100%;
+  }
+
+  .print-sheet .sheet {
+    border: none;
+    box-shadow: none;
+    max-height: none;
+    overflow: visible;
+    width: 100%;
+  }
+
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+}
+
+/* ====================================================== editable sheet */
+.sheet {
+  position: relative;
+  width: 100%;
+  background: #ffffff;
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius-xs);
+  box-shadow: var(--shadow-md);
+  overflow: hidden;
+  direction: ltr;
+  touch-action: pan-x pan-y;
+  /*
+   * Text selection must stay possible: the editable cells are real inputs on
+   * top of the canvas, and `user-select: none` made Android place the caret at
+   * the wrong offset (and sometimes refuse the tap altogether).
+   */
+  user-select: text;
+}
+
+/* The sheet is always exactly one A4 page — the ratio comes from the template. */
+.sheet[data-page-size='a4'] {
+  aspect-ratio: 210 / 297;
+}
+
+.sheet.is-resizing {
+  cursor: ns-resize;
+  touch-action: none;
+}
+
+.sheet-readonly {
+  box-shadow: var(--shadow-sm);
+}
+
+.sheet-readonly .sheet-canvas {
+  pointer-events: none;
+}
+
+.sheet-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* Entries and paper scale together, without changing the document font. */
+.sheet-entry {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  font: var(--cell-font) var(--font-doc-ar);
+  color: #111;
+}
+.sheet-entry .sheet-cell {
+  position: static;
+  min-width: 0;
+  flex: 1;
+  height: 100%;
+  padding: 0 0.25em;
+}
+.sheet-entry span {
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sheet-cell {
+  position: absolute;
+  margin: 0;
+  padding: 0 8px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #111111;
+  /* Arabic-capable document face: a Latin-only stack renders tofu for Arabic. */
+  font-family: var(--font-doc-ar);
+  font-size: var(--cell-font, 14px);
+  line-height: 1.12;
+  /*
+   * No `direction` here on purpose: the cells carry `dir="auto"`, and an
+   * author-level `direction` would override that hint, forcing Arabic entries
+   * to lay out left-to-right. Alignment follows the content.
+   */
+  text-align: start;
+  outline: none;
+  transition:
+    background 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.sheet-cell[data-kind='parameter'] {
+  font-variant-numeric: tabular-nums;
+}
+
+.sheet-cell:hover {
+  background: rgba(20, 184, 166, 0.09);
+}
+
+.sheet-cell:focus {
+  background: rgba(20, 184, 166, 0.14);
+  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.55);
+}
+
+.sheet-cell[type='date'] {
+  font-family: var(--font-doc);
+  font-variant-numeric: tabular-nums;
+  padding: 0 4px;
+}
+
+/*
+ * Narrative boxes.
+ *
+ * The textarea is the only renderer of its text while editing (the canvas
+ * leaves the two bodies blank), so what the clinician types is what is seen.
+ * `overflow: auto` replaces the old `hidden`: a long report is never invisible.
+ */
+.sheet-text {
+  padding: 5px 8px;
+  resize: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  line-height: 1.18;
+  font-size: var(--cell-font, 16px);
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  /* Neutral default; `dir="auto"` on the element decides per content. */
+  unicode-bidi: plaintext;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+}
+
+.sheet-text::placeholder {
+  color: rgba(17, 17, 17, 0.22);
+  font-style: italic;
+}
+
+.sheet-resize {
+  position: absolute;
+  height: 22px;
+  margin-top: -11px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: ns-resize;
+  touch-action: none;
+  z-index: 4;
+}
+
+.sheet-resize-grip {
+  display: block;
+  width: 68px;
+  height: 8px;
+  border-radius: 999px;
+  background: transparent;
+  box-shadow: none;
+  transition:
+    background 0.14s ease,
+    box-shadow 0.14s ease,
+    transform 0.14s ease;
+}
+
+.sheet-resize:hover .sheet-resize-grip,
+.sheet-resize:focus-visible .sheet-resize-grip,
+.sheet-resize.is-active .sheet-resize-grip {
+  background: linear-gradient(90deg, var(--brand-500), var(--cyan-500));
+  box-shadow: 0 0 0 3px rgba(20, 184, 166, 0.28);
+  transform: scaleY(1.15);
+}
+
+.sheet-resize.is-active .sheet-resize-grip {
+  transform: scaleY(1.4);
+}
+
+/* Screen-reader only helper reused above */
+.sheet-hint {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+}
+
+.update-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 58%);
+  backdrop-filter: blur(5px);
+}
+
+.notice-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
+  display: grid;
+  place-items: center;
+  padding: 1rem;
+  background: rgb(15 23 42 / 45%);
+  backdrop-filter: blur(4px);
+}
+
+.notice-dialog {
+  width: min(100%, 24rem);
+  padding: 1.5rem;
+  border: 1px solid var(--border, #dbe4ed);
+  border-radius: 1rem;
+  background: var(--surface, #fff);
+  color: var(--text, #0f172a);
+  box-shadow: 0 24px 80px rgb(15 23 42 / 30%);
+  text-align: center;
+}
+
+.notice-message {
+  margin: 0 0 1rem;
+  font-size: 15px;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+.paste-area {
+  width: 100%;
+  min-height: 110px;
+  padding: 10px 12px;
+  border: 1px solid var(--ink-200);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+  color: var(--ink-900);
+  font-size: 14px;
+  line-height: 1.5;
+  resize: none;
+  outline: none;
+}
+
+.paste-area:focus {
+  border-color: var(--brand-400);
+  box-shadow: var(--ring);
+}
+
+.update-dialog {
+  width: min(100%, 28rem);
+  padding: 1.5rem;
+  border: 1px solid var(--border, #dbe4ed);
+  border-radius: 1rem;
+  background: var(--surface, #fff);
+  color: var(--text, #0f172a);
+  box-shadow: 0 24px 80px rgb(15 23 42 / 30%);
+}
+
+.update-settings-action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.85rem;
+}
+
+.update-settings-action [role='status'] {
+  flex-basis: 100%;
+}
+
+.update-dialog h2 {
+  margin: 0 0 0.75rem;
+}
+.update-dialog p {
+  line-height: 1.55;
+}
+.update-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  margin-top: 1.25rem;
+}
+
+/* ================================================ rich narrative editor */
+/*
+ * The Report and Conclusion boxes are the only editable rich text on the
+ * sheet. The editor is a `contentEditable` surface so emphasised words keep
+ * the exact type size they will print with; a textarea can only show one size.
+ */
+.rich-text-editor {
+  margin: 0;
+  padding: 5px 8px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: #111111;
+  font-family: var(--font-doc-ar);
+  font-size: var(--cell-font, 16px);
+  line-height: 1.18;
+  text-align: start;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  unicode-bidi: plaintext;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  outline: none;
+  cursor: text;
+}
+
+.rich-text-editor:empty::before {
+  content: attr(data-placeholder);
+  color: rgba(17, 17, 17, 0.24);
+  font-style: italic;
+  pointer-events: none;
+}
+
+.rich-text-editor {
+  position: absolute;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+  z-index: 3;
+  transition:
+    background 0.12s ease,
+    box-shadow 0.12s ease;
+}
+
+.rich-text-editor::-webkit-scrollbar {
+  width: 0;
+  height: 0;
+}
+
+.rich-text-editor:hover {
+  background: rgba(20, 184, 166, 0.06);
+}
+
+.rich-text-editor:focus {
+  background: rgba(20, 184, 166, 0.1);
+  box-shadow: inset 0 0 0 2px rgba(13, 148, 136, 0.45);
+}
+
+/* ============================================ floating editing bar (portal)
+ *
+ * The bar follows the section title being edited ("Report" / "Conclusion") and
+ * never scales with the page. Both rows are single-line, compact flex: every
+ * button owns its own cell, so no control can ever cover another — the dismiss
+ * ✕ included. The grip at the head drags the whole stack anywhere on screen;
+ * the suggestions strip scrolls sideways when the phone is narrow.
+ */
+.editor-float-stack {
+  position: fixed;
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 3px;
+  max-width: calc(100vw - 16px);
+}
+
+.format-toolbar {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 1px;
+  padding: 3px;
+  border: 1px solid var(--ink-200);
+  border-radius: 11px;
+  background: var(--white);
+  box-shadow: var(--shadow-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.format-toolbar::-webkit-scrollbar {
+  height: 0;
+}
+
+.format-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border: none;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--ink-700);
+  font-family: var(--font-doc);
+  font-size: 14px;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.format-button svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The drag grip: pick the whole stack up and park it elsewhere. */
+.format-button.is-drag {
+  flex-basis: 22px;
+  width: 22px;
+  color: var(--ink-400);
+  cursor: grab;
+  touch-action: none;
+}
+
+.format-button.is-drag:active {
+  cursor: grabbing;
+}
+
+.format-button:hover {
+  background: var(--ink-50);
+}
+
+.format-button:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 1px;
+}
+
+.format-button.is-active {
+  background: rgba(13, 148, 136, 0.14);
+  color: var(--brand-700);
+}
+
+.format-button.is-clear {
+  font-size: 12px;
+  color: var(--ink-500);
+}
+
+.format-button.is-shrink .shrink-glyph {
+  font-size: 11px;
+}
+
+.format-button.is-dismiss {
+  color: var(--ink-500);
+}
+
+.format-divider {
+  flex: 0 0 1px;
+  width: 1px;
+  height: 20px;
+  margin: 0 2px;
+  background: var(--ink-100);
+}
+
+/* Learned-word suggestions: one scrollable row directly under the editing bar. */
+.suggestion-bar {
+  display: flex;
+  flex-wrap: nowrap;
+  gap: 3px;
+  padding: 3px;
+  border: 1px solid var(--ink-200);
+  border-radius: 11px;
+  background: var(--white);
+  box-shadow: var(--shadow-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.suggestion-bar::-webkit-scrollbar {
+  height: 0;
+}
+
+.suggestion-chip {
+  max-width: 190px;
+  padding: 5px 11px;
+  border: 1px solid var(--ink-100);
+  border-radius: 999px;
+  background: var(--ink-50);
+  color: var(--ink-700);
+  font-family: var(--font-doc-ar);
+  font-size: 13px;
+  line-height: 1.15;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background 0.12s ease,
+    color 0.12s ease;
+}
+
+.suggestion-chip:hover {
+  background: rgba(13, 148, 136, 0.12);
+  color: var(--brand-700);
+}
+
+.suggestion-chip:focus-visible {
+  outline: 2px solid var(--brand-500);
+  outline-offset: 1px;
+}
+
+/* Invisible anchors over the printed section headings. */
+.sheet-title-anchor {
+  position: absolute;
+  pointer-events: none;
+}
+
+/* Print-only painted page; hidden until `window.print()` opens. */
+.print-sheet {
+  display: none;
+}

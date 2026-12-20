@@ -1,29 +1,32 @@
 import 'dart:async';
+import 'dart:convert';
 
-import 'package:material_ui/material_ui.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
-import 'package:clinic_app/core/offline/offline_providers.dart';
-import 'package:clinic_app/core/offline/offline_store.dart';
+import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/arabic_text.dart';
+import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/echo_import/data/echo_record_mapper.dart';
-import 'package:clinic_app/features/echo_import/data/echo_studio_backup.dart';
+import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
+import 'package:clinic_app/features/echo_import/data/echo_studio_asset_server.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 
+/// Full, locally bundled Echo Report Studio embedded in Patient Register.
+/// Reports live in the WebView's persistent IndexedDB; approved conclusions
+/// are written to the selected patient's offline-first medical record.
 class EchoStudioImportScreen extends ConsumerStatefulWidget {
-  const EchoStudioImportScreen({
-    super.key,
-    required this.patientId,
-  });
+  const EchoStudioImportScreen({super.key, this.patientId});
 
-  final String patientId;
+  final String? patientId;
 
   @override
   ConsumerState<EchoStudioImportScreen> createState() =>
@@ -32,448 +35,389 @@ class EchoStudioImportScreen extends ConsumerStatefulWidget {
 
 class _EchoStudioImportScreenState
     extends ConsumerState<EchoStudioImportScreen> {
-  List<EchoStudioReport> _reports = const [];
-  final Set<String> _selectedIds = {};
-  final Set<String> _locallyImportedIds = {};
-  String? _fileName;
-  String? _errorCode;
-  bool _readingFile = false;
-  bool _importing = false;
+  late final EchoStudioAssetServer _assetServer;
+  Uri? _studioUri;
+  String? _serverError;
+  String? _selectedPatientId;
+  String _patientQuery = '';
+  double _progress = 0;
+  bool _patientSeedSent = false;
+  InAppWebViewController? _webViewController;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_loadLocalImportMarkers());
+    _selectedPatientId = widget.patientId;
+    _assetServer = EchoStudioAssetServer();
+    if (!kIsWeb) unawaited(_startAssetServer());
   }
 
-  Future<void> _loadLocalImportMarkers() async {
+  Future<void> _startAssetServer() async {
     try {
-      final raw = await ref.read(offlineStoreProvider).getJson(
-            OfflineCacheKeys.echoImportsByPatient(widget.patientId),
-          );
-      if (!mounted || raw is! List) return;
-      setState(() {
-        _locallyImportedIds.addAll(raw.whereType<String>());
-      });
-    } catch (_) {
-      // The medical-record cache remains the secondary duplicate check.
-    }
-  }
-
-  Future<void> _rememberLocalImport(String reportId) async {
-    final store = ref.read(offlineStoreProvider);
-    final key = OfflineCacheKeys.echoImportsByPatient(widget.patientId);
-    final raw = await store.getJson(key);
-    final ids = <String>{
-      ..._locallyImportedIds,
-      if (raw is List) ...raw.whereType<String>(),
-      reportId,
-    };
-    await store.putJson(key, ids.toList());
-    if (mounted) setState(() => _locallyImportedIds.add(reportId));
-  }
-
-  Future<void> _chooseFile() async {
-    setState(() {
-      _readingFile = true;
-      _errorCode = null;
-      _reports = const [];
-      _selectedIds.clear();
-      _fileName = null;
-    });
-    try {
-      final result = await FilePicker.platform.pickFiles(
-        type: FileType.custom,
-        allowedExtensions: const ['zip', 'json'],
-        allowMultiple: false,
-        withData: true,
-      );
-      if (result == null || result.files.isEmpty) return;
-      final file = result.files.single;
-      final bytes = file.bytes;
-      if (bytes == null) {
-        throw const EchoStudioImportException('invalid_json');
-      }
-      final parsed = parseEchoStudioImport(bytes, fileName: file.name);
-      if (!mounted) return;
-      setState(() {
-        _fileName = file.name;
-        _reports = parsed;
-        if (parsed.isEmpty) _errorCode = 'no_reports';
-      });
-    } on EchoStudioImportException catch (error) {
-      if (!mounted) return;
-      setState(() => _errorCode = error.code);
-    } catch (_) {
-      if (!mounted) return;
-      setState(() => _errorCode = 'read_failed');
-    } finally {
-      if (mounted) setState(() => _readingFile = false);
-    }
-  }
-
-  List<EchoStudioReport> _sameNameReports(PatientDetails patient) {
-    final target = normalizeEchoPatientName(patient.fullName);
-    if (target.isEmpty) return const [];
-    return _reports
-        .where((report) =>
-            normalizeEchoPatientName(report.patientName) == target)
-        .toList()
-      ..sort((a, b) => b.studyDate.compareTo(a.studyDate));
-  }
-
-  bool _wasImported(List<MedicalRecordSummary> records, String reportId) =>
-      _locallyImportedIds.contains(reportId) ||
-      records.any((record) =>
-          recordHasEchoStudioImport(record.notes, reportId));
-
-  Future<bool> _confirmImport({
-    required PatientDetails patient,
-    required List<EchoStudioReport> reports,
-  }) async {
-    var verified = false;
-    final accepted = await showDialog<bool>(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: Text(echoImportConfirmTitle),
-          content: SizedBox(
-            width: 560,
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    echoTargetPatient,
-                    style: Theme.of(context).textTheme.titleSmall,
-                  ),
-                  const SizedBox(height: 8),
-                  Text(patient.fullName),
-                  Text('$phoneLabel: ${patient.phone}'),
-                  const SizedBox(height: 4),
-                  Text(
-                    '$echoStablePatientId: ${patient.id}',
-                    style: Theme.of(context).textTheme.bodySmall,
-                    textDirection: TextDirection.ltr,
-                  ),
-                  const Divider(height: 24),
-                  for (final report in reports) ...[
-                    Text(
-                      '${formatDate(report.studyDate)} · $echoSourcePatient: ${report.patientName}',
-                      style: Theme.of(context).textTheme.titleSmall,
-                    ),
-                    if (report.age.isNotEmpty)
-                      Text('$echoSourceAge: ${report.age}'),
-                    if (report.fileNumber.isNotEmpty)
-                      Text('$echoSourceFileNumber: ${report.fileNumber}'),
-                    const SizedBox(height: 4),
-                    Text('$echoConclusionLabel: ${report.conclusion}'),
-                    const SizedBox(height: 12),
-                  ],
-                  Text(
-                    echoIdentityNotice,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).colorScheme.error,
-                        ),
-                  ),
-                  const SizedBox(height: 8),
-                  CheckboxListTile(
-                    contentPadding: EdgeInsets.zero,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    value: verified,
-                    title: Text(echoConfirmIdentity),
-                    onChanged: (value) =>
-                        setDialogState(() => verified = value ?? false),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(cancel),
-            ),
-            FilledButton(
-              onPressed: verified
-                  ? () => Navigator.of(dialogContext).pop(true)
-                  : null,
-              child: Text(echoImportConfirmAction),
-            ),
-          ],
-        ),
-      ),
-    );
-    return accepted == true;
-  }
-
-  Future<void> _importSelected(
-    PatientDetails patient,
-    List<EchoStudioReport> selected,
-    List<MedicalRecordSummary> existingRecords,
-  ) async {
-    if (selected.isEmpty || _importing) return;
-    final fresh = selected
-        .where((report) => !_wasImported(existingRecords, report.id))
-        .toList();
-    if (fresh.isEmpty) {
-      setState(() => _errorCode = 'all_already_imported');
-      return;
-    }
-
-    final confirmed = await _confirmImport(
-      patient: patient,
-      reports: fresh,
-    );
-    if (!confirmed || !mounted) return;
-
-    setState(() {
-      _importing = true;
-      _errorCode = null;
-    });
-    var imported = 0;
-    try {
-      for (final report in fresh) {
-        await ref.read(recordsRepositoryProvider).save(
-              echoReportToMedicalRecordDraft(
-                report: report,
-                patientId: patient.id,
-              ),
-            );
-        imported++;
-        await _rememberLocalImport(report.id);
-      }
-      ref.invalidate(patientRecordsProvider(patient.id));
-      ref.invalidate(patientRecordsForEchoImportProvider(patient.id));
-      if (!mounted) return;
-      setState(() => _selectedIds.clear());
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(echoImportSuccess(imported))),
-      );
-      context.pop();
-    } catch (_) {
-      ref.invalidate(patientRecordsProvider(patient.id));
-      ref.invalidate(patientRecordsForEchoImportProvider(patient.id));
-      if (!mounted) return;
-      setState(() => _errorCode = 'save_failed');
-      if (imported > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(echoImportSuccess(imported))),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _importing = false);
+      final uri = await _assetServer.start();
+      if (mounted) setState(() => _studioUri = uri);
+    } catch (error) {
+      if (mounted) setState(() => _serverError = error.toString());
     }
   }
 
   @override
-  Widget build(BuildContext context) {
-    final patientAsync = ref.watch(patientDetailsProvider(widget.patientId));
-    final recordsAsync =
-        ref.watch(patientRecordsForEchoImportProvider(widget.patientId));
+  void dispose() {
+    unawaited(_assetServer.close());
+    super.dispose();
+  }
 
+  String _nameKey(String value) =>
+      normalizeArabic(value).replaceAll(RegExp(r'\s+'), ' ').trim();
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Map<String, dynamic>? _reportFromBridge(List<dynamic> args) {
+    if (args.isEmpty) return null;
+    final value = args.first;
+    if (value is Map) {
+      try {
+        return Map<String, dynamic>.from(value);
+      } catch (_) {
+        return null;
+      }
+    }
+    if (value is String) {
+      try {
+        final decoded = jsonDecode(value);
+        if (decoded is Map) return Map<String, dynamic>.from(decoded);
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  Future<dynamic> _onReportFound(List<dynamic> args) async {
+    final raw = _reportFromBridge(args);
+    if (raw == null) return {'ok': false, 'reason': 'invalid_report'};
+    await _reviewAndSave(EchoReportPayload.tryParse(raw), raw, existingArchive: true);
+    return {'ok': true};
+  }
+
+  Future<dynamic> _onReportSaved(List<dynamic> args) async {
+    final raw = _reportFromBridge(args);
+    if (raw == null) return {'ok': false, 'reason': 'invalid_report'};
+    await _reviewAndSave(EchoReportPayload.tryParse(raw), raw, existingArchive: false);
+    return {'ok': true};
+  }
+
+  Future<void> _reviewAndSave(
+    EchoReportPayload? payload,
+    Map<String, dynamic> raw, {
+    required bool existingArchive,
+  }) async {
+    final patientId = _selectedPatientId;
+    if (payload == null || patientId == null) {
+      _showMessage(echoImportFailure);
+      return;
+    }
+
+    final patient = await ref.read(patientDetailsProvider(patientId).future);
+    if (!mounted || patient == null) return;
+    if (_nameKey(payload.patientName) != _nameKey(patient.fullName)) {
+      _showMessage(echoNoMatchingName);
+      return;
+    }
+    if (payload.conclusion.isEmpty) {
+      if (!existingArchive) _showMessage(echoNoConclusion);
+      return;
+    }
+
+    final records = await ref.read(patientRecordsForEchoImportProvider(patientId).future);
+    MedicalRecordSummary? existing;
+    final marker = echoStudioImportMarker(payload.id);
+    for (final record in records) {
+      if (record.notes?.split('\n').any((line) => line.trim() == marker) ?? false) {
+        existing = record;
+        break;
+      }
+    }
+    if (!mounted) return;
+
+    final choice = await showDialog<_EchoReportChoice>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(existingArchive ? echoImportTitle : echoImportConfirmTitle),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('$echoTargetPatient: ${patient.fullName}'),
+              const SizedBox(height: 6),
+              Text('$echoStablePatientId: ${patient.id}'),
+              const SizedBox(height: 6),
+              Text('$echoSourcePatient: ${payload.patientName}'),
+              Text('$echoSourceAge: ${payload.age.isEmpty ? '—' : payload.age}'),
+              Text('$echoSourceFileNumber: ${payload.fileNumber.isEmpty ? '—' : payload.fileNumber}'),
+              Text('$echoStudyDateLabel: ${formatDate(payload.studyDate)}'),
+              const SizedBox(height: 12),
+              Text('$echoConclusionLabel:'),
+              const SizedBox(height: 4),
+              SelectableText(payload.conclusion),
+              if (existing != null) ...[
+                const SizedBox(height: 12),
+                Text(echoAlreadyImported),
+              ],
+              const SizedBox(height: 12),
+              Text(echoIdentityNotice),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(_EchoReportChoice.cancel),
+            child: Text(cancel),
+          ),
+          if (existingArchive)
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(_EchoReportChoice.open),
+              child: Text(echoOpenReport),
+            ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(_EchoReportChoice.save),
+            child: Text(existing == null ? echoImportConfirmAction : echoUpdateImported),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted || choice == null || choice == _EchoReportChoice.cancel) return;
+    if (choice == _EchoReportChoice.open) {
+      final reportId = raw['id'];
+      if (reportId is String) {
+        await _webViewController?.evaluateJavascript(
+          source: "window.dispatchEvent(new CustomEvent('patient-register-open-report', {detail: {reportId: ${jsonEncode(reportId)}}}));",
+        );
+      }
+      return;
+    }
+
+    try {
+      final draft = echoReportToMedicalRecordDraft(
+        report: payload,
+        patientId: patientId,
+        existing: existing,
+      );
+      await ref.read(recordsRepositoryProvider).save(draft);
+      ref.invalidate(patientRecordsProvider(patientId));
+      ref.invalidate(patientRecordsForEchoImportProvider(patientId));
+      _showMessage(existing == null ? echoImportSuccess(1) : echoImportUpdatedSuccess);
+    } catch (error) {
+      _showMessage(mapErrorToArabic(error));
+    }
+  }
+
+  void _sendPatientContext(InAppWebViewController controller, PatientDetails patient) {
+    if (_patientSeedSent) return;
+    _patientSeedSent = true;
+    final age = yearsBetween(patient.dateOfBirth)?.toString() ?? '';
+    final today = todayInBaghdad();
+    final contextJson = jsonEncode({
+      'patientId': patient.id,
+      'patient': {
+        'name': patient.fullName,
+        'age': age,
+        'studyDate': '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}',
+        'fileNumber': '',
+      },
+    });
+    unawaited(controller.evaluateJavascript(
+      source: "window.dispatchEvent(new CustomEvent('patient-register-context', {detail: $contextJson}));",
+    ));
+  }
+
+  Widget _patientChooser() {
+    final results = ref.watch(patientsSearchProvider(_patientQuery));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+          child: Text(echoImportTitle, style: Theme.of(context).textTheme.titleLarge),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TextField(
+            onChanged: (value) => setState(() => _patientQuery = value),
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              labelText: patientSearchLabel,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: results.when(
+            loading: () => const SectionLoading(),
+            error: (error, _) => SectionError(
+              message: mapErrorToArabic(error),
+              onRetry: () => ref.invalidate(patientsSearchProvider(_patientQuery)),
+            ),
+            data: (patients) => patients.isEmpty
+                ? Center(child: Text(echoNoPatientMatches))
+                : ListView.builder(
+                    itemCount: patients.length,
+                    itemBuilder: (context, index) {
+                      final patient = patients[index];
+                      return ListTile(
+                        leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+                        title: Text(patient.fullName),
+                        subtitle: Text(patient.phone),
+                        trailing: const Icon(Icons.chevron_right),
+                        onTap: () => setState(() {
+                          _selectedPatientId = patient.id;
+                          _patientSeedSent = false;
+                        }),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _studioForPatient(PatientDetails patient) {
+    final uri = _studioUri;
+    if (uri == null) {
+      if (_serverError != null) {
+        return Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(echoStudioStartFailure),
+                const SizedBox(height: 8),
+                Text(_serverError!, textAlign: TextAlign.center),
+                const SizedBox(height: 12),
+                FilledButton(onPressed: () => unawaited(_startAssetServer()), child: Text(retry)),
+              ],
+            ),
+          ),
+        );
+      }
+      return const SectionLoading();
+    }
+
+    return Column(
+      children: [
+        Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            child: Row(
+              children: [
+                if (widget.patientId == null)
+                  IconButton(
+                    tooltip: echoChangePatient,
+                    onPressed: () => setState(() {
+                      _selectedPatientId = null;
+                      _patientSeedSent = false;
+                      _webViewController = null;
+                    }),
+                    icon: const Icon(Icons.person_search_outlined),
+                  ),
+                Expanded(
+                  child: Text(
+                    '${echoEmbeddedSection}: ${patient.fullName}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.titleSmall,
+                  ),
+                ),
+                if (_progress < 1)
+                  SizedBox(
+                    width: 72,
+                    child: LinearProgressIndicator(value: _progress == 0 ? null : _progress),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: InAppWebView(
+            key: ValueKey(patient.id),
+            initialUrlRequest: URLRequest(url: WebUri(uri.toString())),
+            initialSettings: InAppWebViewSettings(
+              javaScriptEnabled: true,
+              javaScriptCanOpenWindowsAutomatically: false,
+              supportMultipleWindows: false,
+              allowFileAccess: false,
+              allowContentAccess: false,
+              allowFileAccessFromFileURLs: false,
+              allowUniversalAccessFromFileURLs: false,
+              thirdPartyCookiesEnabled: false,
+              cacheEnabled: true,
+              useShouldOverrideUrlLoading: true,
+            ),
+            onWebViewCreated: (controller) {
+              _webViewController = controller;
+              controller.addJavaScriptHandler(
+                handlerName: 'echoReportFound',
+                callback: _onReportFound,
+              );
+              controller.addJavaScriptHandler(
+                handlerName: 'echoReportSaved',
+                callback: _onReportSaved,
+              );
+            },
+            shouldOverrideUrlLoading: (_, action) async {
+              final target = action.request.url;
+              if (target == null ||
+                  target.scheme != uri.scheme ||
+                  target.host != uri.host ||
+                  target.port != uri.port) {
+                return NavigationActionPolicy.CANCEL;
+              }
+              return NavigationActionPolicy.ALLOW;
+            },
+            onLoadStop: (controller, _) => _sendPatientContext(controller, patient),
+            onProgressChanged: (_, progress) {
+              if (mounted) setState(() => _progress = progress / 100);
+            },
+            onReceivedError: (_, request, error) {
+              if (request.isForMainFrame == true) {
+                _showMessage('$echoStudioLoadFailure: ${error.description}');
+              }
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (kIsWeb) return Center(child: Text(echoStudioRequiresNative));
+    final patientId = _selectedPatientId;
+    if (patientId == null) return _patientChooser();
+
+    final patientAsync = ref.watch(patientDetailsProvider(patientId));
     return patientAsync.when(
       loading: () => const SectionLoading(),
       error: (error, _) => SectionError(
-        error: error,
-        onRetry: () => ref.invalidate(patientDetailsProvider(widget.patientId)),
+        message: mapErrorToArabic(error),
+        onRetry: () => ref.invalidate(patientDetailsProvider(patientId)),
       ),
       data: (patient) {
-        if (patient == null) return EmptyBox(text: notFound);
-        final records = recordsAsync.whenOrNull(data: (value) => value) ??
-            const <MedicalRecordSummary>[];
-        final recordsReady = recordsAsync.hasValue && !recordsAsync.isLoading;
-        final sameNameReports = _sameNameReports(patient);
-        final matching = sameNameReports
-            .where((report) => report.hasConclusion)
-            .toList();
-        final selectable = matching
-            .where((report) => !_wasImported(records, report.id))
-            .toList();
-        final selected = selectable
-            .where((report) => _selectedIds.contains(report.id))
-            .toList();
-
-        return Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      const BackButton(),
-                      Expanded(
-                        child: Text(
-                          echoImportTitle,
-                          style: Theme.of(context).textTheme.headlineSmall,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Text(echoImportHelp),
-                  const SizedBox(height: 12),
-                  Card(
-                    child: ListTile(
-                      leading: const Icon(Icons.person_outline),
-                      title: Text(patient.fullName),
-                      subtitle: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('$phoneLabel: ${patient.phone}'),
-                          Text(
-                            '$echoStablePatientId: ${patient.id}',
-                            textDirection: TextDirection.ltr,
-                          ),
-                        ],
-                      ),
-                      isThreeLine: true,
-                    ),
-                  ),
-                  FilledButton.icon(
-                    onPressed: _readingFile || _importing ? null : _chooseFile,
-                    icon: _readingFile
-                        ? const SizedBox.square(
-                            dimension: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.file_open_outlined),
-                    label: Text(echoChooseFile),
-                  ),
-                  if (_fileName != null) ...[
-                    const SizedBox(height: 6),
-                    Text('$_fileName · ${echoReportCount(_reports.length)}'),
-                  ],
-                  if (_errorCode != null) ...[
-                    const SizedBox(height: 8),
-                    Text(
-                      _errorCode == 'all_already_imported'
-                          ? echoImportDuplicate
-                          : echoImportFileError(_errorCode!),
-                      style: TextStyle(color: Theme.of(context).colorScheme.error),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            Expanded(
-              child: _fileName == null
-                  ? EmptyBox(text: echoChooseFile)
-                  : matching.isEmpty
-                      ? EmptyBox(
-                          text: _reports.isEmpty
-                              ? echoNoReports
-                              : sameNameReports.isNotEmpty
-                                  ? echoNoConclusion
-                                  : echoNoMatchingName,
-                        )
-                      : recordsAsync.hasError
-                          ? SectionError(
-                              error: recordsAsync.error!,
-                              onRetry: () => ref.invalidate(
-                                patientRecordsForEchoImportProvider(
-                                  widget.patientId,
-                                ),
-                              ),
-                            )
-                          : !recordsReady
-                              ? const SectionLoading()
-                              : ListView(
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
-                              children: [
-                                for (final report in matching)
-                                  _reportTile(
-                                    report,
-                                    alreadyImported:
-                                        _wasImported(records, report.id),
-                                    selected:
-                                        _selectedIds.contains(report.id),
-                                    onChanged: report.hasConclusion &&
-                                            !_wasImported(records, report.id) &&
-                                            !_importing
-                                        ? (value) => setState(() {
-                                              if (value == true) {
-                                                _selectedIds.add(report.id);
-                                              } else {
-                                                _selectedIds.remove(report.id);
-                                              }
-                                            })
-                                        : null,
-                                  ),
-                              ],
-                            ),
-            ),
-            if (selected.isNotEmpty)
-              SafeArea(
-                top: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: FilledButton.icon(
-                      onPressed: _importing
-                          ? null
-                          : () => _importSelected(patient, selected, records),
-                      icon: _importing
-                          ? const SizedBox.square(
-                              dimension: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.move_to_inbox_outlined),
-                      label: Text(echoImportSelectedCount(selected.length)),
-                    ),
-                  ),
-                ),
-              ),
-          ],
-        );
+        if (patient == null) return Center(child: Text(notFound));
+        return _studioForPatient(patient);
       },
     );
   }
-
-  Widget _reportTile(
-    EchoStudioReport report, {
-    required bool alreadyImported,
-    required bool selected,
-    required ValueChanged<bool?>? onChanged,
-  }) {
-    final meta = <String>[
-      '$echoSourcePatient: ${report.patientName}',
-      if (report.age.isNotEmpty) '$echoSourceAge: ${report.age}',
-      if (report.fileNumber.isNotEmpty)
-        '$echoSourceFileNumber: ${report.fileNumber}',
-    ].join(' · ');
-    return Card(
-      child: CheckboxListTile(
-        value: selected,
-        onChanged: onChanged,
-        controlAffinity: ListTileControlAffinity.leading,
-        title: Text(formatDate(report.studyDate)),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(meta),
-            const SizedBox(height: 4),
-            Text(
-              report.hasConclusion
-                  ? '$echoConclusionLabel: ${report.conclusion}'
-                  : echoNoConclusion,
-              maxLines: 5,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-        secondary: alreadyImported
-            ? Tooltip(
-                message: echoAlreadyImported,
-                child: const Icon(Icons.check_circle, color: Colors.green),
-              )
-            : const Icon(Icons.description_outlined),
-      ),
-    );
-  }
 }
+
+enum _EchoReportChoice { cancel, open, save }

@@ -1,15 +1,39 @@
-import 'package:clinic_app/features/echo_import/data/echo_studio_backup.dart';
+import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 
-/// Build a new medical-record draft bound to the already-selected patient UUID.
-/// Name matching is only used to filter candidates; it is never the persisted FK.
+String echoStudioImportMarker(String reportId) =>
+    '[echo-report-studio:$reportId]';
+
+/// Maps an Echo Studio report onto the selected Patient Register UUID.
+/// The patient name is checked before this mapper is called; it is not used as
+/// the persisted relationship key.
 MedicalRecordDraft echoReportToMedicalRecordDraft({
-  required EchoStudioReport report,
+  required EchoReportPayload report,
   required String patientId,
-}) =>
-    MedicalRecordDraft(
-      patientId: patientId,
-      visitDate: report.studyDate,
-      echo: report.conclusion.trim(),
-      notes: echoStudioImportMarker(report.id),
-    );
+  MedicalRecordSummary? existing,
+}) {
+  final marker = echoStudioImportMarker(report.id);
+  final oldNotes = existing?.notes?.trim() ?? '';
+  final notes = oldNotes.contains(marker)
+      ? oldNotes
+      : [if (oldNotes.isNotEmpty) oldNotes, marker].join('\n');
+
+  return MedicalRecordDraft(
+    id: existing?.id,
+    patientId: patientId,
+    visitDate: report.studyDate,
+    complaint: existing?.complaint,
+    pmh: existing?.pmh,
+    ph: existing?.ph,
+    ecg: existing?.ecg,
+    echo: report.conclusion,
+    cathReport: existing?.cathReport,
+    labTests: existing?.labTests,
+    diagnosis: existing?.diagnosis,
+    followUpDate: existing?.followUpDate,
+    diseaseType: existing?.diseaseType,
+    diagnosisDate: existing?.diagnosisDate,
+    illnessDuration: existing?.illnessDuration,
+    notes: notes,
+  );
+}
