@@ -108,6 +108,35 @@ class FakeAppointmentsRepository implements AppointmentsRepository {
   }
 
   @override
+  Future<void> update(AppointmentDraft draft) async {
+    if (draft.appointmentTime
+        .isBefore(DateTime.now().subtract(const Duration(minutes: 5)))) {
+      throw const FormatException('appointment_in_past');
+    }
+    for (final r in _rows) {
+      if (r.id == draft.id) continue;
+      final active = r.status == 'scheduled' || r.status == 'confirmed';
+      if (active &&
+          r.time.isBefore(draft.endsAt) &&
+          draft.appointmentTime.isBefore(r.ends)) {
+        throw const FormatException('conflict');
+      }
+    }
+    final index = _rows.indexWhere((r) => r.id == draft.id);
+    if (index < 0) throw const FormatException('not_found');
+    _rows[index] = _Row(
+      id: draft.id!,
+      patientId: _rows[index].patientId,
+      patientName: _rows[index].patientName,
+      patientPhone: _rows[index].patientPhone,
+      time: draft.appointmentTime,
+      ends: draft.endsAt,
+      status: _rows[index].status,
+      notes: draft.notes,
+    );
+  }
+
+  @override
   Future<void> delete(String id) async {
     _rows.removeWhere((row) => row.id == id);
   }

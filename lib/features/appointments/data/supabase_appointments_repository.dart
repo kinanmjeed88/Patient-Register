@@ -65,6 +65,18 @@ class SupabaseAppointmentsRepository implements AppointmentsRepository {
   }
 
   @override
+  Future<void> update(AppointmentDraft draft) async {
+    await _db
+        .from('appointments')
+        .update({
+          'appointment_time': draft.appointmentTime.toUtc().toIso8601String(),
+          'ends_at': draft.endsAt.toUtc().toIso8601String(),
+          'notes': draft.notes?.trim(),
+        })
+        .eq('id', draft.id!);
+  }
+
+  @override
   Future<void> delete(String id) async {
     await _db.from('appointments').delete().eq('id', id);
   }

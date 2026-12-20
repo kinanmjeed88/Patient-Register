@@ -48,6 +48,27 @@ String treatmentRowText(DrugItem item) {
   return '${item.name}${note.isEmpty ? '' : ' — $note'}';
 }
 
+/// True when [s] contains Arabic script. The pdf engine reverses RTL runs
+/// inside mixed-direction text, so every printed run must be single-
+/// direction and carry its own text direction.
+bool isArabicText(String s) => RegExp(r'[\u0600-\u06FF]').hasMatch(s);
+
+/// The treatment line split into single-direction runs, in RTL reading
+/// order (name first — em dash — note), so the pdf renders each run with
+/// its own direction instead of reversing the Arabic run.
+List<(String, bool)> treatmentRuns(DrugItem item) {
+  final note = item.displayNote;
+  final runs = <(String, bool)>[
+    (item.name, isArabicText(item.name)),
+  ];
+  if (note.isNotEmpty) {
+    runs
+      ..add((' — ', false))
+      ..add((note, isArabicText(note)));
+  }
+  return runs;
+}
+
 /// `label: value` line of the record rows (empty value keeps the label).
 String fieldLineText(String label, String? value) =>
     '$label: ${value == null ? '' : value.trim()}';

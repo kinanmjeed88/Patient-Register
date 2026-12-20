@@ -18,7 +18,10 @@ import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 /// The DB rejects past times and overlapping slots; both are surfaced in
 /// Arabic through [mapErrorToArabic].
 class AppointmentFormScreen extends ConsumerStatefulWidget {
-  const AppointmentFormScreen({super.key});
+  const AppointmentFormScreen({super.key, this.existing});
+
+  /// Non-null when editing an existing appointment (time + notes).
+  final AppointmentDetails? existing;
 
   @override
   ConsumerState<AppointmentFormScreen> createState() =>
@@ -37,6 +40,25 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
   TimeOfDay? _time;
   bool _saving = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existing;
+    if (existing != null) {
+      _patient = PatientSummary(
+        id: existing.patientId,
+        fullName: existing.patientName,
+        phone: existing.patientPhone,
+      );
+      final local = toBaghdad(existing.appointmentTime);
+      _date = DateTime(local.year, local.month, local.day);
+      _time = TimeOfDay(hour: local.hour, minute: local.minute);
+      _duration.text =
+          '${existing.endsAt.difference(existing.appointmentTime).inMinutes}';
+      _notes.text = existing.notes ?? '';
+    }
+  }
 
   @override
   void dispose() {
@@ -107,14 +129,27 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
 
     setState(() => _saving = true);
     try {
-      await ref.read(appointmentsRepositoryProvider).create(
-            AppointmentDraft(
-              patientId: _patient!.id,
-              appointmentTime: appointmentTime,
-              durationMinutes: duration,
-              notes: _notes.text,
-            ),
-          );
+      final existing = widget.existing;
+      if (existing != null) {
+        await ref.read(appointmentsRepositoryProvider).update(
+              AppointmentDraft(
+                id: existing.id,
+                patientId: existing.patientId,
+                appointmentTime: appointmentTime,
+                durationMinutes: duration,
+                notes: _notes.text,
+              ),
+            );
+      } else {
+        await ref.read(appointmentsRepositoryProvider).create(
+              AppointmentDraft(
+                patientId: _patient!.id,
+                appointmentTime: appointmentTime,
+                durationMinutes: duration,
+                notes: _notes.text,
+              ),
+            );
+      }
 
       ref.read(appointmentsVersionProvider.notifier).state += 1;
       ref.invalidate(dashboardStatsProvider);
@@ -141,7 +176,7 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
           shrinkWrap: true,
           children: [
             Text(
-              newAppointment,
+              widget.existing == null ? newAppointment : appointmentEditTitle,
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 16),

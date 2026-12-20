@@ -41,6 +41,27 @@ class FakePrescriptionsRepository implements PrescriptionsRepository {
   }
 
   @override
+  Future<PrescriptionSummary> update(PrescriptionDraft draft) async {
+    final rows = _byPatient.putIfAbsent(draft.patientId, () => []);
+    final index = rows.indexWhere((row) => row.id == draft.id);
+    final updated = PrescriptionSummary(
+      id: draft.id!,
+      rxNumber: index >= 0 ? rows[index].rxNumber : 1,
+      items: draft.items,
+      visitDate: draft.visitDate,
+      medicalRecordId: draft.medicalRecordId,
+      notes: draft.notes,
+      reviewAfter: draft.reviewAfter,
+    );
+    if (index >= 0) {
+      rows[index] = updated;
+    } else {
+      rows.add(updated);
+    }
+    return updated;
+  }
+
+  @override
   Future<void> delete(String id, {required String patientId}) async {
     _byPatient[patientId]?.removeWhere((row) => row.id == id);
   }

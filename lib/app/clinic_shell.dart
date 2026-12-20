@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/settings.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
@@ -179,7 +180,7 @@ class ClinicShell extends ConsumerWidget {
               ],
             ),
             const VerticalDivider(width: 1),
-            Expanded(child: child),
+            Expanded(child: CenteredContent(child: child)),
           ],
         ),
       );
@@ -187,7 +188,7 @@ class ClinicShell extends ConsumerWidget {
 
     return Scaffold(
       appBar: appBar,
-      body: child,
+      body: CenteredContent(child: child),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
         onDestinationSelected: (i) => _go(context, i),

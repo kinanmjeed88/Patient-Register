@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/age.dart';
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -107,7 +109,9 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             ? null
             : prescription.reviewAfter;
 
-    return ListView(
+    return CenteredContent(
+      maxWidth: kDetailMaxWidth,
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(
@@ -157,6 +161,15 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
+          onPressed: () => context.push(
+            '/patients/$patientId/prescriptions/${prescription.id}/edit',
+            extra: prescription,
+          ),
+          icon: const Icon(Icons.edit_outlined),
+          label: Text(editAction),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
           onPressed: () => _delete(context, ref),
           icon: const Icon(Icons.delete_outline),
           label: Text(deletePrescription),
@@ -171,6 +184,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
       ],
+    ),
     );
   }
 }

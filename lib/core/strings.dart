@@ -129,6 +129,11 @@ String get deletePrescriptionConfirm => tr(
       'هل تريد حذف هذه الوصفة نهائياً؟ لا يمكن التراجع.',
       'Delete this prescription permanently? This cannot be undone.',
     );
+
+/// Generic «تعديل» action label.
+String get editAction => tr('تعديل', 'Edit');
+String get appointmentEditTitle => tr('تعديل الموعد', 'Edit appointment');
+String get prescriptionEditTitle => tr('تعديل الوصفة', 'Edit prescription');
 String get visitDateLabel => tr('تاريخ الزيارة', 'Visit date');
 String get complaintLabel => tr('الشكوى', 'Complaint');
 String get diagnosisLabel => tr('التشخيص', 'Diagnosis');
@@ -324,6 +329,8 @@ String opKindLabel(String kind) {
       return tr('تغيير حالة موعد', 'Appointment status change');
     case OfflineOpKinds.appointmentDelete:
       return tr('حذف موعد', 'Appointment delete');
+    case OfflineOpKinds.appointmentUpdate:
+      return tr('تعديل موعد', 'Appointment update');
     case OfflineOpKinds.reminderAck:
       return tr('تأكيد تذكير', 'Reminder acknowledgement');
     case OfflineOpKinds.remindersAckAll:
@@ -336,6 +343,8 @@ String opKindLabel(String kind) {
       return tr('إنشاء وصفة', 'Prescription create');
     case OfflineOpKinds.prescriptionDelete:
       return tr('حذف وصفة', 'Prescription delete');
+    case OfflineOpKinds.prescriptionUpdate:
+      return tr('تعديل وصفة', 'Prescription update');
     case OfflineOpKinds.vitalsSave:
       return tr('حفظ فعاليات حيوية', 'Vitals save');
     case OfflineOpKinds.suggestionRecord:

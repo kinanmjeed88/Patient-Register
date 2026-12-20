@@ -82,6 +82,40 @@ class OfflinePrescriptionsRepository implements PrescriptionsRepository {
   }
 
   @override
+  Future<PrescriptionSummary> update(PrescriptionDraft draft) async {
+    final before = await cacheSnapshot(
+        _store, [OfflineCacheKeys.rxByPatient(draft.patientId)]);
+    final rows = await _rows(draft.patientId);
+    var rxNumber = 1;
+    for (final row in rows) {
+      if (row['id'] == draft.id) {
+        rxNumber = (row['rx_number'] as num?)?.toInt() ?? 1;
+      }
+    }
+    final updated = PrescriptionSummary(
+      id: draft.id!,
+      rxNumber: rxNumber,
+      items: draft.items,
+      visitDate: draft.visitDate,
+      medicalRecordId: draft.medicalRecordId,
+      notes: draft.notes,
+      reviewAfter: draft.reviewAfter,
+    );
+    rows.removeWhere((row) => row['id'] == draft.id);
+    rows.add(updated.toJson());
+    await _store.putJson(OfflineCacheKeys.rxByPatient(draft.patientId), rows);
+
+    final result = await _engine.enqueue(PendingOp(
+      id: newUuidV4(),
+      kind: OfflineOpKinds.prescriptionUpdate,
+      payload: {'draft': draft.toJson()},
+      createdAt: DateTime.now().toUtc(),
+    ));
+    await throwIfRejected(result, _store, before);
+    return updated;
+  }
+
+  @override
   Future<void> delete(String id, {required String patientId}) async {
     final before =
         await cacheSnapshot(_store, [OfflineCacheKeys.rxByPatient(patientId)]);

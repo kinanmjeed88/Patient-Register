@@ -92,6 +92,18 @@ jobs:
         shell: bash
         run: flutter create --org com.clinic --project-name clinic_app --platforms=windows .
 
+      # Desktop polish (same template-generated files every build): the
+      # window title shows the product name, not the project id, and the
+      # default window is a bit taller for organized content.
+      - name: Polish desktop window title and default size
+        shell: bash
+        run: |
+          sed -i 's/L"clinic_app"/L"Doctor Clinic App"/' windows/runner/main.cpp
+          sed -i '/IDS_APP_TITLE/s/"clinic_app"/"Doctor Clinic App"/' windows/runner/Runner.rc
+          sed -i 's/Size(1280, 720)/Size(1280, 800)/' windows/runner/main.cpp
+          echo '--- window config after polish ---'
+          grep -n 'Create(\|IDS_APP_TITLE' windows/runner/main.cpp windows/runner/Runner.rc | head -6
+
       - name: Remove template widget test
         shell: bash
         run: rm -f test/widget_test.dart
@@ -110,9 +122,24 @@ jobs:
         shell: bash
         run: flutter build windows --release --dart-define-from-file=env.json
 
+      - name: Build Windows installer (Inno Setup)
+        shell: bash
+        run: |
+          ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
+          [ -f "$ISCC" ] || ISCC="/c/Program Files/Inno Setup 6/ISCC.exe"
+          "$ISCC" packaging/windows_setup.iss
+          ls -la dist/
+
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
         with:
           name: clinic_app-windows-x64
           path: build/windows/x64/runner/Release
+          if-no-files-found: error
+
+      - name: Upload Windows installer artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic_app-windows-setup
+          path: dist/clinic_app-windows-setup.exe
           if-no-files-found: error

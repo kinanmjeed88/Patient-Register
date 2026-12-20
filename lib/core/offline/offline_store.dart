@@ -12,12 +12,14 @@ abstract final class OfflineOpKinds {
   static const String patientDelete = 'patient_delete';
   static const String appointmentCreate = 'appointment_create';
   static const String appointmentStatus = 'appointment_status';
+  static const String appointmentUpdate = 'appointment_update';
   static const String appointmentDelete = 'appointment_delete';
   static const String reminderAck = 'reminder_ack';
   static const String remindersAckAll = 'reminders_ack_all';
   static const String recordSave = 'record_save';
   static const String recordDelete = 'record_delete';
   static const String prescriptionCreate = 'prescription_create';
+  static const String prescriptionUpdate = 'prescription_update';
   static const String prescriptionDelete = 'prescription_delete';
   static const String vitalsSave = 'vitals_save';
   static const String suggestionRecord = 'suggestion_record';

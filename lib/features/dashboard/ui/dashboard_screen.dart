@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import '../../../core/errors.dart';
+import '../../../core/layout.dart';
 import '../../../core/offline/offline_providers.dart';
 import '../../../core/strings.dart';
 import '../../../core/time.dart';
@@ -221,7 +222,7 @@ class _StatsGrid extends StatelessWidget {
           (statsYearPatients, stats.yearPatients),
         ];
         return GridView.count(
-          crossAxisCount: 2,
+          crossAxisCount: statsColumns(context),
           shrinkWrap: true,
           physics: const NeverScrollableScrollPhysics(),
           mainAxisSpacing: 12,

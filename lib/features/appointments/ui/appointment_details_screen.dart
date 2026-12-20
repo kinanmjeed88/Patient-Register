@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
@@ -120,7 +121,9 @@ class AppointmentDetailsScreen extends ConsumerWidget {
                 ? _confirmedActions
                 : const <String, String>{};
 
-        return ListView(
+        return CenteredContent(
+          maxWidth: kDetailMaxWidth,
+          child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Text(
@@ -138,6 +141,18 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               child: Chip(label: Text(statusLabel(details.status))),
             ),
             const SizedBox(height: 12),
+            if (!details.isClosed &&
+                details.appointmentTime.isAfter(DateTime.now())) ...[
+              OutlinedButton.icon(
+                onPressed: () => context.push(
+                  '/appointments/${details.id}/edit',
+                  extra: details,
+                ),
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(editAction),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton.icon(
               onPressed: () => _delete(context, ref),
               icon: const Icon(Icons.delete_outline),
@@ -195,6 +210,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               ),
             ],
           ],
+        ),
         );
       },
     );

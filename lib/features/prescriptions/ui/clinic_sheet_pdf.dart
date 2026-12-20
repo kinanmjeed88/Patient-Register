@@ -14,11 +14,11 @@ import 'package:clinic_app/features/records/data/records_repository.dart';
 
 // ── Sheet typography (user 2026-12-20: body 12, bigger bold headings) ─────
 const double _body = 12;
-const double _doctorSize = 21;
-const double _clinicSize = 13;
-const double _sectionSize = 14;
-const double _reviewSize = 15;
-const double _footerSize = 14;
+const double _doctorSize = 20;
+const double _clinicSize = 12;
+const double _sectionSize = 13;
+const double _reviewSize = 14;
+const double _footerSize = 13;
 
 // ── Palette (image design 2026-12-20) ────────────────────────────────────
 final PdfColor _deepBlue = PdfColor.fromHex('#0D47A1');
@@ -28,11 +28,13 @@ final PdfColor _boxFill = PdfColor.fromHex('#F3F9FE');
 final PdfColor _boxBorder = PdfColor.fromHex('#B9D4EA');
 final PdfColor _softFill = PdfColor.fromHex('#E3F0FB');
 
-/// Builds the A4 consultation sheet matching the 2026-12-20 design image:
-/// gradient letterhead → personal boxes → vitals boxes → «التاريخ المرضي» →
-/// «الفحوصات والاستقصاءات» → numbered «العلاجات» → centered
-/// «المراجعة بعد …» → the Kufi closing band. Body text prints at 12pt with
-/// bigger bold headings; always Arabic RTL with LTR data rows.
+/// Builds the one-page A4 consultation sheet (2026-12-20 design image):
+/// gradient letterhead → personal boxes → vitals boxes → «التاريخ المرضي»
+/// → «الفحوصات والاستقصاءات» → numbered «العلاجات» → centered
+/// «المراجعة بعد …» → the Kufi closing band. All content is laid out in
+/// [pw.Table] grids (guaranteed page width) with tight vertical rhythm so
+/// every section stays on the page; the closing band is pinned to the
+/// bottom edge. Body text prints at 12pt with bigger bold headings.
 Future<Uint8List> buildClinicSheetPdf({
   required PatientDetails patient,
   required PrescriptionSummary prescription,
@@ -49,6 +51,7 @@ Future<Uint8List> buildClinicSheetPdf({
   final kufi = pw.Font.ttf(
     await rootBundle.load('assets/google_fonts/NotoKufiArabic-Medium.ttf'),
   );
+  final latinBold = pw.Font.helveticaBold();
 
   final at = now ?? DateTime.now().toUtc();
   final effective = (vitals ??
@@ -70,107 +73,95 @@ Future<Uint8List> buildClinicSheetPdf({
   doc.addPage(
     pw.Page(
       pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.all(12),
+      margin: const pw.EdgeInsets.all(10),
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
-      build: (context) => pw.Directionality(
-        textDirection: pw.TextDirection.rtl,
-        child: pw.Column(
-          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
-          children: [
-            _letterhead(bold, regular, kufi),
-            pw.SizedBox(height: 8),
-
-            // ── Personal info: four RTL boxes, one line each ──────────
-            pw.Row(
-              children: [
-                _infoBox(personal[0], bold, flex: 3),
-                _gap(),
-                _infoBox(personal[1], bold, flex: 2),
-                _gap(),
-                _infoBox(personal[2], bold, flex: 2),
-                _gap(),
-                _infoBox(personal[3], bold, flex: 3),
-              ],
-            ),
-            pw.SizedBox(height: 5),
-
-            // ── Vitals: four RTL boxes, LTR text each ────────────────
-            pw.Row(
-              children: [
-                _infoBox(vitals4[0], bold, flex: 3, ltr: true),
-                _gap(),
-                _infoBox(vitals4[1], bold, flex: 2, ltr: true),
-                _gap(),
-                _infoBox(vitals4[2], bold, flex: 2, ltr: true),
-                _gap(),
-                _infoBox(vitals4[3], bold, flex: 3, ltr: true),
-              ],
-            ),
-            pw.SizedBox(height: 8),
-
-            // ── التاريخ المرضي ──────────────────────────────────────
-            _sectionPill(sheetHistoryTitle, bold),
-            pw.SizedBox(height: 3),
-            _recordRow(sheetPmhLabel, record?.pmh, bold),
-            _recordRow(sheetPhLabel, record?.ph, bold),
-            pw.SizedBox(height: 8),
-
-            // ── الفحوصات والاستقصاءات ───────────────────────────────
-            _sectionPill(sheetFindingsTitle, bold),
-            pw.SizedBox(height: 3),
-            _recordRow(sheetChiefComplaintLabel, record?.complaint, bold),
-            _recordRow(sheetInvestigationLabel, null, bold),
-            pw.Padding(
-              padding: const pw.EdgeInsets.only(right: 14),
+      build: (context) => pw.Stack(
+        children: [
+          pw.Directionality(
+            textDirection: pw.TextDirection.rtl,
+            child: pw.Padding(
+              padding: const pw.EdgeInsets.only(bottom: 52),
               child: pw.Column(
                 crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                 children: [
-                  _recordRow(sheetEcgLabel, record?.ecg, bold),
-                  _recordRow(sheetEchoLabel, record?.echo, bold),
-                  _recordRow(sheetCathLabel, record?.cathReport, bold),
-                  _recordRow(sheetLabsLabel, record?.labTests, bold),
+                  _letterhead(bold, regular, latinBold),
+                  pw.SizedBox(height: 5),
+
+                  // ── Personal + vitals: four-cell tables ────────────
+                  _fourBoxTable([personal[0], personal[1], personal[2], personal[3]],
+                      bold, [3, 2, 2, 3], ltr: false),
+                  pw.SizedBox(height: 3),
+                  _fourBoxTable([vitals4[0], vitals4[1], vitals4[2], vitals4[3]],
+                      bold, [3, 2, 2, 3], ltr: true),
+                  pw.SizedBox(height: 5),
+
+                  // ── التاريخ المرضي ────────────────────────────────
+                  _sectionPill(sheetHistoryTitle, bold),
+                  _recordRow(sheetPmhLabel, record?.pmh, bold),
+                  _recordRow(sheetPhLabel, record?.ph, bold),
+                  pw.SizedBox(height: 5),
+
+                  // ── الفحوصات والاستقصاءات ─────────────────────────
+                  _sectionPill(sheetFindingsTitle, bold),
+                  _recordRow(sheetChiefComplaintLabel, record?.complaint, bold),
+                  _recordRow(sheetInvestigationLabel, null, bold),
+                  _recordRow(sheetEcgLabel, record?.ecg, bold, indented: true),
+                  _recordRow(sheetEchoLabel, record?.echo, bold, indented: true),
+                  _recordRow(sheetCathLabel, record?.cathReport, bold, indented: true),
+                  _recordRow(sheetLabsLabel, record?.labTests, bold, indented: true),
+                  pw.SizedBox(height: 5),
+
+                  // ── العلاجات ──────────────────────────────────────
+                  _sectionPill(sheetTreatmentLabel, bold),
+                  for (var i = 0; i < prescription.items.length; i++)
+                    _treatmentRow(
+                        i + 1, treatmentRuns(prescription.items[i]), bold),
+                  pw.SizedBox(height: 5),
+
+                  // ── المراجعة بعد — centered ───────────────────────
+                  pw.Center(
+                    child: pw.Container(
+                      padding: const pw.EdgeInsets.symmetric(
+                        horizontal: 24,
+                        vertical: 3,
+                      ),
+                      decoration: pw.BoxDecoration(
+                        color: _softFill,
+                        borderRadius: pw.BorderRadius.circular(10),
+                        border: pw.Border.all(color: _accent, width: 0.8),
+                      ),
+                      child: pw.Directionality(
+                        textDirection: pw.TextDirection.rtl,
+                        child: pw.Text(
+                          reviewAfterText(prescription.reviewAfter),
+                          style: pw.TextStyle(
+                            font: bold,
+                            fontSize: _reviewSize,
+                            color: _deepBlue,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  // Trailing spacer: keeps the review pill off the exact
+                  // "last child" slot of the column.
+                  pw.SizedBox(height: 1),
                 ],
               ),
             ),
-            pw.SizedBox(height: 8),
+          ),
 
-            // ── العلاجات ────────────────────────────────────────────
-            _sectionPill(sheetTreatmentLabel, bold),
-            pw.SizedBox(height: 3),
-            for (var i = 0; i < prescription.items.length; i++)
-              _treatmentRow(i + 1, treatmentRowText(prescription.items[i]), bold),
-            pw.SizedBox(height: 10),
-
-            // ── المراجعة بعد — centered ─────────────────────────────
-            pw.Center(
-              child: pw.Container(
-                padding: const pw.EdgeInsets.symmetric(
-                  horizontal: 26,
-                  vertical: 6,
-                ),
-                decoration: pw.BoxDecoration(
-                  color: _softFill,
-                  borderRadius: pw.BorderRadius.circular(18),
-                  border: pw.Border.all(color: _accent, width: 0.8),
-                ),
-                child: pw.Text(
-                  reviewAfterText(prescription.reviewAfter),
-                  textAlign: pw.TextAlign.center,
-                  style: pw.TextStyle(
-                    font: bold,
-                    fontSize: _reviewSize,
-                    color: _deepBlue,
-                  ),
-                ),
-              ),
+          // ── Closing band, pinned to the page bottom ───────────────
+          pw.Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: _footer(kufi),
             ),
-
-            pw.Spacer(),
-
-            // ── Closing band ────────────────────────────────────────
-            _footer(kufi),
-          ],
-        ),
+          ),
+        ],
       ),
     ),
   );
@@ -179,28 +170,28 @@ Future<Uint8List> buildClinicSheetPdf({
 
 // ── Letterhead ──────────────────────────────────────────────────────────
 
-pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font kufi) =>
+pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font latinBold) =>
     pw.Container(
-      padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       decoration: pw.BoxDecoration(
         gradient: pw.LinearGradient(
           colors: [_softFill, PdfColor.fromHex('#FFFFFF')],
           begin: pw.Alignment.topCenter,
           end: pw.Alignment.bottomCenter,
         ),
-        borderRadius: pw.BorderRadius.circular(12),
+        borderRadius: pw.BorderRadius.circular(10),
         border: pw.Border.all(color: _accent, width: 0.8),
       ),
       child: pw.Column(
         children: [
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(
-              horizontal: 18,
-              vertical: 3,
+              horizontal: 16,
+              vertical: 2,
             ),
             decoration: pw.BoxDecoration(
               color: _midBlue,
-              borderRadius: pw.BorderRadius.circular(12),
+              borderRadius: pw.BorderRadius.circular(10),
             ),
             child: pw.Text(
               sheetClinicLine,
@@ -211,7 +202,7 @@ pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font kufi) =>
               ),
             ),
           ),
-          pw.SizedBox(height: 4),
+          pw.SizedBox(height: 2),
           pw.Text(
             sheetDoctorName,
             textAlign: pw.TextAlign.center,
@@ -231,39 +222,40 @@ pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font kufi) =>
                 color: _deepBlue,
               ),
             ),
-          pw.SizedBox(height: 4),
+          pw.SizedBox(height: 2),
           pw.Row(
             mainAxisAlignment: pw.MainAxisAlignment.center,
             children: [
               pw.CustomPaint(
-                size: const PdfPoint(54, 16),
+                size: const PdfPoint(50, 14),
                 painter: _ecgPainter,
               ),
-              pw.SizedBox(width: 8),
-              pw.Container(
-                padding: const pw.EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 2,
-                ),
-                decoration: pw.BoxDecoration(
-                  color: _deepBlue,
-                  borderRadius: pw.BorderRadius.circular(10),
-                ),
-                child: pw.Directionality(
-                  textDirection: pw.TextDirection.ltr,
+              pw.SizedBox(width: 6),
+              // Latin credentials on a guaranteed Latin font (no tofu).
+              pw.Directionality(
+                textDirection: pw.TextDirection.ltr,
+                child: pw.Container(
+                  padding: const pw.EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 2,
+                  ),
+                  decoration: pw.BoxDecoration(
+                    color: _deepBlue,
+                    borderRadius: pw.BorderRadius.circular(8),
+                  ),
                   child: pw.Text(
                     sheetCredentials,
                     style: pw.TextStyle(
-                      font: bold,
+                      font: latinBold,
                       fontSize: _body,
                       color: PdfColors.white,
                     ),
                   ),
                 ),
               ),
-              pw.SizedBox(width: 8),
+              pw.SizedBox(width: 6),
               pw.CustomPaint(
-                size: const PdfPoint(54, 16),
+                size: const PdfPoint(50, 14),
                 painter: _ecgPainter,
               ),
             ],
@@ -272,170 +264,227 @@ pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font kufi) =>
       ),
     );
 
-// ── Rows and boxes ─────────────────────────────────────────────────────
+// ── Grids and rows (tables keep every row inside the page width) ───────
 
-pw.Widget _gap() => pw.SizedBox(width: 5);
-
-/// One personal/vitals box: rounded, single line, scaled down if long.
-pw.Widget _infoBox(
-  String text,
-  pw.Font bold, {
-  required int flex,
-  bool ltr = false,
+/// Four RTL boxes in one row, widths [3,2,2,3] of the page width.
+pw.Widget _fourBoxTable(
+  List<String> texts,
+  pw.Font bold,
+  List<int> weights, {
+  required bool ltr,
 }) =>
-    pw.Expanded(
-      flex: flex,
-      child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        decoration: pw.BoxDecoration(
-          color: _boxFill,
-          borderRadius: pw.BorderRadius.circular(8),
-          border: pw.Border.all(color: _boxBorder, width: 0.7),
-        ),
-        child: pw.FittedBox(
-          fit: pw.BoxFit.scaleDown,
-          child: pw.Directionality(
-            textDirection: ltr ? pw.TextDirection.ltr : pw.TextDirection.rtl,
-            child: pw.Text(
-              text,
-              maxLines: 1,
-              style: pw.TextStyle(font: bold, fontSize: _body),
-            ),
-          ),
-        ),
-      ),
-    );
-
-/// Section pill: dark blue rounded label anchored to the right edge.
-pw.Widget _sectionPill(String title, pw.Font bold) => pw.Align(
-      alignment: pw.Alignment.centerRight,
-      child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 22, vertical: 3),
-        decoration: pw.BoxDecoration(
-          gradient: pw.LinearGradient(
-            colors: [_midBlue, _accent],
-            begin: pw.Alignment.centerRight,
-            end: pw.Alignment.centerLeft,
-          ),
-          borderRadius: pw.BorderRadius.circular(14),
-        ),
-        child: pw.Text(
-          title,
-          style: pw.TextStyle(
-            font: bold,
-            fontSize: _sectionSize,
-            color: PdfColors.white,
-          ),
-        ),
-      ),
-    );
-
-/// Record row: light rounded box, bold blue label at the left (LTR),
-/// regular 12pt value after it.
-pw.Widget _recordRow(String label, String? value, pw.Font bold) =>
-    pw.Container(
-      margin: const pw.EdgeInsets.symmetric(vertical: 2),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: pw.BoxDecoration(
-        color: _boxFill,
-        borderRadius: pw.BorderRadius.circular(8),
-        border: pw.Border.all(color: _boxBorder, width: 0.7),
-      ),
-      child: pw.Directionality(
-        textDirection: pw.TextDirection.ltr,
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
+    pw.Table(
+      defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+      columnWidths: {
+        for (var i = 0; i < weights.length; i++)
+          i: pw.FlexColumnWidth(weights[i].toDouble()),
+      },
+      children: [
+        pw.TableRow(
           children: [
-            pw.SizedBox(
-              width: 92,
-              child: pw.Text(
-                '$label:',
-                style: pw.TextStyle(
-                  font: bold,
-                  fontSize: _body,
-                  color: _deepBlue,
-                ),
-              ),
-            ),
-            pw.Expanded(
-              child: pw.Text(
-                value == null ? '' : value.trim(),
-                style: pw.TextStyle(font: bold, fontSize: _body),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-
-/// Treatment row: numbered dark circle at the right, centered 12pt text.
-pw.Widget _treatmentRow(int n, String text, pw.Font bold) => pw.Container(
-      margin: const pw.EdgeInsets.symmetric(vertical: 2),
-      padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: pw.BoxDecoration(
-        color: _boxFill,
-        borderRadius: pw.BorderRadius.circular(8),
-        border: pw.Border.all(color: _boxBorder, width: 0.7),
-      ),
-      child: pw.Row(
-        children: [
-          pw.Container(
-            width: 22,
-            height: 22,
-            decoration: pw.BoxDecoration(
-              shape: pw.BoxShape.circle,
-              color: _midBlue,
-            ),
-            child: pw.Center(
-              child: pw.Directionality(
-                textDirection: pw.TextDirection.ltr,
-                child: pw.Text(
-                  '$n',
-                  style: pw.TextStyle(
-                    font: bold,
-                    fontSize: _body,
-                    color: PdfColors.white,
+            for (var i = 0; i < texts.length; i++)
+              pw.Padding(
+                padding: const pw.EdgeInsets.symmetric(horizontal: 2),
+                child: pw.Container(
+                  padding:
+                      const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 3),
+                  decoration: pw.BoxDecoration(
+                    color: _boxFill,
+                    borderRadius: pw.BorderRadius.circular(7),
+                    border: pw.Border.all(color: _boxBorder, width: 0.7),
+                  ),
+                  child: pw.Directionality(
+                    textDirection:
+                        ltr ? pw.TextDirection.ltr : pw.TextDirection.rtl,
+                    child: pw.FittedBox(
+                      fit: pw.BoxFit.scaleDown,
+                      child: pw.Text(
+                        texts[i],
+                        maxLines: 1,
+                        style: pw.TextStyle(font: bold, fontSize: _body),
+                      ),
+                    ),
                   ),
                 ),
               ),
+          ],
+        ),
+      ],
+    );
+
+/// Section pill: dark blue rounded label anchored to the right edge.
+pw.Widget _sectionPill(String title, pw.Font bold) => pw.Padding(
+      padding: const pw.EdgeInsets.only(top: 2, bottom: 1),
+      child: pw.Align(
+        alignment: pw.Alignment.centerRight,
+        child: pw.Container(
+          padding: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 2),
+          decoration: pw.BoxDecoration(
+            gradient: pw.LinearGradient(
+              colors: [_midBlue, _accent],
+              begin: pw.Alignment.centerRight,
+              end: pw.Alignment.centerLeft,
+            ),
+            borderRadius: pw.BorderRadius.circular(12),
+          ),
+          child: pw.Text(
+            title,
+            style: pw.TextStyle(
+              font: bold,
+              fontSize: _sectionSize,
+              color: PdfColors.white,
             ),
           ),
-          pw.SizedBox(width: 8),
-          pw.Expanded(
-            child: pw.Directionality(
-              textDirection: pw.TextDirection.ltr,
-              child: pw.Text(
-                text,
-                textAlign: pw.TextAlign.center,
-                style: pw.TextStyle(font: bold, fontSize: _body),
+        ),
+      ),
+    );
+
+/// Record row: fixed label cell (bold blue, LTR) + flexible value cell.
+pw.Widget _recordRow(String label, String? value, pw.Font bold,
+        {bool indented = false}) =>
+    pw.Padding(
+      padding: pw.EdgeInsets.only(
+        right: indented ? 12 : 0,
+        top: 1,
+        bottom: 1,
+      ),
+      child: pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: pw.BoxDecoration(
+          color: _boxFill,
+          borderRadius: pw.BorderRadius.circular(7),
+          border: pw.Border.all(color: _boxBorder, width: 0.7),
+        ),
+        child: pw.Directionality(
+          textDirection: pw.TextDirection.ltr,
+          child: pw.Table(
+            defaultVerticalAlignment: pw.TableCellVerticalAlignment.top,
+            columnWidths: const {
+              0: pw.FixedColumnWidth(88),
+              1: pw.FlexColumnWidth(1),
+            },
+            children: [
+              pw.TableRow(
+                children: [
+                  pw.Text(
+                    '$label:',
+                    style: pw.TextStyle(
+                      font: bold,
+                      fontSize: _body,
+                      color: _deepBlue,
+                    ),
+                  ),
+                  pw.Directionality(
+                    textDirection: isArabicText(value ?? '')
+                        ? pw.TextDirection.rtl
+                        : pw.TextDirection.ltr,
+                    child: pw.Text(
+                      value == null ? '' : value.trim(),
+                      style: pw.TextStyle(font: bold, fontSize: _body),
+                    ),
+                  ),
+                ],
               ),
-            ),
+            ],
           ),
-          pw.SizedBox(width: 22), // balances the circle so text stays centered
-        ],
+        ),
+      ),
+    );
+
+/// Treatment row: numbered circle at the right, centered 12pt text as
+/// single-direction runs (the pdf engine reverses RTL runs inside
+/// mixed-direction text — Arabic notes must never share a Text with
+/// Latin names).
+pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
+    pw.Padding(
+      padding: const pw.EdgeInsets.symmetric(vertical: 1),
+      child: pw.Container(
+        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        decoration: pw.BoxDecoration(
+          color: _boxFill,
+          borderRadius: pw.BorderRadius.circular(7),
+          border: pw.Border.all(color: _boxBorder, width: 0.7),
+        ),
+        child: pw.Directionality(
+          textDirection: pw.TextDirection.rtl,
+          child: pw.Table(
+            defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+            columnWidths: const {
+              0: pw.FixedColumnWidth(22),
+              1: pw.FlexColumnWidth(1),
+              2: pw.FixedColumnWidth(22),
+            },
+            children: [
+              pw.TableRow(
+                children: [
+                  pw.Container(
+                    width: 20,
+                    height: 20,
+                    decoration: pw.BoxDecoration(
+                      shape: pw.BoxShape.circle,
+                      color: _midBlue,
+                    ),
+                    child: pw.Center(
+                      child: pw.Directionality(
+                        textDirection: pw.TextDirection.ltr,
+                        child: pw.Text(
+                          '$n',
+                          style: pw.TextStyle(
+                            font: bold,
+                            fontSize: _body,
+                            color: PdfColors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  pw.Directionality(
+                    textDirection: pw.TextDirection.rtl,
+                    child: pw.Row(
+                      mainAxisAlignment: pw.MainAxisAlignment.center,
+                      children: [
+                        for (final (text, arabic) in runs)
+                          pw.Directionality(
+                            textDirection: arabic
+                                ? pw.TextDirection.rtl
+                                : pw.TextDirection.ltr,
+                            child: pw.Text(
+                              text,
+                              style: pw.TextStyle(font: bold, fontSize: _body),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  pw.SizedBox(width: 20), // balances the circle
+                ],
+              ),
+            ],
+          ),
+        ),
       ),
     );
 
 // ── Closing band ───────────────────────────────────────────────────────
 
 pw.Widget _footer(pw.Font kufi) => pw.Container(
-      padding: const pw.EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+      padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 10),
       decoration: pw.BoxDecoration(
         gradient: pw.LinearGradient(
           colors: [_deepBlue, _midBlue],
           begin: pw.Alignment.centerRight,
           end: pw.Alignment.centerLeft,
         ),
-        borderRadius: pw.BorderRadius.circular(12),
+        borderRadius: pw.BorderRadius.circular(10),
       ),
       child: pw.Row(
         mainAxisAlignment: pw.MainAxisAlignment.center,
         children: [
           pw.CustomPaint(
-            size: const PdfPoint(54, 16),
+            size: const PdfPoint(50, 14),
             painter: _ecgPainter,
           ),
-          pw.SizedBox(width: 10),
+          pw.SizedBox(width: 8),
           pw.Text(
             sheetFooter,
             style: pw.TextStyle(
@@ -444,9 +493,9 @@ pw.Widget _footer(pw.Font kufi) => pw.Container(
               color: PdfColors.white,
             ),
           ),
-          pw.SizedBox(width: 10),
+          pw.SizedBox(width: 8),
           pw.CustomPaint(
-            size: const PdfPoint(54, 16),
+            size: const PdfPoint(50, 14),
             painter: _ecgPainter,
           ),
         ],
@@ -460,7 +509,7 @@ void _ecgPainter(PdfGraphics canvas, PdfPoint size) {
   final h = size.y;
   canvas
     ..setStrokeColor(PdfColor.fromHex('#90CAF9'))
-    ..setLineWidth(1.1)
+    ..setLineWidth(1.0)
     ..moveTo(0, h * 0.55)
     ..lineTo(w * 0.18, h * 0.55)
     ..lineTo(w * 0.28, h * 0.15)

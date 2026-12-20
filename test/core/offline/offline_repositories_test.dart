@@ -411,4 +411,174 @@ void main() {
       expect(store.ops.single.kind, OfflineOpKinds.reminderAck);
     });
   });
+
+  group('prescription and appointment edits (2026-12-20)', () {
+    test('PrescriptionDraft round-trips the existing row id', () {
+      final draft = PrescriptionDraft.fromJson({
+        'id': 'rx-1',
+        'patient_id': 'p1',
+        'medical_record_id': 'r1',
+        'visit_date': '2026-12-01T00:00:00.000Z',
+        'items': [
+          {'drug_name': 'Panadol', 'note': '1x1'},
+        ],
+        'review_after': 'أسبوع',
+      });
+      expect(draft.id, 'rx-1');
+      expect(draft.toJson()['id'], 'rx-1');
+    });
+
+    test('AppointmentDraft round-trips the existing row id', () {
+      final draft = AppointmentDraft.fromJson({
+        'id': 'a-9',
+        'patient_id': 'p1',
+        'appointment_time': '2026-12-25T10:00:00.000Z',
+        'duration_minutes': 30,
+      });
+      expect(draft.id, 'a-9');
+      expect(draft.toJson()['id'], 'a-9');
+    });
+
+    test('offline prescription update replaces the cached row and '
+        'keeps the rx number', () async {
+      final localStore = InMemoryOfflineStore();
+      final localRxs = StubPrescriptions();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.prescriptionUpdate: (op) async => localRxs.update(
+              PrescriptionDraft.fromJson(
+                Map<String, dynamic>.from(op.payload['draft'] as Map),
+              ),
+            ),
+      });
+      final repo = OfflinePrescriptionsRepository(
+        localRxs,
+        localStore,
+        localEngine,
+      );
+      await localStore.putJson(OfflineCacheKeys.rxByPatient('p1'), [
+        {
+          'id': 'rx-1',
+          'rx_number': 7,
+          'items': [
+            {'drug_name': 'قديم'},
+          ],
+          'visit_date': '2026-12-01T00:00:00.000Z',
+          'medical_record_id': 'r1',
+          'notes': 'n',
+          'review_after': 'قديم',
+        },
+      ]);
+
+      final updated = await repo.update(
+        PrescriptionDraft(
+          id: 'rx-1',
+          patientId: 'p1',
+          medicalRecordId: 'r1',
+          visitDate: DateTime.utc(2026, 12, 1),
+          items: const [DrugItem(name: 'Panadol', note: '1x1')],
+          reviewAfter: 'أسبوع',
+        ),
+      );
+
+      expect(updated.rxNumber, 7);
+      final rows =
+          (await localStore.getJson(OfflineCacheKeys.rxByPatient('p1'))) as List;
+      expect(rows, hasLength(1));
+      final row = Map<String, dynamic>.from(rows.single as Map);
+      expect(row['review_after'], 'أسبوع');
+      expect(row['rx_number'], 7);
+      expect(localRxs.updated.single.id, 'rx-1');
+      expect(await localStore.pendingOps(), isEmpty);
+    });
+
+    test('a rejected prescription update restores the cached rows', () async {
+      final localStore = InMemoryOfflineStore();
+      final localRxs = StubPrescriptions();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.prescriptionUpdate: (op) async {
+          throw StateError('server-reject');
+        },
+      });
+      final repo = OfflinePrescriptionsRepository(
+        localRxs,
+        localStore,
+        localEngine,
+      );
+      await localStore.putJson(OfflineCacheKeys.rxByPatient('p1'), [
+        {
+          'id': 'rx-1',
+          'rx_number': 7,
+          'items': [
+            {'drug_name': 'قديم'},
+          ],
+          'visit_date': '2026-12-01T00:00:00.000Z',
+          'medical_record_id': 'r1',
+        },
+      ]);
+
+      await expectLater(
+        repo.update(
+          PrescriptionDraft(
+            id: 'rx-1',
+            patientId: 'p1',
+            medicalRecordId: 'r1',
+            visitDate: DateTime.utc(2026, 12, 1),
+            items: const [DrugItem(name: 'Panadol')],
+          ),
+        ),
+        throwsA(isA<StateError>()),
+      );
+
+      final rows =
+          (await localStore.getJson(OfflineCacheKeys.rxByPatient('p1'))) as List;
+      expect(Map<String, dynamic>.from(rows.single as Map)['rx_number'], 7);
+      final pending = await localStore.pendingOps();
+      expect(pending.single.kind, OfflineOpKinds.prescriptionUpdate);
+      expect(pending.single.blocked, isTrue);
+    });
+
+    test('offline appointment update moves the row to the new day and '
+        'queues the op', () async {
+      final localStore = InMemoryOfflineStore();
+      final localAppts = StubAppointments();
+      final localEngine = SyncEngine(store: localStore, handlers: {
+        OfflineOpKinds.appointmentUpdate: (op) async => localAppts.update(
+              AppointmentDraft.fromJson(
+                Map<String, dynamic>.from(op.payload['draft'] as Map),
+              ),
+            ),
+      });
+      final repo = OfflineAppointmentsRepository(
+        localAppts,
+        localStore,
+        localEngine,
+      );
+      const key = 'appts.day.2026-12-25';
+      await localStore.putJson('appts.manifest', [key]);
+      await localStore.putJson(key, [
+        {'id': 'a1', 'appointment_time': '2026-12-25T10:00:00.000Z'},
+      ]);
+      await localStore.putJson(OfflineCacheKeys.apptById('a1'), {'id': 'a1'});
+
+      await repo.update(
+        AppointmentDraft(
+          id: 'a1',
+          patientId: 'p1',
+          appointmentTime: DateTime.utc(2026, 12, 26, 13),
+          durationMinutes: 30,
+          notes: 'ملاحظة',
+        ),
+      );
+
+      expect(localAppts.updatedDrafts.single.id, 'a1');
+      expect(await localStore.getJson(key), isEmpty);
+      final moved = await localStore.getJson(OfflineCacheKeys.apptDay(
+        OfflineAppointmentsRepository.dayKeyOf(DateTime.utc(2026, 12, 26, 13)),
+      ));
+      final row = Map<String, dynamic>.from((moved as List).single as Map);
+      expect(row['id'], 'a1');
+      expect(row['notes'], 'ملاحظة');
+      expect(await localStore.pendingOps(), isEmpty);
+    });
+  });
 }
