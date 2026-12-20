@@ -37,6 +37,15 @@ void main() {
       );
       expect(fallback[1], 'العمر: -');
       expect(fallback[3], 'العنوان: -');
+      expect(
+        personalFieldsInLtrTableOrder(fields),
+        [
+          'العنوان: بغداد',
+          'الهاتف: 07701234567',
+          'العمر: 40',
+          'الاسم: أحمد علي',
+        ],
+      );
       expect(fallback.any((line) => line.contains('\n')), isFalse);
     });
 
@@ -101,6 +110,11 @@ void main() {
       expect(reviewAfterText('أسبوعين'), 'Review after: أسبوعين');
       expect(reviewAfterText('  '), 'Review after:');
       expect(reviewAfterText(null), 'Review after:');
+      expect(reviewAfterRuns('أسبوعين'), [
+        ('Review after: ', false),
+        ('أسبوعين', true),
+      ]);
+      expect(reviewAfterRuns(null), [('Review after: ', false)]);
     });
 
     test('sheet section headings are English', () {
