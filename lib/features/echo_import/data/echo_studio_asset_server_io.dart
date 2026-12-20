@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart' show FlutterError;
 import 'package:flutter/services.dart';
 
 /// Serves only the bundled Echo UI on loopback so WebView gets a stable,
@@ -51,7 +52,7 @@ class EchoStudioAssetServer {
       final data = await rootBundle.load(assetPath);
       response.headers
         ..set(HttpHeaders.contentTypeHeader, _contentType(relativePath))
-        ..set(HttpHeaders.xContentTypeOptionsHeader, 'nosniff')
+        ..set('X-Content-Type-Options', 'nosniff')
         ..set(HttpHeaders.cacheControlHeader,
             relativePath == 'index.html' ? 'no-cache' : 'public, max-age=31536000, immutable');
       response.contentLength = data.lengthInBytes;

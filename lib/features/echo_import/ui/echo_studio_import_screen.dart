@@ -262,7 +262,7 @@ class _EchoStudioImportScreenState
           child: results.when(
             loading: () => const SectionLoading(),
             error: (error, _) => SectionError(
-              message: mapErrorToArabic(error),
+              error: error,
               onRetry: () => ref.invalidate(patientsSearchProvider(_patientQuery)),
             ),
             data: (patients) => patients.isEmpty
@@ -332,7 +332,7 @@ class _EchoStudioImportScreenState
                   ),
                 Expanded(
                   child: Text(
-                    '${echoEmbeddedSection}: ${patient.fullName}',
+                    '$echoEmbeddedSection: ${patient.fullName}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: Theme.of(context).textTheme.titleSmall,
@@ -409,7 +409,7 @@ class _EchoStudioImportScreenState
     return patientAsync.when(
       loading: () => const SectionLoading(),
       error: (error, _) => SectionError(
-        message: mapErrorToArabic(error),
+        error: error,
         onRetry: () => ref.invalidate(patientDetailsProvider(patientId)),
       ),
       data: (patient) {
