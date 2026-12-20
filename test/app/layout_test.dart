@@ -18,7 +18,7 @@ void main() {
           home: Scaffold(
             body: CenteredContent(
               maxWidth: 600,
-              child: Container(
+              child: SizedBox(
                 key: const Key('probe'),
                 width: 1200,
                 height: 10,
@@ -41,7 +41,7 @@ void main() {
           home: Scaffold(
             body: CenteredContent(
               maxWidth: 600,
-              child: Container(
+              child: SizedBox(
                 key: const Key('probe'),
                 width: 360,
                 height: 10,
@@ -105,7 +105,7 @@ void main() {
           home: Scaffold(
             body: CenteredContent(
               maxWidth: kDetailMaxWidth,
-              child: Container(
+              child: SizedBox(
                 key: const Key('probe'),
                 width: 1300,
                 height: 10,

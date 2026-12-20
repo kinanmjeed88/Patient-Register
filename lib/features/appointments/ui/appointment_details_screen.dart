@@ -211,7 +211,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
             ],
           ],
         ),
-        ),
+        );
       },
     );
   }
