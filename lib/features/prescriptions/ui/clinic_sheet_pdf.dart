@@ -51,7 +51,6 @@ Future<Uint8List> buildClinicSheetPdf({
   final kufi = pw.Font.ttf(
     await rootBundle.load('assets/google_fonts/NotoKufiArabic-Medium.ttf'),
   );
-  final latin = pw.Font.helvetica();
   final latinBold = pw.Font.helveticaBold();
 
   final at = now ?? DateTime.now().toUtc();

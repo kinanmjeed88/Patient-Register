@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:printing/printing.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
@@ -158,9 +159,8 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
         const SizedBox(height: 8),
         OutlinedButton.icon(
           onPressed: () => context.push(
-            '/patients/${widget.patientId}'
-            '/prescriptions/${widget.prescription.id}/edit',
-            extra: widget.prescription,
+            '/patients/$patientId/prescriptions/${prescription.id}/edit',
+            extra: prescription,
           ),
           icon: const Icon(Icons.edit_outlined),
           label: Text(editAction),
