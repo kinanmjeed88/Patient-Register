@@ -40,6 +40,7 @@ class AppointmentDraft {
     this.notes,
     this.status = 'scheduled',
     this.assignedId,
+    this.id,
   });
 
   final String patientId;
@@ -50,6 +51,9 @@ class AppointmentDraft {
 
   /// Client-generated id for rows created while offline; honored on insert.
   final String? assignedId;
+
+  /// Existing row id — set when updating, null when creating.
+  final String? id;
 
   DateTime get endsAt =>
       appointmentTime.add(Duration(minutes: durationMinutes));
@@ -74,6 +78,7 @@ class AppointmentDraft {
       );
 
   Map<String, dynamic> toJson() => {
+        'id': id,
         'patient_id': patientId,
         'appointment_time': appointmentTime.toIso8601String(),
         'duration_minutes': durationMinutes,
@@ -84,6 +89,7 @@ class AppointmentDraft {
 
   factory AppointmentDraft.fromJson(Map<String, dynamic> json) =>
       AppointmentDraft(
+        id: json['id'] as String?,
         patientId: json['patient_id'] as String,
         appointmentTime: DateTime.parse(json['appointment_time'] as String),
         durationMinutes: (json['duration_minutes'] as num?)?.toInt() ?? 15,
@@ -214,6 +220,10 @@ abstract interface class AppointmentsRepository {
   /// Creates the appointment; the DB rejects past times (P0001) and
   /// overlapping scheduled/confirmed slots (23P01).
   Future<void> create(AppointmentDraft draft);
+
+  /// Reschedules/updates the notes of an existing appointment
+  /// ([AppointmentDraft.id] required). Status changes use [updateStatus].
+  Future<void> update(AppointmentDraft draft);
 
   /// Transitions the status; the DB validates the state machine.
   Future<void> updateStatus(String id, {required String status});

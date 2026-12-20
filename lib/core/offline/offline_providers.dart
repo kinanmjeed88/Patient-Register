@@ -82,6 +82,13 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
       OfflineOpKinds.appointmentDelete: (op) async {
         await remoteAppointments.delete(op.payload['id'] as String);
       },
+      OfflineOpKinds.appointmentUpdate: (op) async {
+        await remoteAppointments.update(
+          AppointmentDraft.fromJson(
+            Map<String, dynamic>.from(op.payload['draft'] as Map),
+          ),
+        );
+      },
       OfflineOpKinds.reminderAck: (op) async {
         await remoteDashboard.acknowledgeReminder(
           op.payload['appointmentId'] as String,
@@ -109,6 +116,13 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
         await remotePrescriptions.delete(
           op.payload['id'] as String,
           patientId: op.payload['patientId'] as String,
+        );
+      },
+      OfflineOpKinds.prescriptionUpdate: (op) async {
+        await remotePrescriptions.update(
+          PrescriptionDraft.fromJson(
+            Map<String, dynamic>.from(op.payload['draft'] as Map),
+          ),
         );
       },
       OfflineOpKinds.vitalsSave: (op) async {

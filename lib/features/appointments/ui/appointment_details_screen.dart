@@ -138,6 +138,18 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               child: Chip(label: Text(statusLabel(details.status))),
             ),
             const SizedBox(height: 12),
+            if (!details.isClosed &&
+                details.appointmentTime.isAfter(DateTime.now())) ...[
+              OutlinedButton.icon(
+                onPressed: () => context.push(
+                  '/appointments/${details.id}/edit',
+                  extra: details,
+                ),
+                icon: const Icon(Icons.edit_outlined),
+                label: Text(editAction),
+              ),
+              const SizedBox(height: 8),
+            ],
             OutlinedButton.icon(
               onPressed: () => _delete(context, ref),
               icon: const Icon(Icons.delete_outline),

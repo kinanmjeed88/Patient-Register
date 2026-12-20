@@ -245,6 +245,83 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
   }
 
   @override
+  Future<void> update(AppointmentDraft draft) async {
+    // Optimistic: drop every old row, then upsert the rescheduled one.
+    final raw = await _store.getJson(_manifestKey);
+    final manifest =
+        raw is List ? [for (final e in raw) e as String] : const <String>[];
+    final before = await cacheSnapshot(_store, [
+      OfflineCacheKeys.apptById(draft.id!),
+      OfflineCacheKeys.dashToday(),
+      ...manifest,
+    ]);
+    await _store.putJson(OfflineCacheKeys.apptById(draft.id!), null);
+    await _removeRow(OfflineCacheKeys.dashToday(), draft.id!);
+    for (final key in manifest) {
+      await _removeRow(key, draft.id!);
+    }
+
+    final summary = AppointmentSummary(
+      id: draft.id!,
+      appointmentTime: draft.appointmentTime,
+      status: draft.status,
+      notes: draft.notes,
+    );
+    String patientName = '';
+    String patientPhone = '';
+    final rawPatients = await _store.getJson(OfflineCacheKeys.patientsIndex());
+    if (rawPatients is List) {
+      for (final e in rawPatients) {
+        final row = Map<String, dynamic>.from(e as Map);
+        if (row['id'] == draft.patientId) {
+          final p = PatientDetails.fromJson(row);
+          patientName = p.fullName;
+          patientPhone = p.phone;
+          break;
+        }
+      }
+    }
+    final item = AppointmentListItem(
+      id: draft.id!,
+      appointmentTime: draft.appointmentTime,
+      endsAt: draft.endsAt,
+      status: draft.status,
+      patientId: draft.patientId,
+      patientName: patientName,
+      patientPhone: patientPhone,
+      notes: draft.notes,
+    );
+    await _upsertRow(OfflineCacheKeys.apptsByPatient(draft.patientId), {
+      ...summary.toJson(),
+      'patient_id': draft.patientId,
+    });
+    await _upsertRow(
+      OfflineCacheKeys.apptDay(dayKeyOf(draft.appointmentTime)),
+      item.toJson(),
+    );
+    final todayKey = dayKeyOf(DateTime.now());
+    if (dayKeyOf(draft.appointmentTime) == todayKey) {
+      await _upsertRow(OfflineCacheKeys.dashToday(), TodayAppointment(
+        id: draft.id!,
+        appointmentTime: draft.appointmentTime,
+        status: draft.status,
+        reminderAcknowledged: false,
+        patientId: draft.patientId,
+        patientName: patientName,
+        patientPhone: patientPhone,
+      ).toJson());
+    }
+
+    final result = await _engine.enqueue(PendingOp(
+      id: newUuidV4(),
+      kind: OfflineOpKinds.appointmentUpdate,
+      payload: {'draft': draft.toJson()},
+      createdAt: DateTime.now().toUtc(),
+    ));
+    await throwIfRejected(result, _store, before);
+  }
+
+  @override
   Future<void> delete(String id) async {
     // Optimistic: drop the row from every cached list; the remote delete
     // syncs immediately when online, and the snapshot restores on rejection.

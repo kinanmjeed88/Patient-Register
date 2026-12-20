@@ -43,6 +43,27 @@ class SupabasePrescriptionsRepository implements PrescriptionsRepository {
   }
 
   @override
+  Future<PrescriptionSummary> update(PrescriptionDraft draft) async {
+    // The record link and rx_number never change on update.
+    final row = await _db
+        .from('prescriptions')
+        .update({
+          'items': [for (final item in draft.items) item.toJson()],
+          'notes': draft.notes?.trim(),
+          'review_after': draft.reviewAfter?.trim(),
+        })
+        .eq('id', draft.id!)
+        .select(
+            'id, rx_number, items, notes, review_after, medical_record_id, medical_records(visit_date)')
+        .single();
+    final record = row['medical_records'] as Map<String, dynamic>;
+    return PrescriptionSummary.fromJson({
+      ...row,
+      'visit_date': record['visit_date'],
+    });
+  }
+
+  @override
   Future<void> delete(String id, {required String patientId}) async {
     await _db.from('prescriptions').delete().eq('id', id);
   }

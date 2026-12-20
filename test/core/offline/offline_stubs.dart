@@ -147,6 +147,13 @@ class StubAppointments implements AppointmentsRepository {
   }
 
   final deletedIds = <String>[];
+  final updatedDrafts = <AppointmentDraft>[];
+
+  @override
+  Future<void> update(AppointmentDraft draft) async {
+    if (failNetwork) throwNetwork();
+    updatedDrafts.add(draft);
+  }
 
   @override
   Future<void> delete(String id) async {
@@ -214,6 +221,7 @@ class StubPrescriptions implements PrescriptionsRepository {
   bool failNetwork = false;
   final List<PrescriptionSummary> rows = [];
   final List<PrescriptionDraft> created = [];
+  final List<PrescriptionDraft> updated = [];
   final List<String> deletedIds = [];
 
   @override
@@ -232,6 +240,21 @@ class StubPrescriptions implements PrescriptionsRepository {
       items: draft.items,
       visitDate: draft.visitDate,
       medicalRecordId: draft.medicalRecordId,
+      reviewAfter: draft.reviewAfter,
+    );
+  }
+
+  @override
+  Future<PrescriptionSummary> update(PrescriptionDraft draft) async {
+    if (failNetwork) throwNetwork();
+    updated.add(draft);
+    return PrescriptionSummary(
+      id: draft.id!,
+      rxNumber: 1,
+      items: draft.items,
+      visitDate: draft.visitDate,
+      medicalRecordId: draft.medicalRecordId,
+      notes: draft.notes,
       reviewAfter: draft.reviewAfter,
     );
   }

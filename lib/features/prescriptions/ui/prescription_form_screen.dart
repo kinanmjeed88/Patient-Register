@@ -20,9 +20,16 @@ import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
 /// stored dictionary; the review field suggests the words used before.
 /// The DB trigger assigns the next per-patient rx_number.
 class PrescriptionFormScreen extends ConsumerStatefulWidget {
-  const PrescriptionFormScreen({super.key, required this.patientId});
+  const PrescriptionFormScreen({
+    super.key,
+    required this.patientId,
+    this.existing,
+  });
 
   final String patientId;
+
+  /// Non-null when editing an existing prescription (items + review-after).
+  final PrescriptionSummary? existing;
 
   @override
   ConsumerState<PrescriptionFormScreen> createState() =>
@@ -75,17 +82,41 @@ class _PrescriptionFormScreenState
       ]);
       final records = results[0] as List<MedicalRecordSummary>;
       final prescriptions = results[1] as List<PrescriptionSummary>;
-      final taken = {
-        for (final rx in prescriptions)
-          if (rx.medicalRecordId != null) rx.medicalRecordId!,
-      };
       if (!mounted) return;
       setState(() {
-        _eligible = [
-          for (final r in records)
-            if (!taken.contains(r.id)) r,
-        ];
-        if (_eligible.isNotEmpty) _record = _eligible.first;
+        final existing = widget.existing;
+        if (existing != null) {
+          // Editing: the record link is fixed; prefill the drug lines.
+          final linked = [
+            for (final r in records)
+              if (r.id == existing.medicalRecordId) r,
+          ];
+          _eligible = linked;
+          if (linked.isNotEmpty) _record = linked.first;
+          for (final line in _lines) {
+            line.dispose();
+          }
+          _lines
+            ..clear()
+            ..addAll([
+              for (final item in existing.items)
+                _DrugLineControllers()
+                  ..name.text = item.name
+                  ..note.text = item.displayNote,
+            ]);
+          if (_lines.isEmpty) _lines.add(_DrugLineControllers());
+          _review.text = existing.reviewAfter ?? '';
+        } else {
+          final taken = {
+            for (final rx in prescriptions)
+              if (rx.medicalRecordId != null) rx.medicalRecordId!,
+          };
+          _eligible = [
+            for (final r in records)
+              if (!taken.contains(r.id)) r,
+          ];
+          if (_eligible.isNotEmpty) _record = _eligible.first;
+        }
         _loading = false;
       });
     } catch (e) {
@@ -150,6 +181,31 @@ class _PrescriptionFormScreenState
 
     setState(() => _saving = true);
     try {
+      final existing = widget.existing;
+      if (existing != null) {
+        final updated = await ref.read(prescriptionsRepositoryProvider).update(
+              PrescriptionDraft(
+                id: existing.id,
+                patientId: widget.patientId,
+                medicalRecordId: _record!.id,
+                visitDate: _record!.visitDate,
+                items: items,
+                // The form edits items + review-after only; notes stay.
+                notes: existing.notes,
+                reviewAfter: _review.text.trim().isEmpty
+                    ? null
+                    : _review.text.trim(),
+              ),
+            );
+        await _recordSuggestions(items);
+        ref.invalidate(patientPrescriptionsProvider(widget.patientId));
+        if (!mounted) return;
+        context.pushReplacement(
+          '/patients/${widget.patientId}/prescriptions/${updated.id}',
+          extra: updated,
+        );
+        return;
+      }
       final created = await ref.read(prescriptionsRepositoryProvider).create(
             PrescriptionDraft(
               patientId: widget.patientId,
@@ -236,7 +292,9 @@ class _PrescriptionFormScreenState
             shrinkWrap: true,
             children: [
               Text(
-                prescriptionNewTitle,
+                widget.existing == null
+                    ? prescriptionNewTitle
+                    : prescriptionEditTitle,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 16),

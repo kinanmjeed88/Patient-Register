@@ -16,8 +16,9 @@ const List<String> sheetSpecialtyLines = [
   'بورد باطنية - صدرية',
 ];
 
-/// Credentials line (Latin).
-const String sheetCredentials = 'FIBMS، CABM‑MBCH.B';
+/// Credentials line (Latin, plain ASCII — the 2026-12-20 print showed tofu
+/// for non-ASCII dashes; rendered with a guaranteed Latin font).
+const String sheetCredentials = 'FIBMS, CABM, MBCH.B';
 
 /// Closing line, printed in Kufi at the bottom.
 const String sheetFooter = 'مع تمنياتنا لكم بالصحة والعافية';

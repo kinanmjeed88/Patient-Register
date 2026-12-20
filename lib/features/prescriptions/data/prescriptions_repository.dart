@@ -111,6 +111,7 @@ class PrescriptionSummary {
 /// record (`medical_record_id` is unique in the DB).
 class PrescriptionDraft {
   const PrescriptionDraft({
+    this.id,
     this.assignedId,
     required this.patientId,
     required this.medicalRecordId,
@@ -122,6 +123,7 @@ class PrescriptionDraft {
 
   factory PrescriptionDraft.fromJson(Map<String, dynamic> json) =>
       PrescriptionDraft(
+        id: json['id'] as String?,
         assignedId: json['assigned_id'] as String?,
         patientId: json['patient_id'] as String,
         medicalRecordId: json['medical_record_id'] as String,
@@ -133,6 +135,9 @@ class PrescriptionDraft {
         notes: json['notes'] as String?,
         reviewAfter: json['review_after'] as String?,
       );
+
+  /// Existing row id — set when updating, null when creating.
+  final String? id;
 
   /// Client-generated id for rows created while offline.
   final String? assignedId;
@@ -166,6 +171,7 @@ class PrescriptionDraft {
       );
 
   Map<String, dynamic> toJson() => {
+        'id': id,
         'assigned_id': assignedId,
         'patient_id': patientId,
         'medical_record_id': medicalRecordId,
@@ -183,6 +189,10 @@ abstract interface class PrescriptionsRepository {
   /// Inserts the prescription; the DB trigger assigns the next per-patient
   /// rx_number and checks the record belongs to the patient.
   Future<PrescriptionSummary> create(PrescriptionDraft draft);
+
+  /// Updates items/notes/review-after of an existing prescription
+  /// ([PrescriptionDraft.id] required). The record link and rx_number stay.
+  Future<PrescriptionSummary> update(PrescriptionDraft draft);
 
   /// Hard-deletes the prescription. [patientId] scopes the offline cache.
   Future<void> delete(String id, {required String patientId});

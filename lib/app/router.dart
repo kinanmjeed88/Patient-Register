@@ -7,6 +7,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/ui/appointment_details_screen.dart';
 import 'package:clinic_app/features/appointments/ui/appointment_form_screen.dart';
 import 'package:clinic_app/features/appointments/ui/appointments_list_screen.dart';
@@ -109,6 +110,17 @@ GoRouter buildRouter(SupabaseClient client) {
             ),
           ),
           GoRoute(
+            path: '/patients/:id/prescriptions/:rxId/edit',
+            builder: (context, state) {
+              final prescription = state.extra;
+              return PrescriptionFormScreen(
+                patientId: state.pathParameters['id']!,
+                existing:
+                    prescription is PrescriptionSummary ? prescription : null,
+              );
+            },
+          ),
+          GoRoute(
             path: '/patients/:id/prescriptions/:rxId',
             builder: (context, state) {
               final prescription = state.extra;
@@ -135,6 +147,16 @@ GoRouter buildRouter(SupabaseClient client) {
           GoRoute(
             path: '/appointments/new',
             builder: (context, state) => const AppointmentFormScreen(),
+          ),
+          GoRoute(
+            path: '/appointments/:id/edit',
+            builder: (context, state) {
+              final appointment = state.extra;
+              return AppointmentFormScreen(
+                existing:
+                    appointment is AppointmentDetails ? appointment : null,
+              );
+            },
           ),
           GoRoute(
             path: '/appointments/:id',

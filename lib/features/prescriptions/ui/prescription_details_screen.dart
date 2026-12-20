@@ -157,6 +157,16 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
         OutlinedButton.icon(
+          onPressed: () => context.push(
+            '/patients/${widget.patientId}'
+            '/prescriptions/${widget.prescription.id}/edit',
+            extra: widget.prescription,
+          ),
+          icon: const Icon(Icons.edit_outlined),
+          label: Text(editAction),
+        ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
           onPressed: () => _delete(context, ref),
           icon: const Icon(Icons.delete_outline),
           label: Text(deletePrescription),
