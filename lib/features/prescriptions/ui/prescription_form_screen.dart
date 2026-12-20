@@ -16,8 +16,8 @@ import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
 
 /// New numbered prescription (approved scope extension): pick a medical
 /// record without a prescription, enter 1..30 treatments — one line each
-/// (`drug name` + `note`) — then "المراجعة بعد". Drug names suggest their
-/// stored dictionary; the review field suggests the words used before.
+/// (`drug name` + `note`) — then "المراجعة بعد". Each text box suggests
+/// complete saved values from its own dictionary.
 /// The DB trigger assigns the next per-patient rx_number.
 class PrescriptionFormScreen extends ConsumerStatefulWidget {
   const PrescriptionFormScreen({
@@ -128,28 +128,33 @@ class _PrescriptionFormScreenState
     }
   }
 
-  /// Drug names and review-after words enter their dictionaries
-  /// (best-effort — never blocks the created prescription).
+  /// Complete values for every prescription text box enter their own
+  /// dictionaries after the prescription save succeeds.
   Future<void> _recordSuggestions(List<DrugItem> items) async {
-    try {
-      await ref.read(suggestionsRepositoryProvider).record(
-            SuggestionScopes.drugName,
-            [for (final item in items) item.name],
-          );
-    } catch (_) {
-      // Dictionary upkeep is an enhancement.
+    final repository = ref.read(suggestionsRepositoryProvider);
+    Future<void> keep(String scope, Iterable<String> values) async {
+      try {
+        await repository.record(scope, values.toList());
+      } catch (_) {
+        // Dictionary upkeep is an enhancement and never blocks the rx save.
+      }
     }
-    try {
-      final words = _review.text
-          .split(RegExp(r'\s+'))
-          .where((w) => w.trim().isNotEmpty)
-          .toList();
-      await ref
-          .read(suggestionsRepositoryProvider)
-          .record(SuggestionScopes.reviewWord, words);
-    } catch (_) {
-      // Dictionary upkeep is an enhancement.
-    }
+
+    await keep(
+      SuggestionScopes.drugName,
+      [for (final item in items) item.name],
+    );
+    await keep(
+      SuggestionScopes.drugNote,
+      [
+        for (final item in items)
+          if ((item.note ?? '').trim().isNotEmpty) item.note!.trim(),
+      ],
+    );
+    await keep(
+      SuggestionScopes.reviewAfter,
+      _review.text.trim().isEmpty ? const [] : [_review.text.trim()],
+    );
   }
 
   Future<void> _save() async {
@@ -258,9 +263,11 @@ class _PrescriptionFormScreenState
           const SizedBox(width: 8),
           Expanded(
             flex: 2,
-            child: TextField(
+            child: SuggestionField(
               controller: line.note,
-              decoration: InputDecoration(labelText: drugNoteLabel),
+              scope: SuggestionScopes.drugNote,
+              label: drugNoteLabel,
+              maxLines: 2,
             ),
           ),
           if (_lines.length > 1)
@@ -332,10 +339,9 @@ class _PrescriptionFormScreenState
                 const SizedBox(height: 12),
                 SuggestionField(
                   controller: _review,
-                  scope: SuggestionScopes.reviewWord,
+                  scope: SuggestionScopes.reviewAfter,
                   label: reviewAfterLabel,
                   hint: reviewAfterHint,
-                  wordMode: true,
                 ),
               ],
               if (_error != null) ...[
