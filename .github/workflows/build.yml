@@ -62,7 +62,17 @@ jobs:
         run: yes | flutter doctor --android-licenses || true
 
       - name: Build release APK
-        run: flutter build apk --release --dart-define-from-file=env.json
+        run: |
+          set +e
+          out=$(flutter build apk --release --dart-define-from-file=env.json 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            details=$(printf '%s\n' "$out" | grep -iE 'error|failed|exception|what went wrong|could not|not found' | tail -30)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30); fi
+            printf '%s\n' "$details" | sed 's/^/::error::APK build: /'
+            exit "$status"
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
