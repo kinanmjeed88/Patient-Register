@@ -22,7 +22,7 @@ dependencies:
   pdf: ^3.10.0
   printing: ^6.0.0
   archive: ^4.0.9
-  file_picker: ^10.3.11
+  file_picker: ^10.3.10
   material_ui: ^1.14.0
   cupertino_ui: any
   # Offline mode: local cache + pending-write queue backing (already a
