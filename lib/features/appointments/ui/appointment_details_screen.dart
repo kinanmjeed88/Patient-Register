@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
@@ -120,7 +121,9 @@ class AppointmentDetailsScreen extends ConsumerWidget {
                 ? _confirmedActions
                 : const <String, String>{};
 
-        return ListView(
+        return CenteredContent(
+          maxWidth: kDetailMaxWidth,
+          child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Text(
@@ -207,7 +210,8 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               ),
             ],
           ],
-        );
+        ),
+        ),
       },
     );
   }

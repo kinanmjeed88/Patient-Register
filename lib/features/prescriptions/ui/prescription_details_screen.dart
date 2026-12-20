@@ -7,6 +7,7 @@ import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/age.dart';
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -108,7 +109,9 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             ? null
             : prescription.reviewAfter;
 
-    return ListView(
+    return CenteredContent(
+      maxWidth: kDetailMaxWidth,
+      child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
         Text(
@@ -181,6 +184,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
       ],
+    ),
     );
   }
 }
