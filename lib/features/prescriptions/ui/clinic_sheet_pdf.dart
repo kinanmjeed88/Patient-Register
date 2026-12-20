@@ -115,7 +115,7 @@ Future<Uint8List> buildClinicSheetPdf({
                   _sectionPill(sheetTreatmentLabel, bold),
                   for (var i = 0; i < prescription.items.length; i++)
                     _treatmentRow(
-                        i + 1, treatmentRowText(prescription.items[i]), bold),
+                        i + 1, treatmentRuns(prescription.items[i]), bold),
                   pw.SizedBox(height: 5),
 
                   // ── المراجعة بعد — centered ───────────────────────
@@ -123,24 +123,29 @@ Future<Uint8List> buildClinicSheetPdf({
                     child: pw.Container(
                       padding: const pw.EdgeInsets.symmetric(
                         horizontal: 24,
-                        vertical: 4,
+                        vertical: 3,
                       ),
                       decoration: pw.BoxDecoration(
                         color: _softFill,
-                        borderRadius: pw.BorderRadius.circular(16),
+                        borderRadius: pw.BorderRadius.circular(10),
                         border: pw.Border.all(color: _accent, width: 0.8),
                       ),
-                      child: pw.Text(
-                        reviewAfterText(prescription.reviewAfter),
-                        textAlign: pw.TextAlign.center,
-                        style: pw.TextStyle(
-                          font: bold,
-                          fontSize: _reviewSize,
-                          color: _deepBlue,
+                      child: pw.Directionality(
+                        textDirection: pw.TextDirection.rtl,
+                        child: pw.Text(
+                          reviewAfterText(prescription.reviewAfter),
+                          style: pw.TextStyle(
+                            font: bold,
+                            fontSize: _reviewSize,
+                            color: _deepBlue,
+                          ),
                         ),
                       ),
                     ),
                   ),
+                  // Trailing spacer: keeps the review pill off the exact
+                  // "last child" slot of the column.
+                  pw.SizedBox(height: 1),
                 ],
               ),
             ),
@@ -291,10 +296,13 @@ pw.Widget _fourBoxTable(
                   child: pw.Directionality(
                     textDirection:
                         ltr ? pw.TextDirection.ltr : pw.TextDirection.rtl,
-                    child: pw.Text(
-                      texts[i],
-                      maxLines: 1,
-                      style: pw.TextStyle(font: bold, fontSize: _body),
+                    child: pw.FittedBox(
+                      fit: pw.BoxFit.scaleDown,
+                      child: pw.Text(
+                        texts[i],
+                        maxLines: 1,
+                        style: pw.TextStyle(font: bold, fontSize: _body),
+                      ),
                     ),
                   ),
                 ),
@@ -366,9 +374,14 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold,
                       color: _deepBlue,
                     ),
                   ),
-                  pw.Text(
-                    value == null ? '' : value.trim(),
-                    style: pw.TextStyle(font: bold, fontSize: _body),
+                  pw.Directionality(
+                    textDirection: isArabicText(value ?? '')
+                        ? pw.TextDirection.rtl
+                        : pw.TextDirection.ltr,
+                    child: pw.Text(
+                      value == null ? '' : value.trim(),
+                      style: pw.TextStyle(font: bold, fontSize: _body),
+                    ),
                   ),
                 ],
               ),
@@ -378,8 +391,12 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold,
       ),
     );
 
-/// Treatment row: numbered circle at the right, centered 12pt text.
-pw.Widget _treatmentRow(int n, String text, pw.Font bold) => pw.Padding(
+/// Treatment row: numbered circle at the right, centered 12pt text as
+/// single-direction runs (the pdf engine reverses RTL runs inside
+/// mixed-direction text — Arabic notes must never share a Text with
+/// Latin names).
+pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
+    pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 1),
       child: pw.Container(
         padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -422,11 +439,22 @@ pw.Widget _treatmentRow(int n, String text, pw.Font bold) => pw.Padding(
                     ),
                   ),
                   pw.Directionality(
-                    textDirection: pw.TextDirection.ltr,
-                    child: pw.Text(
-                      text,
-                      textAlign: pw.TextAlign.center,
-                      style: pw.TextStyle(font: bold, fontSize: _body),
+                    textDirection: pw.TextDirection.rtl,
+                    child: pw.Row(
+                      textDirection: pw.TextDirection.rtl,
+                      mainAxisAlignment: pw.MainAxisAlignment.center,
+                      children: [
+                        for (final (text, arabic) in runs)
+                          pw.Directionality(
+                            textDirection: arabic
+                                ? pw.TextDirection.rtl
+                                : pw.TextDirection.ltr,
+                            child: pw.Text(
+                              text,
+                              style: pw.TextStyle(font: bold, fontSize: _body),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
                   pw.SizedBox(width: 20), // balances the circle

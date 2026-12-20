@@ -272,6 +272,36 @@ void main() {
           ['Aspirin']);
     });
   });
+
+  group('bidi runs (Arabic fix 2026-12-20)', () {
+    test('treatmentRuns splits name and note into single-direction runs',
+        () {
+      const latinName = DrugItem(name: 'Aspirin tab 100 mg', note: 'مرة واحدة.');
+      expect(treatmentRuns(latinName), [
+        ('Aspirin tab 100 mg', false),
+        (' — ', false),
+        ('مرة واحدة.', true),
+      ]);
+
+      const arabicName = DrugItem(name: 'مرتين يوميا', note: 'aspren 1*2');
+      expect(treatmentRuns(arabicName), [
+        ('مرتين يوميا', true),
+        (' — ', false),
+        ('aspren 1*2', false),
+      ]);
+
+      const noNote = DrugItem(name: 'X');
+      expect(treatmentRuns(noNote), [('X', false)]);
+    });
+
+    test('isArabicText detects the Arabic script', () {
+      expect(isArabicText('مرتين'), isTrue);
+      expect(isArabicText('Aspirin 100 mg'), isFalse);
+      expect(isArabicText('Aspirin — مرة'), isTrue);
+      expect(isArabicText(''), isFalse);
+      expect(isArabicText('07700000000'), isFalse);
+    });
+  });
 }
 
 final _instant = DateTime.utc(2026, 12, 19, 9);
