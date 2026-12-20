@@ -49,13 +49,10 @@ const String sheetEchoLabel = 'Echo';
 const String sheetCathLabel = 'Cath report';
 const String sheetLabsLabel = 'Lab tests';
 
-// ── Prescription section labels (Arabic, fixed on the sheet) ─────────────
-const String sheetTreatmentLabel = 'العلاجات';
-const String sheetReviewAfterLabel = 'المراجعة بعد';
+// ── Prescription section labels (English, left-aligned on the sheet) ─────
+const String sheetTreatmentLabel = 'Treatments';
+const String sheetReviewAfterLabel = 'Review after';
 
-// ── Section-pill titles (image design, user 2026-12-20) ──────────────────
-/// «التاريخ المرضي» pill over PMH / P&H.
-const String sheetHistoryTitle = 'التاريخ المرضي';
-
-/// «الفحوصات والاستقصاءات» pill over Chief Complaint / Investigation block.
-const String sheetFindingsTitle = 'الفحوصات والاستقصاءات';
+// ── Section-pill titles (English, left-aligned on the sheet) ─────────────
+const String sheetHistoryTitle = 'Medical History';
+const String sheetFindingsTitle = 'Examinations & Investigations';

@@ -29,9 +29,9 @@ final PdfColor _boxBorder = PdfColor.fromHex('#B9D4EA');
 final PdfColor _softFill = PdfColor.fromHex('#E3F0FB');
 
 /// Builds the one-page A4 consultation sheet (2026-12-20 design image):
-/// gradient letterhead → personal boxes → vitals boxes → «التاريخ المرضي»
-/// → «الفحوصات والاستقصاءات» → numbered «العلاجات» → centered
-/// «المراجعة بعد …» → the Kufi closing band. All content is laid out in
+/// gradient letterhead → personal boxes → vitals boxes → English, left-aligned
+/// section headings → numbered, English-first treatment rows → a prominent
+/// review-after line → the Kufi closing band. All content is laid out in
 /// [pw.Table] grids (guaranteed page width) with tight vertical rhythm so
 /// every section stays on the page; the closing band is pinned to the
 /// bottom edge. Body text prints at 12pt with bigger bold headings.
@@ -118,11 +118,12 @@ Future<Uint8List> buildClinicSheetPdf({
                         i + 1, treatmentRuns(prescription.items[i]), bold),
                   pw.SizedBox(height: 5),
 
-                  // ── المراجعة بعد — centered ───────────────────────
-                  pw.Center(
+                  // ── Review-after duration stays with the prescription ──
+                  pw.Align(
+                    alignment: pw.Alignment.centerLeft,
                     child: pw.Container(
                       padding: const pw.EdgeInsets.symmetric(
-                        horizontal: 24,
+                        horizontal: 14,
                         vertical: 3,
                       ),
                       decoration: pw.BoxDecoration(
@@ -131,9 +132,10 @@ Future<Uint8List> buildClinicSheetPdf({
                         border: pw.Border.all(color: _accent, width: 0.8),
                       ),
                       child: pw.Directionality(
-                        textDirection: pw.TextDirection.rtl,
+                        textDirection: pw.TextDirection.ltr,
                         child: pw.Text(
                           reviewAfterText(prescription.reviewAfter),
+                          textAlign: pw.TextAlign.left,
                           style: pw.TextStyle(
                             font: bold,
                             fontSize: _reviewSize,
@@ -312,11 +314,11 @@ pw.Widget _fourBoxTable(
       ],
     );
 
-/// Section pill: dark blue rounded label anchored to the right edge.
+/// Section pill: dark blue rounded English label anchored to the left edge.
 pw.Widget _sectionPill(String title, pw.Font bold) => pw.Padding(
       padding: const pw.EdgeInsets.only(top: 2, bottom: 1),
       child: pw.Align(
-        alignment: pw.Alignment.centerRight,
+        alignment: pw.Alignment.centerLeft,
         child: pw.Container(
           padding: const pw.EdgeInsets.symmetric(horizontal: 18, vertical: 2),
           decoration: pw.BoxDecoration(
@@ -327,12 +329,16 @@ pw.Widget _sectionPill(String title, pw.Font bold) => pw.Padding(
             ),
             borderRadius: pw.BorderRadius.circular(12),
           ),
-          child: pw.Text(
-            title,
-            style: pw.TextStyle(
-              font: bold,
-              fontSize: _sectionSize,
-              color: PdfColors.white,
+          child: pw.Directionality(
+            textDirection: pw.TextDirection.ltr,
+            child: pw.Text(
+              title,
+              textAlign: pw.TextAlign.left,
+              style: pw.TextStyle(
+                font: bold,
+                fontSize: _sectionSize,
+                color: PdfColors.white,
+              ),
             ),
           ),
         ),
@@ -391,10 +397,9 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold,
       ),
     );
 
-/// Treatment row: numbered circle at the right, centered 12pt text as
-/// single-direction runs (the pdf engine reverses RTL runs inside
-/// mixed-direction text — Arabic notes must never share a Text with
-/// Latin names).
+/// Treatment row: numbered circle at the left and left-aligned, English-first
+/// 12pt text. Each direction-specific run stays separate because the PDF
+/// engine reverses RTL runs inside mixed-direction text.
 pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
     pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 1),
@@ -406,13 +411,12 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
           border: pw.Border.all(color: _boxBorder, width: 0.7),
         ),
         child: pw.Directionality(
-          textDirection: pw.TextDirection.rtl,
+          textDirection: pw.TextDirection.ltr,
           child: pw.Table(
             defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
             columnWidths: const {
               0: pw.FixedColumnWidth(22),
               1: pw.FlexColumnWidth(1),
-              2: pw.FixedColumnWidth(22),
             },
             children: [
               pw.TableRow(
@@ -439,9 +443,9 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
                     ),
                   ),
                   pw.Directionality(
-                    textDirection: pw.TextDirection.rtl,
+                    textDirection: pw.TextDirection.ltr,
                     child: pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.center,
+                      mainAxisAlignment: pw.MainAxisAlignment.start,
                       children: [
                         for (final (text, arabic) in runs)
                           pw.Directionality(
@@ -456,7 +460,6 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
                       ],
                     ),
                   ),
-                  pw.SizedBox(width: 20), // balances the circle
                 ],
               ),
             ],
