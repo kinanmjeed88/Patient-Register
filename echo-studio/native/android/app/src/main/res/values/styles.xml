@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!--
+      The app's only header is the studio top bar inside the WebView (brand,
+      doctor name, search and settings buttons). This theme must therefore
+      never give the activity a native action/title bar: with one, Android
+      draws its own mint title line ("استوديو تقارير الإيكو") above the
+      WebView and the studio title appears twice on the same screen.
+      `windowActionBar=false` + `windowNoTitle=true` keep the native bar
+      away regardless of the parent theme a generated project ships with,
+      while the SplashScreen parent keeps the launch splash behaviour.
+      Installed into the generated project by scripts/android-native.mjs.
+    -->
+    <style name="AppTheme" parent="Theme.SplashScreen">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="windowActionBar">false</item>
+        <item name="windowNoTitle">true</item>
+    </style>
+</resources>
