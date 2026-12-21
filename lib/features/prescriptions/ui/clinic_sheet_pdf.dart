@@ -541,9 +541,18 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
             pw.Expanded(
               flex: 3,
               child: pw.Center(
-                child: pw.Text(sheetFooter,
+                child: pw.Directionality(
+                  textDirection: pw.TextDirection.rtl,
+                  child: pw.Text(
+                    sheetFooter,
                     textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(font: kufi, fontSize: 8, color: palette.footerForeground)),
+                    style: pw.TextStyle(
+                      font: kufi,
+                      fontSize: 8,
+                      color: palette.footerForeground,
+                    ),
+                  ),
+                ),
               ),
             ),
             pw.Expanded(
