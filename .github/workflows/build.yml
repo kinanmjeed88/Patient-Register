@@ -77,18 +77,41 @@ jobs:
       - name: Accept Android licenses
         run: yes | flutter doctor --android-licenses || true
 
+      # Gradle dependency downloads occasionally fail with HTTP 429 from
+      # Maven Central on shared runners (the same code then passes on a
+      # re-run). Cache the downloads between runs and retry the build a few
+      # times with backoff so a rate-limit blip cannot fail the pipeline.
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-${{ runner.os }}-${{ hashFiles('android/**/gradle-wrapper.properties', 'android/**/build.gradle.kts', 'android/**/build.gradle', 'android/**/settings.gradle.kts', 'pubspec.lock') }}
+          restore-keys: |
+            gradle-${{ runner.os }}-
+
       - name: Build release APK
         run: |
           set +e
-          out=$(flutter build apk --release --dart-define-from-file=env.json 2>&1)
-          status=$?
-          printf '%s\n' "$out"
-          if [ "$status" -ne 0 ]; then
-            details=$(printf '%s\n' "$out" | awk '/\* What went wrong:/{capture=1;count=0} capture && count++ < 20 {print}' | tr '\n' ' ' | cut -c1-3500)
-            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
-            printf '::error::APK build: %s\n' "$details"
-            exit "$status"
-          fi
+          attempt=1
+          max_attempts=3
+          while true; do
+            out=$(flutter build apk --release --dart-define-from-file=env.json 2>&1)
+            status=$?
+            printf '%s\n' "$out"
+            if [ "$status" -eq 0 ]; then break; fi
+            if [ "$attempt" -ge "$max_attempts" ]; then
+              details=$(printf '%s\n' "$out" | awk '/\* What went wrong:/{capture=1;count=0} capture && count++ < 20 {print}' | tr '\n' ' ' | cut -c1-3500)
+              if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
+              printf '::error::APK build: %s\n' "$details"
+              exit "$status"
+            fi
+            wait_s=$((attempt * 45))
+            echo "::warning::APK build attempt $attempt/$max_attempts failed; retrying in ${wait_s}s"
+            attempt=$((attempt+1))
+            sleep "$wait_s"
+          done
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
