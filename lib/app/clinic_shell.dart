@@ -155,6 +155,8 @@ class ClinicShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= 840;
+    final router = GoRouter.maybeOf(context);
+    final canPopRoute = router?.canPop() ?? location != '/';
 
     final canReturnToPreviousPage = location != '/';
     final appBar = AppBar(
@@ -193,7 +195,7 @@ class ClinicShell extends ConsumerWidget {
 
     if (wide) {
       return PopScope<void>(
-        canPop: context.canPop() || location == '/',
+        canPop: canPopRoute,
         onPopInvokedWithResult: (didPop, _) {
           if (!didPop) _backToSafeRoute(context);
         },
@@ -243,7 +245,7 @@ class ClinicShell extends ConsumerWidget {
     }
 
     return PopScope<void>(
-      canPop: context.canPop() || location == '/',
+      canPop: canPopRoute,
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop) _backToSafeRoute(context);
       },
