@@ -1,35 +1,26 @@
-// Clinic letterhead and consultation-sheet constants (user 2026-12-19).
-//
-// The printed A4 sheet always uses these exact Arabic lines regardless of
-// the UI language; edit them here only.
+// Clinic letterhead and consultation-sheet constants.
+// The printed A4 sheet always uses these exact lines regardless of UI locale.
 
-/// "عيادة الدكتور"
 const String sheetClinicLine = 'عيادة الدكتور';
-
-/// Doctor name line.
-const String sheetDoctorName = 'حسن علي عجيل بجيوري';
-
-/// Specialty / clinic lines, in order.
+const String sheetDoctorName = 'حسن علي عجيل الجبوري';
 const List<String> sheetSpecialtyLines = [
-  'اختصاص دقيق أمراض القلب وقسطرة الشرابين',
-  'وارتفاع ضغط الدم والسكري',
-  'بورد باطنية - صدرية',
+  'اختصاص دقيق (بورد) بأمراض القلب وقسطرة الشرايين وارتفاع ضغط الدم',
+  'اختصاص (بورد) باطنية - صدرية - وداء السكري',
+  'Interventional cardiologist',
 ];
-
-/// Credentials line (Latin, plain ASCII — the 2026-12-20 print showed tofu
-/// for non-ASCII dashes; rendered with a guaranteed Latin font).
-const String sheetCredentials = 'FIBMS, CABM, MBCH.B';
-
-/// Closing line, printed in Kufi at the bottom.
+const String sheetCredentials = 'F.I.C.M.S (Cardiol.), CABM(Med.), M.B.Ch.B';
 const String sheetFooter = 'مع تمنياتنا لكم بالصحة والعافية';
+const String sheetClinicAddressLine1 = 'الحلة / شارع ٦٠ / مجمع الأمل الطبي';
+const String sheetClinicAddressLine2 = 'مجاور مجمع عشتار / مقابل شارع الحسينية';
+const String sheetClinicPhone = '07811249044';
 
 // ── One-line personal strip (labels fixed on the sheet) ──────────────────
 const String sheetNameLabel = 'الاسم';
 const String sheetAgeLabel = 'العمر';
+const String sheetDateLabel = 'التاريخ';
 const String sheetPhoneLabel = 'الهاتف';
-const String sheetAddressLabel = 'العنوان';
 
-// ── One-line vitals strip (fixed labels/units, user-defined) ─────────────
+// ── One-line vitals strip ────────────────────────────────────────────────
 const String sheetBpLabel = 'BP';
 const String sheetBpUnit = 'mmHg';
 const String sheetPrLabel = 'PR';
@@ -39,20 +30,19 @@ const String sheetSpo2Unit = '%';
 const String sheetTempLabel = 'Temperature';
 const String sheetTempUnit = '°C';
 
-// ── Medical-record field labels (fixed English, user-defined) ────────────
+// ── Medical-record field labels ─────────────────────────────────────────
 const String sheetPmhLabel = 'PMH';
-const String sheetPhLabel = 'P&H';
+const String sheetPshLabel = 'PSH';
 const String sheetChiefComplaintLabel = 'Chief Complaint';
-const String sheetInvestigationLabel = 'Investigation';
 const String sheetEcgLabel = 'ECG';
 const String sheetEchoLabel = 'Echo';
 const String sheetCathLabel = 'Cath report';
 const String sheetLabsLabel = 'Lab tests';
 
-// ── Prescription section labels (English, left-aligned on the sheet) ─────
+// ── Prescription section labels ─────────────────────────────────────────
 const String sheetTreatmentLabel = 'Treatments';
 const String sheetReviewAfterLabel = 'Review after';
 
-// ── Section-pill titles (English, left-aligned on the sheet) ─────────────
+// ── Section-pill titles ──────────────────────────────────────────────────
 const String sheetHistoryTitle = 'Medical History';
 const String sheetFindingsTitle = 'Examinations & Investigations';

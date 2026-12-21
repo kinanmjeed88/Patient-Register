@@ -46,6 +46,14 @@ class ClinicShell extends ConsumerWidget {
     }
   }
 
+  void _backToSafeRoute(BuildContext context) {
+    if (location.startsWith('/patients') && location != '/patients') {
+      context.go('/patients');
+    } else {
+      context.go('/');
+    }
+  }
+
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
     try {
       await ref.read(authRepositoryProvider).signOut();
@@ -147,8 +155,29 @@ class ClinicShell extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wide = MediaQuery.sizeOf(context).width >= 840;
+    final router = GoRouter.maybeOf(context);
+    final canPopRoute = router?.canPop() ?? location != '/';
 
+    final canReturnToPreviousPage = location != '/';
     final appBar = AppBar(
+      leading: canReturnToPreviousPage
+          ? IconButton(
+              tooltip: back,
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () {
+                if (context.canPop()) {
+                  context.pop();
+                } else {
+                  if (location.startsWith('/patients') &&
+                      location != '/patients') {
+                    context.go('/patients');
+                  } else {
+                    context.go('/');
+                  }
+                }
+              },
+            )
+          : null,
       title: Text(appTitle),
       actions: [
         IconButton(
@@ -165,7 +194,12 @@ class ClinicShell extends ConsumerWidget {
     );
 
     if (wide) {
-      return Scaffold(
+      return PopScope<void>(
+        canPop: canPopRoute,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _backToSafeRoute(context);
+        },
+        child: Scaffold(
         appBar: appBar,
         resizeToAvoidBottomInset: !_isEchoRoute,
         floatingActionButton: FloatingActionButton.small(
@@ -206,10 +240,16 @@ class ClinicShell extends ConsumerWidget {
             Expanded(child: CenteredContent(child: child)),
           ],
         ),
+        ),
       );
     }
 
-    return Scaffold(
+    return PopScope<void>(
+      canPop: canPopRoute,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _backToSafeRoute(context);
+      },
+      child: Scaffold(
       appBar: appBar,
       resizeToAvoidBottomInset: !_isEchoRoute,
       floatingActionButton: FloatingActionButton.small(
@@ -243,6 +283,7 @@ class ClinicShell extends ConsumerWidget {
             label: navEcho,
           ),
         ],
+      ),
       ),
     );
   }

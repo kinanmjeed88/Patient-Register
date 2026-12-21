@@ -20,28 +20,28 @@ void main() {
         name: 'أحمد علي',
         age: 40,
         phone: '07701234567',
-        address: 'بغداد',
+        date: '21/12/2026',
       );
       expect(fields, [
         'الاسم: أحمد علي',
         'العمر: 40',
+        'التاريخ: 21/12/2026',
         'الهاتف: 07701234567',
-        'العنوان: بغداد',
       ]);
       // Missing age/address degrade to dashes, still one line each.
       final fallback = personalFields(
         name: 'أحمد',
         age: null,
         phone: '07701234567',
-        address: '  ',
+        date: '  ',
       );
       expect(fallback[1], 'العمر: -');
-      expect(fallback[3], 'العنوان: -');
+      expect(fallback[2], 'التاريخ: -');
       expect(
         personalFieldsInLtrTableOrder(fields),
         [
-          'العنوان: بغداد',
           'الهاتف: 07701234567',
+          'التاريخ: 21/12/2026',
           'العمر: 40',
           'الاسم: أحمد علي',
         ],
@@ -121,6 +121,9 @@ void main() {
       expect(sheetHistoryTitle, 'Medical History');
       expect(sheetFindingsTitle, 'Examinations & Investigations');
       expect(sheetTreatmentLabel, 'Treatments');
+      expect(sheetPshLabel, 'PSH');
+      expect(sheetDoctorName, 'حسن علي عجيل الجبوري');
+      expect(sheetCredentials, 'F.I.C.M.S (Cardiol.), CABM(Med.), M.B.Ch.B');
     });
 
     test('formatTemp prints whole numbers without decimals', () {
@@ -136,12 +139,12 @@ void main() {
         name: 'أحمد محمد علي',
         age: 58,
         phone: '07700000000',
-        address: 'بابل - الحلة',
+        date: '19/12/2026',
       );
       expect(personal.first, 'الاسم: أحمد محمد علي');
       expect(personal[1], 'العمر: 58');
-      expect(personal[2], 'الهاتف: 07700000000');
-      expect(personal[3], 'العنوان: بابل - الحلة');
+      expect(personal[2], 'التاريخ: 19/12/2026');
+      expect(personal[3], 'الهاتف: 07700000000');
 
       final vitals4 = vitalsFields(VitalsSnapshot(
         patientId: 'demo',
