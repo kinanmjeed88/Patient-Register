@@ -11,7 +11,7 @@ name: Build APK + Windows
 
 on:
   push:
-    branches: ['arena/**']
+    branches: ['arena/**', 'searchidf']
   workflow_dispatch:
 
 jobs:

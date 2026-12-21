@@ -1,0 +1,252 @@
+# Builds the Echo Report Studio Android APK from echo-studio/.
+#
+# The studio's own workflow lives in echo-studio/.github/workflows/android.yml,
+# but GitHub only runs workflows from the repository ROOT .github/workflows/,
+# so that nested copy never executes in this repo. This root workflow is the
+# same pipeline adapted to the echo-studio/ subdirectory.
+#
+# Signing: when the official release secrets (KEYSTORE_BASE64,
+# KEYSTORE_STORE_PASSWORD, KEYSTORE_KEY_ALIAS, KEYSTORE_KEY_PASSWORD) are set
+# in this repo, the APK is built through scripts/android-signing.mjs exactly
+# like upstream (officially signed release). When they are not set here, the
+# workflow falls back to an installable debug-signed APK so the latest
+# changes are always testable on the phone — set the four secrets (same
+# values as the studio repo) to switch back to official release signing.
+name: Echo Studio APK
+
+on:
+  push:
+    branches: ['searchidf', 'arena/**']
+    paths:
+      - 'echo-studio/**'
+      - '.github/workflows/echo-studio-android.yml'
+  pull_request:
+    paths:
+      - 'echo-studio/**'
+      - '.github/workflows/echo-studio-android.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: echo-studio-android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: '22'
+
+defaults:
+  run:
+    working-directory: echo-studio
+
+jobs:
+  apk:
+    name: Build Echo Studio APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: echo-studio/package-lock.json
+
+      - name: Check release signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_STORE_PASSWORD" ] && [ -n "$KEYSTORE_KEY_ALIAS" ] && [ -n "$KEYSTORE_KEY_PASSWORD" ]; then
+            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "Official release signing secrets found — building signed release APK."
+          else
+            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets are not set in this repo; building an installable debug APK instead."
+          fi
+
+      - name: Java 21 (Capacitor 7 requires JDK 21)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install Android SDK
+        shell: bash
+        env:
+          SDK_DIR: ${{ github.workspace }}/.android-sdk
+          CMDLINE_TOOLS_VERSION: '13114758'
+        run: |
+          set -uo pipefail
+          echo "workspace: $GITHUB_WORKSPACE"
+          for tool in curl unzip java; do
+            printf '%s -> ' "$tool"; command -v "$tool" || echo MISSING
+          done
+
+          if ! command -v unzip >/dev/null 2>&1; then
+            echo "::error::unzip is not available on the runner image"
+            exit 1
+          fi
+
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          URL="https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip"
+          echo "downloading $URL"
+          if ! curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 -o /tmp/cmdline-tools.zip "$URL"; then
+            echo "::error::failed to download Android command line tools"
+            exit 1
+          fi
+          ls -l /tmp/cmdline-tools.zip
+
+          rm -rf "$SDK_DIR/cmdline-tools/latest"
+          unzip -q /tmp/cmdline-tools.zip -d "$SDK_DIR/cmdline-tools"
+          mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+          ls "$SDK_DIR/cmdline-tools/latest/bin"
+
+          export PATH="$SDK_DIR/cmdline-tools/latest/bin:$SDK_DIR/platform-tools:$PATH"
+          export ANDROID_HOME="$SDK_DIR"
+          export ANDROID_SDK_ROOT="$SDK_DIR"
+
+          { yes || true; } | sdkmanager --licenses > /tmp/sdk-licenses.log 2>&1 || true
+          tail -5 /tmp/sdk-licenses.log || true
+
+          if ! sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0" > /tmp/sdk-install.log 2>&1; then
+            echo "::error::sdkmanager install failed"
+            tail -60 /tmp/sdk-install.log
+            exit 1
+          fi
+          tail -10 /tmp/sdk-install.log
+
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+          sdkmanager --list_installed | head -20
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Verify (tests must pass before packaging)
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Add Android platform
+        run: |
+          npx cap add android
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+
+      # First-party native sources (print plugin, MainActivity, AppTheme with
+      # no native action bar) land on top of the generated tree.
+      - name: Install first-party Android sources
+        run: node scripts/android-native.mjs
+
+      - name: Sync web assets into the Android project
+        run: npx cap sync android
+
+      - name: Generate Android launcher icons
+        run: npm run android:assets
+
+      # --- Officially signed release path (only when secrets are set) ---
+      - name: Validate official release keystore
+        if: steps.signing.outputs.has_secrets == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: node scripts/android-signing.mjs validate-keystore
+
+      - name: Configure official release signing
+        if: steps.signing.outputs.has_secrets == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: node scripts/android-signing.mjs configure
+
+      - name: Assemble signed release APK
+        if: steps.signing.outputs.has_secrets == 'true'
+        working-directory: echo-studio/android
+        shell: bash
+        env:
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          set -uo pipefail
+          chmod +x gradlew
+          echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
+          cat local.properties || true
+          if ! ./gradlew assembleRelease --no-daemon --stacktrace > /tmp/gradle.log 2>&1; then
+            echo "::error title=Gradle failed::assembleRelease failed — see the last 40 lines below"
+            grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: )" /tmp/gradle.log | head -40 || true
+            echo "--- tail ---"
+            tail -60 /tmp/gradle.log
+            exit 1
+          fi
+          tail -20 /tmp/gradle.log
+
+      - name: Verify signed release APK
+        if: steps.signing.outputs.has_secrets == 'true'
+        id: locate
+        run: node scripts/android-signing.mjs verify-artifacts
+
+      - name: Remove temporary signing keystore
+        if: always() && steps.signing.outputs.has_secrets == 'true'
+        run: node scripts/android-signing.mjs cleanup
+
+      - name: Upload signed release APK
+        if: success() && steps.signing.outputs.has_secrets == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: echo-report-android-apk
+          path: echo-studio/release/app-release.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      # --- Fallback when this repo has no release signing secrets ---
+      - name: Assemble installable debug APK (no signing secrets in this repo)
+        if: steps.signing.outputs.has_secrets != 'true'
+        working-directory: echo-studio/android
+        shell: bash
+        run: |
+          set -uo pipefail
+          chmod +x gradlew
+          if ! ./gradlew assembleDebug --no-daemon --stacktrace > /tmp/gradle-debug.log 2>&1; then
+            echo "::error title=Gradle failed::assembleDebug failed — see the last 40 lines below"
+            grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: )" /tmp/gradle-debug.log | head -40 || true
+            echo "--- tail ---"
+            tail -60 /tmp/gradle-debug.log
+            exit 1
+          fi
+          tail -20 /tmp/gradle-debug.log
+          ls -la app/build/outputs/apk/debug/
+
+      - name: Upload debug APK artifact
+        if: success() && steps.signing.outputs.has_secrets != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: echo-report-android-apk-debug
+          path: echo-studio/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+          if-no-files-found: error
+
+      - name: Build summary
+        if: success()
+        run: |
+          if [ "${{ steps.signing.outputs.has_secrets }}" = "true" ]; then
+            echo "Built OFFICIALLY SIGNED release APK (artifact: echo-report-android-apk)."
+          else
+            echo "Built DEBUG-signed APK (artifact: echo-report-android-apk-debug) because release signing secrets are not set in this repo. It installs like any APK; to update the officially signed install instead, add KEYSTORE_BASE64 / KEYSTORE_STORE_PASSWORD / KEYSTORE_KEY_ALIAS / KEYSTORE_KEY_PASSWORD (same values as the studio repo) under Settings → Secrets → Actions."
+          fi >> "$GITHUB_STEP_SUMMARY"
+          echo "Includes the overlays-content keyboard fix and the native-title-bar removal." >> "$GITHUB_STEP_SUMMARY"
