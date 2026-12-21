@@ -12,6 +12,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: third_party/echo-report-studio/package-lock.json
+
+      - name: Verify and bundle Echo Report Studio
+        run: |
+          ELECTRON_SKIP_BINARY_DOWNLOAD=1 npm ci --prefix third_party/echo-report-studio
+          npm run verify --prefix third_party/echo-report-studio
+          rm -rf assets/echo_studio
+          mkdir -p assets/echo_studio
+          cp -R third_party/echo-report-studio/dist/. assets/echo_studio/
+
       - name: Set up Flutter (stable)
         uses: subosito/flutter-action@v2
         with:

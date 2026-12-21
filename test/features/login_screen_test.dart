@@ -21,6 +21,7 @@ void main() {
     // Let the font-load notification fire while the tree is alive.
     await tester.pump(const Duration(seconds: 1));
 
+    expect(find.text(echoStandaloneAction), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, signInAction));
     await tester.pumpAndSettle();
 

@@ -21,8 +21,7 @@ dependencies:
   google_fonts: ^6.1.0
   pdf: ^3.10.0
   printing: ^6.0.0
-  archive: ^4.0.9
-  file_picker: ^10.3.10
+  flutter_inappwebview: ^6.2.0-beta.3
   material_ui: ^1.14.0
   cupertino_ui: any
   # Offline mode: local cache + pending-write queue backing (already a
@@ -38,6 +37,7 @@ flutter:
   uses-material-design: true
   assets:
     - assets/google_fonts/
+    - assets/echo_studio/
   fonts:
     - family: Cairo
       fonts:

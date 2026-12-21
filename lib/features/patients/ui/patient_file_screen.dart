@@ -343,9 +343,9 @@ class _RecordsPanel extends ConsumerWidget {
             width: double.infinity,
             child: OutlinedButton.icon(
               onPressed: () =>
-                  context.push('/patients/$patientId/records/import-echo'),
-              icon: const Icon(Icons.file_download_outlined),
-              label: Text(echoImportAction),
+                  context.push('/patients/$patientId/echo-studio'),
+              icon: const Icon(Icons.monitor_heart_outlined),
+              label: Text(echoEmbeddedSection),
             ),
           ),
         ),

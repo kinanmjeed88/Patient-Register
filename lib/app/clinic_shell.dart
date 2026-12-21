@@ -21,6 +21,7 @@ class ClinicShell extends ConsumerWidget {
   int get _selectedIndex {
     if (location.startsWith('/patients')) return 1;
     if (location.startsWith('/appointments')) return 2;
+    if (location.startsWith('/echo-studio')) return 3;
     return 0;
   }
 
@@ -29,8 +30,10 @@ class ClinicShell extends ConsumerWidget {
       context.go('/');
     } else if (index == 1) {
       context.go('/patients');
-    } else {
+    } else if (index == 2) {
       context.go('/appointments');
+    } else {
+      context.go('/echo-studio');
     }
   }
 
@@ -155,6 +158,11 @@ class ClinicShell extends ConsumerWidget {
     if (wide) {
       return Scaffold(
         appBar: appBar,
+        floatingActionButton: FloatingActionButton.small(
+          tooltip: echoStandaloneAction,
+          onPressed: () => context.push('/echo-studio'),
+          child: const Icon(Icons.monitor_heart_outlined),
+        ),
         body: Row(
           children: [
             NavigationRail(
@@ -177,6 +185,11 @@ class ClinicShell extends ConsumerWidget {
                   selectedIcon: Icon(Icons.event),
                   label: Text(navAppointments),
                 ),
+                NavigationRailDestination(
+                  icon: Icon(Icons.monitor_heart_outlined),
+                  selectedIcon: Icon(Icons.monitor_heart),
+                  label: Text(navEcho),
+                ),
               ],
             ),
             const VerticalDivider(width: 1),
@@ -188,6 +201,11 @@ class ClinicShell extends ConsumerWidget {
 
     return Scaffold(
       appBar: appBar,
+      floatingActionButton: FloatingActionButton.small(
+        tooltip: echoStandaloneAction,
+        onPressed: () => context.push('/echo-studio'),
+        child: const Icon(Icons.monitor_heart_outlined),
+      ),
       body: CenteredContent(child: child),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
@@ -207,6 +225,11 @@ class ClinicShell extends ConsumerWidget {
             icon: Icon(Icons.event_outlined),
             selectedIcon: Icon(Icons.event),
             label: navAppointments,
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.monitor_heart_outlined),
+            selectedIcon: Icon(Icons.monitor_heart),
+            label: navEcho,
           ),
         ],
       ),

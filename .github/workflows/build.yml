@@ -22,6 +22,16 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: third_party/echo-report-studio/package-lock.json
+
+      - name: Build embedded Echo Studio
+        run: ./tool/build_echo_studio_assets.sh
+
       - name: Set up Flutter (stable)
         uses: subosito/flutter-action@v2
         with:
@@ -46,6 +56,12 @@ jobs:
             sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' android/app/src/main/AndroidManifest.xml
           echo '--- main manifest permission lines ---'
           grep -n 'uses-permission' android/app/src/main/AndroidManifest.xml
+
+      - name: Copy Echo Studio into native Android assets
+        run: |
+          mkdir -p android/app/src/main/assets/echo
+          cp -R assets/echo_studio/. android/app/src/main/assets/echo/
+          test -f android/app/src/main/assets/echo/index.html
 
       - name: Remove template widget test
         run: rm -f test/widget_test.dart
@@ -88,6 +104,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: third_party/echo-report-studio/package-lock.json
+
+      - name: Build embedded Echo Studio
+        shell: bash
+        run: ./tool/build_echo_studio_assets.sh
+
       - name: Set up Flutter (stable)
         uses: subosito/flutter-action@v2
         with:
@@ -105,6 +132,10 @@ jobs:
       # Desktop polish (same template-generated files every build): the
       # window title shows the product name, not the project id, and the
       # default window is a bit taller for organized content.
+      - name: Configure WebView Windows compiler compatibility
+        shell: bash
+        run: ./tool/configure_windows_webview_build.sh
+
       - name: Polish desktop window title and default size
         shell: bash
         run: |
@@ -130,7 +161,17 @@ jobs:
 
       - name: Build release Windows app
         shell: bash
-        run: flutter build windows --release --dart-define-from-file=env.json
+        run: |
+          set +e
+          out=$(flutter build windows --release --dart-define-from-file=env.json 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            details=$(printf '%s\n' "$out" | grep -iE 'error:|fatal error|CMake Error|FAILED|undefined reference|error C[0-9]+' | tail -30 | tr '\n' ' ' | cut -c1-3500)
+            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
+            printf '::error::Windows build: %s\n' "$details"
+            exit "$status"
+          fi
 
       - name: Build Windows installer (Inno Setup)
         shell: bash

@@ -14,6 +14,7 @@ import 'package:clinic_app/features/appointments/ui/appointments_list_screen.dar
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
 import 'package:clinic_app/features/echo_import/ui/echo_studio_import_screen.dart';
+import 'package:clinic_app/features/echo_import/ui/echo_studio_standalone_screen.dart';
 import 'package:clinic_app/features/patients/ui/patient_file_screen.dart';
 import 'package:clinic_app/features/patients/ui/patient_form_screen.dart';
 import 'package:clinic_app/features/patients/ui/patients_list_screen.dart';
@@ -50,7 +51,8 @@ GoRouter buildRouter(SupabaseClient client) {
     redirect: (context, state) {
       final signedIn = client.auth.currentSession != null;
       final onLogin = state.matchedLocation == '/login';
-      if (!signedIn && !onLogin) return '/login';
+      final onStandaloneEcho = state.matchedLocation == '/echo-studio';
+      if (!signedIn && !onLogin && !onStandaloneEcho) return '/login';
       if (signedIn && onLogin) return '/';
       return null;
     },
@@ -58,6 +60,10 @@ GoRouter buildRouter(SupabaseClient client) {
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/echo-studio',
+        builder: (context, state) => const EchoStudioStandaloneScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) =>
@@ -90,6 +96,12 @@ GoRouter buildRouter(SupabaseClient client) {
           GoRoute(
             path: '/patients/:id/records/new',
             builder: (context, state) => RecordFormScreen(
+              patientId: state.pathParameters['id']!,
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:id/echo-studio',
+            builder: (context, state) => EchoStudioImportScreen(
               patientId: state.pathParameters['id']!,
             ),
           ),

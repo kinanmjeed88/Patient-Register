@@ -12,6 +12,9 @@ String get appTitle => tr('العيادة', 'Clinic');
 String get navHome => tr('الرئيسية', 'Home');
 String get navPatients => tr('المرضى', 'Patients');
 String get navAppointments => tr('المواعيد', 'Appointments');
+String get navEcho => tr('تقارير الإيكو', 'Echo Studio');
+String get echoStandaloneAction =>
+    tr('استوديو الإيكو دون تسجيل دخول', 'Open Echo Studio without signing in');
 String get logout => tr('تسجيل الخروج', 'Sign out');
 String get settingsTitle => tr('الإعدادات', 'Settings');
 
@@ -113,12 +116,33 @@ String duplicatePhoneWarning(String name) => tr(
 // Medical records
 String get addRecord => tr('إضافة سجل طبي', 'Add medical record');
 String get echoImportAction =>
-    tr('استيراد خلاصة إيكو', 'Import Echo conclusion');
+    tr('فتح استوديو الإيكو', 'Open Echo Studio');
 String get echoImportTitle =>
-    tr('استيراد تقارير Echo Studio', 'Import Echo Studio reports');
+    tr('استوديو تقارير الإيكو', 'Echo Report Studio');
+String get echoEmbeddedSection =>
+    tr('تقرير الإيكو', 'Echo Report');
+String get echoChangePatient =>
+    tr('تغيير المريض', 'Change patient');
+String get echoStudioStartFailure => tr(
+      'تعذّر تشغيل استوديو الإيكو المضمّن',
+      'Could not start the embedded Echo Studio',
+    );
+String get echoStudioLoadFailure =>
+    tr('تعذّر تحميل تقرير الإيكو', 'Could not load Echo Studio');
+String get echoStudioRequiresNative => tr(
+      'استوديو الإيكو المدمج متاح داخل تطبيق Android وWindows.',
+      'The embedded Echo Studio is available in the Android and Windows apps.',
+    );
+String get echoStudyDateLabel => tr('تاريخ الفحص', 'Study date');
+String get echoOpenReport => tr('فتح التقرير', 'Open report');
+String get echoUpdateImported => tr('تحديث الخلاصة', 'Update conclusion');
+String get echoImportUpdatedSuccess =>
+    tr('تم تحديث خلاصة الإيكو في السجل الطبي', 'Updated the Echo conclusion in the medical record');
+String get patientSearchLabel => tr('ابحث باسم المريض أو الهاتف', 'Search patient by name or phone');
+String get echoNoPatientMatches => tr('لا توجد نتائج؛ ابحث عن المريض أولاً.', 'No patients found. Search for a patient first.');
 String get echoImportHelp => tr(
-      'اختر نسخة احتياطية ZIP أو تقرير JSON من Echo Report Studio. تتم القراءة والحفظ محلياً، وتُضاف الخلاصة إلى حقل Echo بعد مراجعتك.',
-      'Choose an Echo Report Studio ZIP backup or a single JSON report. The file is read locally; the conclusion is added to Echo only after your review.',
+      'استوديو Echo Report Studio مضمّن ويعمل دون اتصال. اختر المريض لفتح تقاريره المحفوظة محلياً ومراجعة الخلاصة قبل ربطها بسجله.',
+      'Echo Report Studio is bundled and works offline. Choose a patient to open their locally stored reports and review a conclusion before linking it to their record.',
     );
 String get echoChooseFile =>
     tr('اختيار ملف التصدير', 'Choose export file');

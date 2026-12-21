@@ -1,0 +1,48 @@
+appId: iq.drhassan.echoreport
+productName: Echo Report Studio
+copyright: Copyright © 2026 Dr. Hassan Ali Ajeel
+
+directories:
+  output: release
+  buildResources: assets
+
+# Only ship what the packaged app needs: the built renderer, the Electron shell
+# and the banner asset. Source, tests and node_modules dev trees stay out.
+files:
+  - dist/**/*
+  - electron/**/*
+  - package.json
+  - '!**/*.map'
+  - '!**/*.test.*'
+  - '!**/__tests__/**'
+
+asar: true
+compression: maximum
+
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+    - target: portable
+      arch: [x64]
+  artifactName: 'EchoReportStudio-${version}-${arch}.${ext}'
+  icon: build/icon.ico
+  requestedExecutionLevel: asInvoker
+  legalTrademarks: Dr. Hassan Ali Ajeel
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Echo Report Studio
+  deleteAppDataOnUninstall: false
+  # Report data lives in the user's Documents folder and IndexedDB profile; an
+  # uninstall must never delete a clinic archive.
+  allowElevation: true
+
+portable:
+  artifactName: 'EchoReportStudio-${version}-portable.${ext}'
+
+publish: null

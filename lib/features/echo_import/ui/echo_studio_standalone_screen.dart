@@ -1,0 +1,120 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
+
+/// A standalone, offline-first Echo Studio entry point. It deliberately has no
+/// patient-register, authentication, or Supabase dependencies.
+class EchoStudioStandaloneScreen extends StatefulWidget {
+  const EchoStudioStandaloneScreen({super.key});
+
+  @override
+  State<EchoStudioStandaloneScreen> createState() =>
+      _EchoStudioStandaloneScreenState();
+}
+
+class _EchoStudioStandaloneScreenState
+    extends State<EchoStudioStandaloneScreen> {
+  double _progress = 0;
+
+  Widget _body() {
+    if (kIsWeb) return Center(child: Text(echoStudioRequiresNative));
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: InAppWebView(
+            initialUrlRequest: URLRequest(
+              url: WebUri(EchoStudioAssetInterceptor.documentUri.toString()),
+            ),
+            initialSettings: InAppWebViewSettings(
+              javaScriptEnabled: true,
+              javaScriptCanOpenWindowsAutomatically: false,
+              supportMultipleWindows: false,
+              allowFileAccess: false,
+              allowContentAccess: false,
+              allowFileAccessFromFileURLs: false,
+              allowUniversalAccessFromFileURLs: false,
+              thirdPartyCookiesEnabled: false,
+              cacheEnabled: true,
+              useShouldInterceptRequest: true,
+              useShouldOverrideUrlLoading: true,
+              webViewAssetLoader:
+                  defaultTargetPlatform == TargetPlatform.android
+                      ? WebViewAssetLoader(
+                          pathHandlers: [AssetsPathHandler(path: '/assets/')],
+                        )
+                      : null,
+            ),
+            shouldInterceptRequest: (_, request) =>
+                EchoStudioAssetInterceptor.handle(request),
+            shouldOverrideUrlLoading: (_, action) async =>
+                EchoStudioAssetInterceptor.allowsNavigation(
+                  action.request.url,
+                )
+                    ? NavigationActionPolicy.ALLOW
+                    : NavigationActionPolicy.CANCEL,
+            onProgressChanged: (_, progress) {
+              if (mounted) setState(() => _progress = progress / 100);
+            },
+            onConsoleMessage: (_, message) {
+              debugPrint(
+                'Echo Studio console [${message.messageLevel}]: ${message.message}',
+              );
+              if (mounted && message.messageLevel == ConsoleMessageLevel.ERROR) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(content: Text('Echo Studio: ${message.message}')),
+                  );
+              }
+            },
+            onReceivedError: (_, request, error) {
+              if (request.isForMainFrame == true && mounted) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '$echoStudioLoadFailure: ${error.description}',
+                      ),
+                    ),
+                  );
+              }
+            },
+            onReceivedHttpError: (_, request, error) {
+              if (request.isForMainFrame == true && mounted) {
+                ScaffoldMessenger.of(context)
+                  ..hideCurrentSnackBar()
+                  ..showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        '$echoStudioLoadFailure: HTTP ${error.statusCode} ${error.reasonPhrase ?? ''}',
+                      ),
+                    ),
+                  );
+              }
+            },
+          ),
+        ),
+        if (_progress < 1)
+          Align(
+            alignment: Alignment.topCenter,
+            child: LinearProgressIndicator(
+              value: _progress == 0 ? null : _progress,
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(echoImportTitle)),
+      body: _body(),
+    );
+  }
+}

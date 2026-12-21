@@ -1,0 +1,12 @@
+node_modules
+dist
+build
+coverage
+android
+resources/icons
+release
+*.log
+*.apk
+*.aab
+*.exe
+*.msi
