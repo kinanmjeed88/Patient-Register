@@ -7,6 +7,16 @@ import 'package:clinic_app/features/echo_import/data/echo_studio_asset_intercept
 
 /// A standalone, offline-first Echo Studio entry point. It deliberately has no
 /// patient-register, authentication, or Supabase dependencies.
+///
+/// The screen intentionally has NO AppBar: Echo Studio's own in-page top bar
+/// (brand, doctor name, search and settings) is the only header — a native
+/// AppBar above it repeated the same «استوديو تقارير الإيكو» title line.
+/// `resizeToAvoidBottomInset: false` keeps the WebView at full height when
+/// the on-screen keyboard opens, so the keyboard floats over the sheet
+/// (the web bundle uses `interactive-widget=overlays-content` for the same
+/// reason) instead of shrinking the whole page while typing. Leaving this
+/// screen is the Android system back button (the route is pushed), and the
+/// editor's in-page «رجوع» button returns to the archive inside the studio.
 class EchoStudioStandaloneScreen extends StatefulWidget {
   const EchoStudioStandaloneScreen({super.key});
 
@@ -113,7 +123,7 @@ class _EchoStudioStandaloneScreenState
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(echoImportTitle)),
+      resizeToAvoidBottomInset: false,
       body: _body(),
     );
   }

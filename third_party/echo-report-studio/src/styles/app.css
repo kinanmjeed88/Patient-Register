@@ -792,9 +792,17 @@ textarea {
   width: 100%;
   max-width: 900px;
   min-width: 0;
+  /*
+   * Fit the paper to the LARGE viewport height (`100lvh`): it is the full
+   * height with browser chrome shown, and — unlike `100svh`, which follows
+   * the shrunken small viewport — it never changes when the on-screen
+   * keyboard opens. The paper therefore keeps exactly the same size while
+   * typing; the keyboard simply floats over the lower part of the page and
+   * the browser pans the focused field into the visible area.
+   */
   max-width: min(
     900px,
-    calc((100svh - var(--shell-top) - var(--actions-h) - 44px - var(--safe-bottom)) * 210 / 297)
+    calc((100lvh - var(--shell-top) - var(--actions-h) - 44px - var(--safe-bottom)) * 210 / 297)
   );
 }
 .sheet-frame {

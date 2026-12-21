@@ -409,6 +409,33 @@ function clamp(value: number, min: number, max: number): number {
 }
 
 /**
+ * The rectangle that is actually visible on screen, in client coordinates.
+ *
+ * With `interactive-widget=overlays-content` (see index.html) the layout
+ * viewport keeps its full height while the keyboard is open, so
+ * `window.innerHeight` would happily place the floating bar *under* the
+ * keys. The visual viewport is the part above the keyboard, so the bar is
+ * clamped into that rectangle instead and stays reachable while typing.
+ */
+function visibleViewport(): { top: number; right: number; bottom: number; left: number } {
+  const visual = typeof window !== 'undefined' ? window.visualViewport : null;
+  if (visual) {
+    return {
+      top: visual.offsetTop,
+      right: visual.offsetLeft + visual.width,
+      bottom: visual.offsetTop + visual.height,
+      left: visual.offsetLeft,
+    };
+  }
+  return {
+    top: 0,
+    right: window.innerWidth,
+    bottom: window.innerHeight,
+    left: 0,
+  };
+}
+
+/**
  * Floating editing bar: clipboard tools, text styling, font size — and, one row
  * below it, the learned-word suggestions.
  *
@@ -448,10 +475,11 @@ export function FormatToolbar({
       // "Above the titles": the stack's bottom edge rests just above the
       // heading of the section being typed in ("Report" / "Conclusion").
       const level = (titleAnchorRef?.current ?? anchor).getBoundingClientRect();
-      const top = Math.max(8, Math.min(level.top - height - 8, window.innerHeight - height - 8));
-      // Aligned to the editing box's end edge, clamped inside the viewport.
+      const visible = visibleViewport();
+      const top = Math.max(visible.top + 8, Math.min(level.top - height - 8, visible.bottom - height - 8));
+      // Aligned to the editing box's end edge, clamped inside the visible area.
       const edge = anchor.getBoundingClientRect();
-      const left = Math.max(8, Math.min(edge.right - width, window.innerWidth - width - 8));
+      const left = Math.max(visible.left + 8, Math.min(edge.right - width, visible.right - width - 8));
       setPosition((previous) =>
         previous && previous.left === left && previous.top === top ? previous : { left, top },
       );
@@ -459,9 +487,16 @@ export function FormatToolbar({
     update();
     window.addEventListener('scroll', update, true);
     window.addEventListener('resize', update);
+    // The keyboard opening/closing changes the visual viewport (not the
+    // layout size) under `overlays-content`: re-clamp the bar above the keys.
+    const visual = window.visualViewport;
+    visual?.addEventListener('resize', update);
+    visual?.addEventListener('scroll', update);
     return () => {
       window.removeEventListener('scroll', update, true);
       window.removeEventListener('resize', update);
+      visual?.removeEventListener('resize', update);
+      visual?.removeEventListener('scroll', update);
     };
   });
 
@@ -481,8 +516,9 @@ export function FormatToolbar({
     if (!offset || typeof window === 'undefined') return;
     const width = stackRef.current?.offsetWidth || TOOLBAR_ESTIMATE.width;
     const height = stackRef.current?.offsetHeight || TOOLBAR_ESTIMATE.height;
-    const left = clamp(event.clientX - offset.dx, 8, window.innerWidth - width - 8);
-    const top = clamp(event.clientY - offset.dy, 8, window.innerHeight - height - 8);
+    const visible = visibleViewport();
+    const left = clamp(event.clientX - offset.dx, visible.left + 8, visible.right - width - 8);
+    const top = clamp(event.clientY - offset.dy, visible.top + 8, visible.bottom - height - 8);
     setPosition((previous) =>
       previous && previous.left === left && previous.top === top ? previous : { left, top },
     );

@@ -25,6 +25,15 @@ class ClinicShell extends ConsumerWidget {
     return 0;
   }
 
+  /// Echo Studio routes host the embedded studio WebView. Their Scaffold
+  /// must not resize for the on-screen keyboard: resizing shrank the
+  /// WebView (and with it the whole report sheet) to a tiny thumbnail
+  /// while typing. With resizing disabled the keyboard floats over the
+  /// WebView and the web content pans the focused field above the keys.
+  /// Every other screen keeps the default resizing behaviour.
+  bool get _isEchoRoute =>
+      location.contains('echo-studio') || location.contains('import-echo');
+
   void _go(BuildContext context, int index) {
     if (index == 0) {
       context.go('/');
@@ -158,6 +167,7 @@ class ClinicShell extends ConsumerWidget {
     if (wide) {
       return Scaffold(
         appBar: appBar,
+        resizeToAvoidBottomInset: !_isEchoRoute,
         floatingActionButton: FloatingActionButton.small(
           tooltip: echoStandaloneAction,
           onPressed: () => context.push('/echo-studio'),
@@ -201,6 +211,7 @@ class ClinicShell extends ConsumerWidget {
 
     return Scaffold(
       appBar: appBar,
+      resizeToAvoidBottomInset: !_isEchoRoute,
       floatingActionButton: FloatingActionButton.small(
         tooltip: echoStandaloneAction,
         onPressed: () => context.push('/echo-studio'),
