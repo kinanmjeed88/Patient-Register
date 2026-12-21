@@ -188,7 +188,7 @@ jobs:
           echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
           cat local.properties || true
           if ! ./gradlew assembleRelease --no-daemon --stacktrace > /tmp/gradle.log 2>&1; then
-            diag=$( { grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: |error:)" /tmp/gradle.log | head -40; echo '--- tail ---'; tail -40 /tmp/gradle.log; } | tr '\n' '|' | cut -c1-3000 )
+            diag=$( { grep -E "error:|not found|AAPT|duplicate|styles\.xml|Execution failed|What went wrong" /tmp/gradle.log | head -30; echo '--- res ---'; ls app/src/main/res/ 2>/dev/null; ls app/src/main/res/drawable* 2>/dev/null | head -20; echo '--- tail ---'; tail -25 /tmp/gradle.log; } | tr '\n' '|' | cut -c1-3500 )
             echo "::error title=Gradle failed::assembleRelease failed: $diag"
             exit 1
           fi
@@ -221,7 +221,7 @@ jobs:
           set -uo pipefail
           chmod +x gradlew
           if ! ./gradlew assembleDebug --no-daemon --stacktrace > /tmp/gradle-debug.log 2>&1; then
-            diag=$( { grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: |error:)" /tmp/gradle-debug.log | head -40; echo '--- tail ---'; tail -40 /tmp/gradle-debug.log; } | tr '\n' '|' | cut -c1-3000 )
+            diag=$( { grep -E "error:|not found|AAPT|duplicate|styles\.xml|Execution failed|What went wrong" /tmp/gradle-debug.log | head -30; echo '--- res ---'; ls app/src/main/res/ 2>/dev/null; ls app/src/main/res/drawable* 2>/dev/null | head -20; echo '--- tail ---'; tail -25 /tmp/gradle-debug.log; } | tr '\n' '|' | cut -c1-3500 )
             echo "::error title=Gradle failed::assembleDebug failed: $diag"
             exit 1
           fi
