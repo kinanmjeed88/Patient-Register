@@ -19,7 +19,6 @@ const double _doctorSize = 20;
 const double _clinicSize = 12;
 const double _sectionSize = 13;
 const double _reviewSize = 14;
-const double _footerSize = 13;
 
 // ── Palette (image design 2026-12-20) ────────────────────────────────────
 final PdfColor _deepBlue = PdfColor.fromHex('#0D47A1');

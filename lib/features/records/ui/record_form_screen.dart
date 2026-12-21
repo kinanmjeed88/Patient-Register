@@ -305,7 +305,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                '$sheetInvestigationLabel:',
+                '$sheetFindingsTitle:',
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
