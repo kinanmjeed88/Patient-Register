@@ -62,6 +62,9 @@ describe('android native sources', () => {
     expect(styles).toContain('android:windowActionBar');
     expect(styles).toContain('false');
     expect(styles).toContain('android:windowNoTitle');
+    // The generated manifest references the launch theme as well; both
+    // styles must exist or AAPT resource linking fails.
+    expect(styles).toContain('AppTheme.NoActionBarLaunch');
   });
 
   it('installs the first-party sources into the generated project', () => {

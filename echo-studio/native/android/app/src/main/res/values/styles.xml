@@ -20,4 +20,15 @@
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>
     </style>
+
+    <!--
+      The generated AndroidManifest also references this launch theme; it
+      must exist alongside AppTheme or resource linking fails with
+      "resource style/AppTheme.NoActionBarLaunch not found".
+    -->
+    <style name="AppTheme.NoActionBarLaunch" parent="Theme.AppCompat.Light.NoActionBar">
+        <item name="android:windowBackground">@drawable/splash</item>
+        <item name="android:windowActionBar">false</item>
+        <item name="android:windowNoTitle">true</item>
+    </style>
 </resources>

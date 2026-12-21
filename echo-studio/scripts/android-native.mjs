@@ -66,6 +66,11 @@ function verify(target) {
     if (relative.endsWith('styles.xml') && !text.includes('android:windowActionBar')) {
       problems.push(`AppTheme does not disable the native action bar in ${relative}`);
     }
+    if (relative.endsWith('styles.xml') && !text.includes('AppTheme.NoActionBarLaunch')) {
+      // The generated manifest references the launch theme too; without it
+      // AAPT linking fails before any code compiles.
+      problems.push(`launch theme missing in ${relative}`);
+    }
   }
   return problems;
 }
