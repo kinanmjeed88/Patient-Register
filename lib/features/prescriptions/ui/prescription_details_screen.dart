@@ -32,6 +32,24 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
   final String patientId;
 
   Future<void> _printSheet(BuildContext context, WidgetRef ref) async {
+    final colorVersion = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(sheetPrintStyleTitle),
+        content: Text(sheetPrintStyleHint),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(sheetBlackAndWhite),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(sheetColorPrint),
+          ),
+        ],
+      ),
+    );
+    if (colorVersion == null || !context.mounted) return;
     final patient = ref.read(patientDetailsProvider(patientId)).valueOrNull;
     if (patient == null) return;
     try {
@@ -55,6 +73,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
         prescription: prescription,
         record: record,
         vitals: vitals,
+        colorVersion: colorVersion,
       );
       await Printing.layoutPdf(
         onLayout: (_) async => bytes,
