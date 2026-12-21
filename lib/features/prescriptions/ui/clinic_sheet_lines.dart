@@ -7,20 +7,18 @@ import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 
-/// Personal strip: four `label: value` strings for the four RTL boxes,
-/// in sheet order (name, age, phone, address). Each value prints on one
-/// line — the box scales it down instead of wrapping.
+/// Personal strip: four fields in the requested order (name, age, date, phone).
 List<String> personalFields({
   required String name,
   required int? age,
+  required String date,
   required String phone,
-  required String address,
 }) =>
     [
       '$sheetNameLabel: $name',
       '$sheetAgeLabel: ${age == null ? '-' : '$age'}',
+      '$sheetDateLabel: ${date.trim().isEmpty ? '-' : date.trim()}',
       '$sheetPhoneLabel: $phone',
-      '$sheetAddressLabel: ${address.trim().isEmpty ? '-' : address.trim()}',
     ];
 
 /// The PDF table paints cells left-to-right, so reverse the logical Arabic

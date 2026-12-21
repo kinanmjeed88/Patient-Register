@@ -284,6 +284,13 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               ),
               const SizedBox(height: 12),
               SuggestionField(
+                controller: _chief,
+                scope: SuggestionScopes.chiefComplaint,
+                label: sheetChiefComplaintLabel,
+                maxLines: 3,
+              ),
+              const SizedBox(height: 12),
+              SuggestionField(
                 controller: _pmh,
                 scope: SuggestionScopes.pmh,
                 label: sheetPmhLabel,
@@ -293,14 +300,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               SuggestionField(
                 controller: _ph,
                 scope: SuggestionScopes.ph,
-                label: sheetPhLabel,
-                maxLines: 3,
-              ),
-              const SizedBox(height: 12),
-              SuggestionField(
-                controller: _chief,
-                scope: SuggestionScopes.chiefComplaint,
-                label: sheetChiefComplaintLabel,
+                label: sheetPshLabel,
                 maxLines: 3,
               ),
               const SizedBox(height: 12),

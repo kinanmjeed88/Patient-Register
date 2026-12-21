@@ -65,8 +65,8 @@ Future<Uint8List> buildClinicSheetPdf({
   final personal = personalFields(
     name: patient.fullName,
     age: yearsBetween(patient.dateOfBirth, today: at),
+    date: '${at.day}/${at.month}/${at.year}',
     phone: patient.phone,
-    address: patient.address ?? '',
   );
   final vitals4 = vitalsFields(effective);
 
@@ -117,18 +117,13 @@ Future<Uint8List> buildClinicSheetPdf({
 
                       // ── التاريخ المرضي ────────────────────────────────
                       _sectionPill(sheetHistoryTitle, bold),
+                      _recordRow(sheetChiefComplaintLabel, record?.complaint, bold),
                       _recordRow(sheetPmhLabel, record?.pmh, bold),
-                      _recordRow(sheetPhLabel, record?.ph, bold),
+                      _recordRow(sheetPshLabel, record?.ph, bold),
                       pw.SizedBox(height: 5),
 
-                      // ── الفحوصات والاستقصاءات ─────────────────────────
+                      // ── Examinations & Investigations ──────────────────
                       _sectionPill(sheetFindingsTitle, bold),
-                      _recordRow(
-                        sheetChiefComplaintLabel,
-                        record?.complaint,
-                        bold,
-                      ),
-                      _recordRow(sheetInvestigationLabel, null, bold),
                       _recordRow(sheetEcgLabel, record?.ecg, bold),
                       _recordRow(sheetEchoLabel, record?.echo, bold),
                       _recordRow(sheetCathLabel, record?.cathReport, bold),
@@ -504,7 +499,7 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold) =>
 // ── Closing band ───────────────────────────────────────────────────────
 
 pw.Widget _footer(pw.Font kufi) => pw.Container(
-      padding: const pw.EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+      padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 8),
       decoration: pw.BoxDecoration(
         gradient: pw.LinearGradient(
           colors: [_deepBlue, _midBlue],
@@ -513,30 +508,98 @@ pw.Widget _footer(pw.Font kufi) => pw.Container(
         ),
         borderRadius: pw.BorderRadius.circular(10),
       ),
-      child: pw.Row(
-        mainAxisAlignment: pw.MainAxisAlignment.center,
-        children: [
-          pw.CustomPaint(
-            size: const PdfPoint(50, 14),
-            painter: _ecgPainter,
-          ),
-          pw.SizedBox(width: 8),
-          pw.Text(
-            sheetFooter,
-            style: pw.TextStyle(
-              font: kufi,
-              fontSize: _footerSize,
-              color: PdfColors.white,
+      child: pw.Directionality(
+        textDirection: pw.TextDirection.ltr,
+        child: pw.Row(
+          crossAxisAlignment: pw.CrossAxisAlignment.center,
+          children: [
+            pw.Expanded(
+              flex: 2,
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.start,
+                children: [
+                  pw.CustomPaint(size: const PdfPoint(10, 13), painter: _phonePainter),
+                  pw.SizedBox(width: 3),
+                  pw.Directionality(
+                    textDirection: pw.TextDirection.ltr,
+                    child: pw.Text(sheetClinicPhone,
+                        style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 8, color: PdfColors.white)),
+                  ),
+                ],
+              ),
             ),
-          ),
-          pw.SizedBox(width: 8),
-          pw.CustomPaint(
-            size: const PdfPoint(50, 14),
-            painter: _ecgPainter,
-          ),
-        ],
+            pw.Expanded(
+              flex: 2,
+              child: pw.Center(
+                child: pw.Text(sheetFooter,
+                    textAlign: pw.TextAlign.center,
+                    style: pw.TextStyle(font: kufi, fontSize: 8.5, color: PdfColors.white)),
+              ),
+            ),
+            pw.Expanded(
+              flex: 5,
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.end,
+                children: [
+                  pw.Expanded(
+                    child: pw.Directionality(
+                      textDirection: pw.TextDirection.rtl,
+                      child: pw.Text(sheetClinicAddress,
+                          textAlign: pw.TextAlign.right,
+                          maxLines: 2,
+                          style: pw.TextStyle(font: kufi, fontSize: 7, color: PdfColors.white)),
+                    ),
+                  ),
+                  pw.SizedBox(width: 3),
+                  pw.CustomPaint(size: const PdfPoint(10, 13), painter: _locationPainter),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
+
+// ── Footer icons ────────────────────────────────────────────────────────
+
+void _phonePainter(PdfGraphics canvas, PdfPoint size) {
+  final w = size.x;
+  final h = size.y;
+  canvas
+    ..setStrokeColor(PdfColors.white)
+    ..setLineWidth(1.8)
+    ..moveTo(w * .2, h * .12)
+    ..lineTo(w * .38, h * .03)
+    ..lineTo(w * .52, h * .28)
+    ..lineTo(w * .42, h * .42)
+    ..moveTo(w * .42, h * .42)
+    ..lineTo(w * .58, h * .62)
+    ..lineTo(w * .72, h * .52)
+    ..lineTo(w * .97, h * .66)
+    ..lineTo(w * .88, h * .84)
+    ..strokePath();
+}
+
+void _locationPainter(PdfGraphics canvas, PdfPoint size) {
+  final w = size.x;
+  final h = size.y;
+  canvas
+    ..setStrokeColor(PdfColors.white)
+    ..setLineWidth(1.2)
+    ..moveTo(w * .5, h * .98)
+    ..lineTo(w * .18, h * .48)
+    ..lineTo(w * .12, h * .3)
+    ..lineTo(w * .2, h * .12)
+    ..lineTo(w * .5, h * .02)
+    ..lineTo(w * .8, h * .12)
+    ..lineTo(w * .88, h * .3)
+    ..lineTo(w * .82, h * .48)
+    ..closePath()
+    ..strokePath()
+    ..setFillColor(PdfColors.white)
+    ..drawEllipse(w * .38, h * .58, w * .24, h * .24)
+    ..fillPath();
+}
 
 // ── Decorative ECG polyline (orientation-safe) ─────────────────────────
 
