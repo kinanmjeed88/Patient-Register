@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io' show zlib;
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pdf/pdf.dart' show PdfPageFormat;
 
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
@@ -60,4 +62,70 @@ void main() {
     // populated history, investigations, treatments, and a review line.
     expect(RegExp(r'/Type\s*/Page\b').allMatches(pdfText), hasLength(1));
   });
+
+  test('clinic address prints at the right end of the footer', () async {
+    final pdf = await buildClinicSheetPdf(
+      patient: const PatientDetails(
+        id: 'p1',
+        fullName: 'أحمد محمد علي',
+        phone: '07700000000',
+        isActive: true,
+      ),
+      prescription: PrescriptionSummary(
+        id: 'rx1',
+        rxNumber: 1,
+        visitDate: DateTime.utc(2026, 12, 20),
+        items: const [DrugItem(name: 'Aspirin tab 100 mg')],
+      ),
+      now: DateTime.utc(2026, 12, 20),
+    );
+
+    // Only the two address lines print at 7pt.
+    final addressXs = _textXs(pdf, fontSize: 7);
+    expect(addressXs, isNotEmpty);
+    expect(
+      addressXs,
+      everyElement(greaterThan(PdfPageFormat.a4.width * 2 / 3)),
+    );
+  });
+}
+
+/// Page-space x (from the paper's left edge) where each piece of text of
+/// [fontSize] starts, read from the drawing commands of the finished PDF.
+List<double> _textXs(List<int> pdf, {required double fontSize}) {
+  final commands = RegExp(r'stream\n(.*?)\nendstream', dotAll: true)
+      .allMatches(latin1.decode(pdf))
+      .map((m) {
+        try {
+          return latin1.decode(zlib.decode(latin1.encode(m[1]!)));
+        } on FormatException {
+          return ''; // Not a compressed stream.
+        }
+      })
+      .firstWhere((stream) => stream.contains(' Tf '))
+      .split(RegExp(r'\s+'));
+
+  final xs = <double>[];
+  final saved = <(double, double)>[];
+  var (scale, dx) = (1.0, 0.0);
+  var (size, x) = (0.0, 0.0);
+  double operand(int i) => double.parse(commands[i]);
+  for (var i = 0; i < commands.length; i++) {
+    switch (commands[i]) {
+      case 'q':
+        saved.add((scale, dx));
+      case 'Q':
+        (scale, dx) = saved.removeLast();
+      case 'cm':
+        dx += scale * operand(i - 2);
+        scale *= operand(i - 6);
+      case 'Tf':
+        size = operand(i - 1);
+      case 'Td':
+        x = operand(i - 2);
+      case 'ET':
+        if (size == fontSize) xs.add(dx + scale * x);
+    }
+  }
+  return xs;
 }

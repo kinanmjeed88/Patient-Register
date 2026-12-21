@@ -559,7 +559,9 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
                         child: pw.Directionality(
                           textDirection: pw.TextDirection.rtl,
                           child: pw.Column(
-                            crossAxisAlignment: pw.CrossAxisAlignment.end,
+                            // In RTL `start` is the right edge; `end` would
+                            // push both lines left, to the middle of the page.
+                            crossAxisAlignment: pw.CrossAxisAlignment.start,
                             mainAxisSize: pw.MainAxisSize.min,
                             children: [
                               pw.Text(
