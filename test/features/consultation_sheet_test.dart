@@ -124,6 +124,14 @@ void main() {
       expect(sheetPshLabel, 'PSH');
       expect(sheetDoctorName, 'حسن علي عجيل الجبوري');
       expect(sheetCredentials, 'F.I.C.M.S (Cardiol.), CABM(Med.), M.B.Ch.B');
+      expect(sheetSpecialtyLines, [
+        'اختصاص دقيق (بورد) بأمراض القلب وقسطرة الشرايين وارتفاع ضغط الدم',
+        'اختصاص (بورد) باطنية - صدرية - وداء السكري',
+        'Interventional cardiologist',
+      ]);
+      expect(sheetFooter, 'مع تمنياتنا لكم بالصحة والعافية');
+      expect(sheetClinicAddressLine1, 'الحلة / شارع ٦٠ / مجمع الأمل الطبي');
+      expect(sheetClinicAddressLine2, 'مجاور مجمع عشتار / مقابل شارع الحسينية');
     });
 
     test('formatTemp prints whole numbers without decimals', () {

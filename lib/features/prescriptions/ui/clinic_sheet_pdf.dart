@@ -105,7 +105,7 @@ Future<Uint8List> buildClinicSheetPdf({
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                     children: [
-                      _letterhead(bold, regular, latinBold, palette),
+                      _letterhead(bold, latinBold, palette),
                       pw.SizedBox(height: 5),
 
                       // ── Personal + vitals: four-cell tables ────────────
@@ -189,7 +189,7 @@ Future<Uint8List> buildClinicSheetPdf({
 
 // ── Letterhead ──────────────────────────────────────────────────────────
 
-pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font latinBold, _SheetPalette palette) =>
+pw.Widget _letterhead(pw.Font bold, pw.Font latinBold, _SheetPalette palette) =>
     pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       decoration: pw.BoxDecoration(
@@ -236,7 +236,7 @@ pw.Widget _letterhead(pw.Font bold, pw.Font regular, pw.Font latinBold, _SheetPa
               line,
               textAlign: pw.TextAlign.center,
               style: pw.TextStyle(
-                font: regular,
+                font: bold,
                 fontSize: _body,
                 color: palette.dark,
               ),
@@ -299,7 +299,7 @@ pw.Widget _fourBoxTable(
           for (var i = 0; i < texts.length; i++) ...[
             pw.Expanded(
               child: pw.Container(
-                height: 42,
+                height: 34,
                 padding: const pw.EdgeInsets.symmetric(horizontal: 4),
                 decoration: pw.BoxDecoration(
                   color: palette.boxFill,
