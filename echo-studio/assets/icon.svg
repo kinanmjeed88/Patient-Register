@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" role="img" aria-label="Echo Report Studio">
+  <defs>
+    <!-- Bright, luminous teal → azure field: "مشرقة" without losing medical calm. -->
+    <linearGradient id="field" x1="0.05" y1="0" x2="0.95" y2="1">
+      <stop offset="0" stop-color="#5eead4"/>
+      <stop offset="0.38" stop-color="#22d3ee"/>
+      <stop offset="0.72" stop-color="#0891b2"/>
+      <stop offset="1" stop-color="#0e7490"/>
+    </linearGradient>
+    <!-- Specular sheen across the top-left of the tile. -->
+    <radialGradient id="sheen" cx="0.28" cy="0.18" r="0.85">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.62"/>
+      <stop offset="0.55" stop-color="#ffffff" stop-opacity="0.10"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0.06"/>
+    </linearGradient>
+    <filter id="soft" x="-30%" y="-30%" width="160%" height="160%">
+      <feGaussianBlur stdDeviation="26"/>
+    </filter>
+    <filter id="bevel" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="14" stdDeviation="18" flood-color="#0f172a" flood-opacity="0.28"/>
+    </filter>
+    <clipPath id="tile">
+      <rect width="1024" height="1024" rx="232"/>
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#tile)">
+    <rect width="1024" height="1024" fill="url(#field)"/>
+    <!-- Ambient glow behind the mark -->
+    <ellipse cx="512" cy="520" rx="330" ry="300" fill="#ecfeff" opacity="0.30" filter="url(#soft)"/>
+    <!-- Diagonal light band -->
+    <path d="M-120 780 L820 -80 L1080 120 L120 1000 Z" fill="#ffffff" opacity="0.075"/>
+    <rect width="1024" height="1024" fill="url(#sheen)"/>
+
+    <!-- Heart -->
+    <path d="M512 812c-14 0-26-5-38-15-84-66-176-134-232-216-46-68-42-160 10-214 52-54 140-56 194-6 22 20 44 44 66 74 22-30 44-54 66-74 54-50 142-48 194 6 52 54 56 146 10 214-56 82-148 150-232 216-12 10-24 15-38 15z"
+          fill="#ffffff" opacity="0.96" filter="url(#bevel)"/>
+    <path d="M512 812c-14 0-26-5-38-15-84-66-176-134-232-216-46-68-42-160 10-214 52-54 140-56 194-6 22 20 44 44 66 74 22-30 44-54 66-74 54-50 142-48 194 6 52 54 56 146 10 214-56 82-148 150-232 216-12 10-24 15-38 15z"
+          fill="url(#glass)"/>
+
+    <!-- ECG trace across the heart -->
+    <path d="M244 560h104l34-92 48 196 46-150 34 92h122"
+          fill="none" stroke="#0e7490" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M244 560h104l34-92 48 196 46-150 34 92h122"
+          fill="none" stroke="#ffffff" stroke-width="18" stroke-linecap="round" stroke-linejoin="round" opacity="0.9"/>
+
+    <!-- Two clinical accent dots: rhythm + echo -->
+    <circle cx="792" cy="286" r="34" fill="#0f766e" opacity="0.85"/>
+    <circle cx="792" cy="286" r="16" fill="#a7f3d0"/>
+  </g>
+
+  <!-- Tile rim -->
+  <rect x="1.5" y="1.5" width="1021" height="1021" rx="231" fill="none" stroke="#ffffff" stroke-opacity="0.55" stroke-width="3"/>
+</svg>

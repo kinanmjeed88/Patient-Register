@@ -1,0 +1,175 @@
+name: Android signed release
+
+on:
+  # Publish a signed Android release after every merge/push to the default branch.
+  # The workflow commits the bumped package.json version back to this branch;
+  # ignore that bot-only commit to prevent an endless release-trigger loop.
+  push:
+    branches: [searchidf]
+    paths-ignore:
+      - 'package.json'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  NODE_VERSION: '22'
+
+jobs:
+  release:
+    name: Version, sign, and publish Android release
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+
+      - name: Require official release signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: node scripts/android-signing.mjs check-secrets
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Install pinned Android SDK and build tools
+        shell: bash
+        env:
+          SDK_DIR: ${{ github.workspace }}/.android-sdk
+          CMDLINE_TOOLS_VERSION: '13114758'
+        run: |
+          set -euo pipefail
+          mkdir -p "$SDK_DIR/cmdline-tools"
+          URL="https://dl.google.com/android/repository/commandlinetools-linux-${CMDLINE_TOOLS_VERSION}_latest.zip"
+          curl -fL --retry 3 --retry-delay 5 --connect-timeout 20 -o /tmp/cmdline-tools.zip "$URL"
+          unzip -q /tmp/cmdline-tools.zip -d "$SDK_DIR/cmdline-tools"
+          mv "$SDK_DIR/cmdline-tools/cmdline-tools" "$SDK_DIR/cmdline-tools/latest"
+          export PATH="$SDK_DIR/cmdline-tools/latest/bin:$SDK_DIR/platform-tools:$PATH"
+          export ANDROID_HOME="$SDK_DIR"
+          export ANDROID_SDK_ROOT="$SDK_DIR"
+          { yes || true; } | sdkmanager --licenses > /tmp/sdk-licenses.log 2>&1 || true
+          sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+          echo "$SDK_DIR/platform-tools" >> "$GITHUB_PATH"
+          echo "$SDK_DIR/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "ANDROID_HOME=$SDK_DIR" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Validate official release keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: node scripts/android-signing.mjs validate-keystore
+
+      - name: Increment patch version and build number
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package.json').version")"
+          IFS=. read -r MAJOR MINOR PATCH <<< "$VERSION"
+          PATCH=$((PATCH + 1))
+          NEXT_VERSION="${MAJOR}.${MINOR}.${PATCH}"
+          BUILD_NUMBER="${GITHUB_RUN_NUMBER}"
+          node -e "const fs=require('fs'); const p=require('./package.json'); p.version=process.argv[1]; fs.writeFileSync('package.json', JSON.stringify(p,null,2)+'\\n')" "$NEXT_VERSION"
+          echo "version=$NEXT_VERSION" >> "$GITHUB_OUTPUT"
+          echo "build_number=$BUILD_NUMBER" >> "$GITHUB_OUTPUT"
+          echo "VITE_APP_VERSION=$NEXT_VERSION+$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "VITE_BUILD_NUMBER=$BUILD_NUMBER" >> "$GITHUB_ENV"
+          echo "VERSION_CODE=$BUILD_NUMBER" >> "$GITHUB_ENV"
+
+      - name: Install dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build web application
+        run: |
+          npm run build
+          (cd dist && zip -qr ../echo-web-update.zip .)
+
+      - name: Create Android project and sync
+        run: |
+          npx cap add android
+          echo "sdk.dir=$ANDROID_HOME" > android/local.properties
+          node scripts/android-native.mjs
+          npx cap sync android
+
+      # Generate native launcher resources only after `cap add` creates android/.
+      - name: Generate Android launcher icons
+        run: npm run android:assets
+
+      - name: Configure official release signing, version code, and debug guard
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: node scripts/android-signing.mjs configure
+
+      - name: Assemble signed release APK and bundle
+        working-directory: android
+        shell: bash
+        env:
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          chmod +x gradlew
+          if ! ./gradlew assembleRelease bundleRelease --no-daemon --stacktrace > /tmp/gradle-release.log 2>&1; then
+            tail -120 /tmp/gradle-release.log
+            python3 - <<'PY'
+          from pathlib import Path
+          lines = Path('/tmp/gradle-release.log').read_text(errors='replace').splitlines()[-35:]
+          message = '\n'.join(lines).replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          print(f'::error title=Gradle build diagnostic::{message}')
+          PY
+            exit 1
+          fi
+          tail -30 /tmp/gradle-release.log
+
+      - name: Verify signed release APK and AAB and reject debug or unsigned builds
+        id: verify
+        run: node scripts/android-signing.mjs verify-artifacts --require-aab
+
+      - name: Remove temporary signing keystore
+        if: always()
+        run: node scripts/android-signing.mjs cleanup
+
+      - name: Publish GitHub release
+        if: success()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          APK="${{ steps.verify.outputs.path }}"
+          AAB="${{ steps.verify.outputs.aab_path }}"
+          test -s "$APK"
+          test -s "$AAB"
+          test -s "echo-web-update.zip"
+          TAG="v${{ steps.version.outputs.version }}+${{ steps.version.outputs.build_number }}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json
+          git commit -m "chore(release): $TAG"
+          git push origin HEAD:${GITHUB_REF_NAME}
+          gh release create "$TAG" "$APK" "$AAB" echo-web-update.zip --title "Echo Report $TAG" --notes "Android release $TAG (build ${{ steps.version.outputs.build_number }}). The web bundle is applied in-app from this GitHub Release; the APK/AAB update native Android code."
