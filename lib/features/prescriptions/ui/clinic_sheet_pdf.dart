@@ -94,7 +94,7 @@ Future<Uint8List> buildClinicSheetPdf({
             left: 0,
             right: 0,
             top: 0,
-            bottom: 78,
+            bottom: 85,
             child: pw.FittedBox(
               fit: pw.BoxFit.scaleDown,
               alignment: pw.Alignment.topCenter,
@@ -159,7 +159,7 @@ Future<Uint8List> buildClinicSheetPdf({
           pw.Positioned(
             left: 0,
             right: 0,
-            bottom: 42,
+            bottom: 47,
             child: pw.Align(
               alignment: pw.Alignment.center,
               child: _reviewAfterPill(
@@ -518,62 +518,102 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
         border: pw.Border.all(color: palette.boxBorder, width: 0.6),
         borderRadius: pw.BorderRadius.circular(8),
       ),
-      child: pw.Directionality(
-        textDirection: pw.TextDirection.ltr,
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.center,
-          children: [
-            pw.Expanded(
-              flex: 3,
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.start,
-                children: [
-                  pw.CustomPaint(size: const PdfPoint(12, 14), painter: (canvas, size) => _phonePainter(canvas, size, palette)),
-                  pw.SizedBox(width: 3),
-                  pw.Directionality(
-                    textDirection: pw.TextDirection.ltr,
-                    child: pw.Text(sheetClinicPhone,
-                        style: pw.TextStyle(font: pw.Font.helveticaBold(), fontSize: 8, color: palette.footerForeground)),
-                  ),
-                ],
-              ),
-            ),
-            pw.Expanded(
-              flex: 3,
-              child: pw.Center(
-                child: pw.Text(sheetFooter,
-                    textAlign: pw.TextAlign.center,
-                    style: pw.TextStyle(font: kufi, fontSize: 8, color: palette.footerForeground)),
-              ),
-            ),
-            pw.Expanded(
-              flex: 7,
-              child: pw.Row(
-                mainAxisAlignment: pw.MainAxisAlignment.end,
-                children: [
-                  pw.Expanded(
-                    child: pw.Directionality(
-                      textDirection: pw.TextDirection.rtl,
-                      child: pw.Column(
-                        crossAxisAlignment: pw.CrossAxisAlignment.end,
-                        mainAxisSize: pw.MainAxisSize.min,
-                        children: [
-                          pw.Text(sheetClinicAddressLine1, textAlign: pw.TextAlign.right,
-                              maxLines: 1, style: pw.TextStyle(font: kufi, fontSize: 7, color: palette.footerForeground)),
-                          pw.SizedBox(height: 1),
-                          pw.Text(sheetClinicAddressLine2, textAlign: pw.TextAlign.right,
-                              maxLines: 1, style: pw.TextStyle(font: kufi, fontSize: 7, color: palette.footerForeground)),
-                        ],
+      child: pw.Column(
+        mainAxisSize: pw.MainAxisSize.min,
+        children: [
+          pw.Directionality(
+            textDirection: pw.TextDirection.ltr,
+            child: pw.Row(
+              crossAxisAlignment: pw.CrossAxisAlignment.center,
+              children: [
+                pw.Expanded(
+                  flex: 4,
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.start,
+                    children: [
+                      pw.CustomPaint(
+                        size: const PdfPoint(12, 14),
+                        painter: (canvas, size) => _phonePainter(canvas, size, palette),
                       ),
-                    ),
+                      pw.SizedBox(width: 3),
+                      pw.Directionality(
+                        textDirection: pw.TextDirection.ltr,
+                        child: pw.Text(
+                          sheetClinicPhone,
+                          style: pw.TextStyle(
+                            font: pw.Font.helveticaBold(),
+                            fontSize: 8,
+                            color: palette.footerForeground,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
-                  pw.SizedBox(width: 3),
-                  pw.CustomPaint(size: const PdfPoint(12, 14), painter: (canvas, size) => _locationPainter(canvas, size, palette)),
-                ],
+                ),
+                pw.Expanded(
+                  flex: 7,
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.end,
+                    children: [
+                      pw.Expanded(
+                        child: pw.Directionality(
+                          textDirection: pw.TextDirection.rtl,
+                          child: pw.Column(
+                            crossAxisAlignment: pw.CrossAxisAlignment.end,
+                            mainAxisSize: pw.MainAxisSize.min,
+                            children: [
+                              pw.Text(
+                                sheetClinicAddressLine1,
+                                textAlign: pw.TextAlign.right,
+                                maxLines: 1,
+                                style: pw.TextStyle(
+                                  font: kufi,
+                                  fontSize: 7,
+                                  color: palette.footerForeground,
+                                ),
+                              ),
+                              pw.SizedBox(height: 1),
+                              pw.Text(
+                                sheetClinicAddressLine2,
+                                textAlign: pw.TextAlign.right,
+                                maxLines: 1,
+                                style: pw.TextStyle(
+                                  font: kufi,
+                                  fontSize: 7,
+                                  color: palette.footerForeground,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      pw.SizedBox(width: 3),
+                      pw.CustomPaint(
+                        size: const PdfPoint(12, 14),
+                        painter: (canvas, size) => _locationPainter(canvas, size, palette),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 2),
+          pw.Center(
+            child: pw.Directionality(
+              textDirection: pw.TextDirection.rtl,
+              child: pw.Text(
+                sheetFooter,
+                textAlign: pw.TextAlign.center,
+                style: pw.TextStyle(
+                  font: kufi,
+                  fontSize: 8,
+                  color: palette.footerForeground,
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
 

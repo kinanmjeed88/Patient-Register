@@ -53,7 +53,11 @@ void main() {
       now: DateTime.utc(2026, 12, 20),
     );
 
-    expect(latin1.decode(pdf.take(5).toList()), '%PDF-');
+    final pdfText = latin1.decode(pdf);
+    expect(pdfText.substring(0, 5), '%PDF-');
     expect(pdf.length, greaterThan(1000));
+    // A single pw.Page must stay a single physical PDF page, even with
+    // populated history, investigations, treatments, and a review line.
+    expect(RegExp(r'/Type\s*/Page\b').allMatches(pdfText), hasLength(1));
   });
 }
