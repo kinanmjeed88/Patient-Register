@@ -7,11 +7,15 @@
       draws its own mint title line ("استوديو تقارير الإيكو") above the
       WebView and the studio title appears twice on the same screen.
       `windowActionBar=false` + `windowNoTitle=true` keep the native bar
-      away regardless of the parent theme a generated project ships with,
-      while the SplashScreen parent keeps the launch splash behaviour.
+      away. The parent is AppCompat's NoActionBar theme (always available —
+      Capacitor's android library depends on AppCompat) rather than the
+      Capacitor template's Theme.SplashScreen: the splash-screen plugin is
+      not a dependency of this app, so that parent does not resolve in the
+      generated project and resource linking fails. The splash drawable
+      stays as the window background, so the launch screen looks the same.
       Installed into the generated project by scripts/android-native.mjs.
     -->
-    <style name="AppTheme" parent="Theme.SplashScreen">
+    <style name="AppTheme" parent="Theme.AppCompat.Light.NoActionBar">
         <item name="android:windowBackground">@drawable/splash</item>
         <item name="android:windowActionBar">false</item>
         <item name="android:windowNoTitle">true</item>

@@ -188,10 +188,8 @@ jobs:
           echo "ANDROID_HOME=${ANDROID_HOME:-unset}"
           cat local.properties || true
           if ! ./gradlew assembleRelease --no-daemon --stacktrace > /tmp/gradle.log 2>&1; then
-            echo "::error title=Gradle failed::assembleRelease failed — see the last 40 lines below"
-            grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: )" /tmp/gradle.log | head -40 || true
-            echo "--- tail ---"
-            tail -60 /tmp/gradle.log
+            diag=$( { grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: |error:)" /tmp/gradle.log | head -40; echo '--- tail ---'; tail -40 /tmp/gradle.log; } | tr '\n' '|' | cut -c1-3000 )
+            echo "::error title=Gradle failed::assembleRelease failed: $diag"
             exit 1
           fi
           tail -20 /tmp/gradle.log
@@ -223,10 +221,8 @@ jobs:
           set -uo pipefail
           chmod +x gradlew
           if ! ./gradlew assembleDebug --no-daemon --stacktrace > /tmp/gradle-debug.log 2>&1; then
-            echo "::error title=Gradle failed::assembleDebug failed — see the last 40 lines below"
-            grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: )" /tmp/gradle-debug.log | head -40 || true
-            echo "--- tail ---"
-            tail -60 /tmp/gradle-debug.log
+            diag=$( { grep -E "^(\* What went wrong|Caused by|> |Execution failed|e: |error:)" /tmp/gradle-debug.log | head -40; echo '--- tail ---'; tail -40 /tmp/gradle-debug.log; } | tr '\n' '|' | cut -c1-3000 )
+            echo "::error title=Gradle failed::assembleDebug failed: $diag"
             exit 1
           fi
           tail -20 /tmp/gradle-debug.log
