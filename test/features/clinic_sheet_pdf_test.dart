@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io' show zlib;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pdf/pdf.dart' show PdfPoint, PdfRect;
@@ -12,49 +13,51 @@ import 'package:clinic_app/features/records/data/records_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  Future<Uint8List> populatedSheet() => buildClinicSheetPdf(
+        patient: PatientDetails(
+          id: 'p1',
+          fullName: 'أحمد محمد علي',
+          phone: '07700000000',
+          isActive: true,
+          dateOfBirth: DateTime(1968, 1, 1),
+          address: 'بابل - الحلة',
+        ),
+        record: MedicalRecordSummary(
+          id: 'r1',
+          patientId: 'p1',
+          visitDate: DateTime.utc(2026, 12, 20),
+          pmh: 'Hypertension and Type 2 Diabetes Mellitus',
+          ph: 'No previous surgical history',
+          complaint: 'Cough with shortness of breath on exertion',
+          examination: 'Chest clear, no murmurs, no leg oedema',
+          ecg: 'Normal sinus rhythm',
+          echo: 'Preserved LV systolic function, EF 55%',
+          cathReport: 'No previous cardiac catheterization',
+          labTests: 'CBC, RBS, HbA1c, Lipid Profile, Renal Function',
+        ),
+        prescription: PrescriptionSummary(
+          id: 'rx1',
+          rxNumber: 1,
+          visitDate: DateTime.utc(2026, 12, 20),
+          medicalRecordId: 'r1',
+          reviewAfter: 'بعد أسبوعين من بدء العلاج',
+          items: const [
+            DrugItem(name: 'Aspirin tab 100 mg', note: 'مرة واحدة يومياً'),
+            DrugItem(name: 'Plavix tab 75 mg', note: 'مرة واحدة يومياً'),
+            DrugItem(name: 'Metoprolol tab 50 mg', note: 'نصف قرص يومياً'),
+            DrugItem(name: 'Rosuvastatin tab 40 mg', note: 'مرة يومياً'),
+            DrugItem(
+              name: 'Pantoprazole tab 40 mg',
+              note: 'مرة واحدة يومياً قبل تناول الطعام',
+            ),
+          ],
+        ),
+        now: DateTime.utc(2026, 12, 20),
+      );
+
   test('A4 PDF lays out the review line after a populated treatment list',
       () async {
-    final pdf = await buildClinicSheetPdf(
-      patient: PatientDetails(
-        id: 'p1',
-        fullName: 'أحمد محمد علي',
-        phone: '07700000000',
-        isActive: true,
-        dateOfBirth: DateTime(1968, 1, 1),
-        address: 'بابل - الحلة',
-      ),
-      record: MedicalRecordSummary(
-        id: 'r1',
-        patientId: 'p1',
-        visitDate: DateTime.utc(2026, 12, 20),
-        pmh: 'Hypertension and Type 2 Diabetes Mellitus',
-        ph: 'No previous surgical history',
-        complaint: 'Cough with shortness of breath on exertion',
-        examination: 'Chest clear, no murmurs, no leg oedema',
-        ecg: 'Normal sinus rhythm',
-        echo: 'Preserved LV systolic function, EF 55%',
-        cathReport: 'No previous cardiac catheterization',
-        labTests: 'CBC, RBS, HbA1c, Lipid Profile, Renal Function',
-      ),
-      prescription: PrescriptionSummary(
-        id: 'rx1',
-        rxNumber: 1,
-        visitDate: DateTime.utc(2026, 12, 20),
-        medicalRecordId: 'r1',
-        reviewAfter: 'بعد أسبوعين من بدء العلاج',
-        items: const [
-          DrugItem(name: 'Aspirin tab 100 mg', note: 'مرة واحدة يومياً'),
-          DrugItem(name: 'Plavix tab 75 mg', note: 'مرة واحدة يومياً'),
-          DrugItem(name: 'Metoprolol tab 50 mg', note: 'نصف قرص يومياً'),
-          DrugItem(name: 'Rosuvastatin tab 40 mg', note: 'مرة يومياً'),
-          DrugItem(
-            name: 'Pantoprazole tab 40 mg',
-            note: 'مرة واحدة يومياً قبل تناول الطعام',
-          ),
-        ],
-      ),
-      now: DateTime.utc(2026, 12, 20),
-    );
+    final pdf = await populatedSheet();
 
     final pdfText = latin1.decode(pdf);
     expect(pdfText.substring(0, 5), '%PDF-');
@@ -71,6 +74,31 @@ void main() {
     // Eight record rows and five treatments still fit without scaling down:
     // the letterhead (the only 26pt text) stays as wide as the footer.
     expect(page.boxAround(26).width, closeTo(footer.width, 0.5));
+  });
+
+  test('the treatments share one box and the rest of the content has none',
+      () async {
+    final page = _PaintedPage(await populatedSheet());
+    // The section titles are the only 13pt text, personal info and vitals the
+    // only 10.5pt text. Record rows and treatments print at 12pt.
+    final titles = page.textStarts(13);
+    final strips = page.textStarts(10.5);
+    final rows = page
+        .textStarts(12)
+        .where((p) => p.y < titles.first.y && p.y > titles.last.y)
+        .toList();
+    expect(strips.length, greaterThanOrEqualTo(8));
+    expect(rows.length, greaterThanOrEqualTo(8));
+    expect([...strips, ...rows].expand(page.shapesAround), isEmpty);
+
+    final treatments = page
+        .textStarts(12)
+        .where((p) => p.y < titles.last.y && p.y > page.boxAround(8).top);
+    final shapes = {
+      for (final p in treatments)
+        for (final shape in page.shapesAround(p)) '$shape',
+    };
+    expect(shapes, hasLength(1 + 5), reason: 'one box and five numbers');
   });
 
   test('phone and clinic address share one line of the footer', () async {
@@ -144,6 +172,13 @@ class _PaintedPage {
           path.add(point(2));
         case 'c':
           path.addAll([point(6), point(4), point(2)]);
+        case 're':
+          final corner = point(4);
+          path.add(corner);
+          path.add(PdfPoint(
+            corner.x + scaleX * operand(2),
+            corner.y + scaleY * operand(1),
+          ));
         case 'f' || 'S':
           if (path.isNotEmpty) _shapes.add(_boundsOf(path));
           path.clear();
@@ -166,14 +201,14 @@ class _PaintedPage {
   List<PdfPoint> textStarts(double fontSize) =>
       [for (final (size, start) in _texts) if (size == fontSize) start];
 
+  /// Every painted shape that contains [p].
+  Iterable<PdfRect> shapesAround(PdfPoint p) => _shapes.where((s) =>
+      s.left <= p.x && p.x <= s.right && s.bottom <= p.y && p.y <= s.top);
+
   /// The smallest painted shape around the first text of [fontSize].
-  PdfRect boxAround(double fontSize) {
-    final p = textStarts(fontSize).first;
-    return _shapes
-        .where((s) =>
-            s.left <= p.x && p.x <= s.right && s.bottom <= p.y && p.y <= s.top)
-        .reduce((a, b) => a.width * a.height <= b.width * b.height ? a : b);
-  }
+  PdfRect boxAround(double fontSize) =>
+      shapesAround(textStarts(fontSize).first)
+          .reduce((a, b) => a.width * a.height <= b.width * b.height ? a : b);
 
   static PdfRect _boundsOf(List<PdfPoint> path) {
     final xs = [for (final p in path) p.x]..sort();

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -15,8 +17,12 @@ import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.
 import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
 import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_lines.dart';
 import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_pdf.dart';
+import 'package:clinic_app/features/prescriptions/ui/sheet_preview_screen.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
+
+/// The answers of the print dialog.
+enum _PrintChoice { preview, blackAndWhite, color }
 
 /// Prescription details: numbered title, visit date, the one-line
 /// treatments, "المراجعة بعد", and the A4 consultation-sheet print
@@ -32,24 +38,39 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
   final String patientId;
 
   Future<void> _printSheet(BuildContext context, WidgetRef ref) async {
-    final colorVersion = await showDialog<bool>(
+    final choice = await showDialog<_PrintChoice>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(sheetPrintStyleTitle),
-        content: Text(sheetPrintStyleHint),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(sheetPrintStyleHint),
+            const SizedBox(height: 16),
+            OutlinedButton.icon(
+              onPressed: () =>
+                  Navigator.of(dialogContext).pop(_PrintChoice.preview),
+              icon: const Icon(Icons.visibility_outlined),
+              label: Text(sheetPreviewLabel),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_PrintChoice.blackAndWhite),
             child: Text(sheetBlackAndWhite),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(_PrintChoice.color),
             child: Text(sheetColorPrint),
           ),
         ],
       ),
     );
-    if (colorVersion == null || !context.mounted) return;
+    if (choice == null || !context.mounted) return;
     final patient = ref.read(patientDetailsProvider(patientId)).valueOrNull;
     if (patient == null) return;
     try {
@@ -68,13 +89,28 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
       final vitals =
           await ref.read(vitalsRepositoryProvider).fetchForPatient(patientId);
       if (!context.mounted) return;
-      final bytes = await buildClinicSheetPdf(
-        patient: patient,
-        prescription: prescription,
-        record: record,
-        vitals: vitals,
-        colorVersion: colorVersion,
-      );
+
+      // Each style is built once, so the printer gets the very file that the
+      // preview showed.
+      final sheets = <bool, Future<Uint8List>>{};
+      Future<Uint8List> sheet({required bool colorVersion}) =>
+          sheets[colorVersion] ??= buildClinicSheetPdf(
+            patient: patient,
+            prescription: prescription,
+            record: record,
+            vitals: vitals,
+            colorVersion: colorVersion,
+          );
+
+      final colorVersion = choice == _PrintChoice.preview
+          ? await Navigator.of(context, rootNavigator: true).push<bool>(
+              MaterialPageRoute(
+                builder: (_) => SheetPreviewScreen(sheet: sheet),
+              ),
+            )
+          : choice == _PrintChoice.color;
+      if (colorVersion == null) return;
+      final bytes = await sheet(colorVersion: colorVersion);
       await Printing.layoutPdf(
         onLayout: (_) async => bytes,
         name: 'clinic-sheet-${prescription.rxNumber}.pdf',

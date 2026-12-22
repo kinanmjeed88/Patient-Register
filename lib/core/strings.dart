@@ -39,6 +39,8 @@ String get sheetPrintStyleTitle => tr('نمط الطباعة', 'Print style');
 String get sheetPrintStyleHint => tr('اختر الأبيض والأسود افتراضياً، أو اطبع الورقة بالألوان.', 'Choose black and white by default, or print the sheet in color.');
 String get sheetBlackAndWhite => tr('أبيض وأسود', 'Black and white');
 String get sheetColorPrint => tr('ألوان', 'Color');
+String get sheetPreviewLabel => tr('عرض قبل الطباعة', 'Print preview');
+String get printAction => tr('طباعة', 'Print');
 String get notRegistered => tr('غير مسجّل', 'Not set');
 String get dash => tr('—', '—');
 

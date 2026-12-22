@@ -41,9 +41,9 @@ class _SheetPalette {
 
 
 /// Builds the one-page A4 consultation sheet (2026-12-20 design image):
-/// gradient letterhead → personal boxes → vitals boxes → English, left-aligned
-/// section headings → numbered, English-first treatment rows → a prominent
-/// review-after line → the Kufi closing band. All content is laid out in
+/// gradient letterhead → personal info → vitals → English, left-aligned
+/// section headings → one box of numbered, English-first treatment rows → a
+/// prominent review-after line → the Kufi closing band. All content is laid out in
 /// [pw.Table] grids (guaranteed page width) with tight vertical rhythm so
 /// every section stays on the page; the closing band is pinned to the
 /// bottom edge. Body text prints at 12pt with bigger bold headings.
@@ -109,17 +109,17 @@ Future<Uint8List> buildClinicSheetPdf({
                       _letterhead(bold, latinBold, palette),
                       pw.SizedBox(height: 5),
 
-                      // ── Personal + vitals: four-cell tables ────────────
+                      // ── Personal + vitals: four cells each ─────────────
                       // Table cells flow left-to-right; reverse the data list
-                      // so the Arabic name card starts at the right edge.
-                      _fourBoxTable(
+                      // so the Arabic name starts at the right edge.
+                      _fourCellRow(
                         personalFieldsInLtrTableOrder(personal),
                         bold,
                         ltr: false,
                         palette: palette,
                       ),
                       pw.SizedBox(height: 3),
-                      _fourBoxTable(
+                      _fourCellRow(
                         [vitals4[0], vitals4[1], vitals4[2], vitals4[3]],
                         bold,
                         ltr: true,
@@ -142,9 +142,8 @@ Future<Uint8List> buildClinicSheetPdf({
 
                       // ── العلاجات ──────────────────────────────────────
                       _sectionPill(sheetTreatmentLabel, bold, palette),
-                      for (var i = 0; i < prescription.items.length; i++)
-                        _treatmentRow(
-                            i + 1, treatmentRuns(prescription.items[i]), bold, palette),
+                      if (prescription.items.isNotEmpty)
+                        _treatmentsBox(prescription.items, bold, palette),
                       pw.SizedBox(height: 5),
                     ],
                   ),
@@ -273,7 +272,7 @@ pw.Widget _letterhead(pw.Font bold, pw.Font latinBold, _SheetPalette palette) =>
 // ── Grids and rows (tables keep every row inside the page width) ───────
 
 /// Four equal-width, equal-height cells for either personal info or vitals.
-pw.Widget _fourBoxTable(
+pw.Widget _fourCellRow(
   List<String> texts,
   pw.Font bold, {
   required bool ltr,
@@ -288,11 +287,6 @@ pw.Widget _fourBoxTable(
               child: pw.Container(
                 height: 34,
                 padding: const pw.EdgeInsets.symmetric(horizontal: 4),
-                decoration: pw.BoxDecoration(
-                  color: palette.boxFill,
-                  borderRadius: pw.BorderRadius.circular(7),
-                  border: pw.Border.all(color: palette.boxBorder, width: 0.7),
-                ),
                 child: pw.Center(
                   child: pw.Directionality(
                     textDirection:
@@ -352,11 +346,6 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold, _SheetPalette pa
       padding: const pw.EdgeInsets.symmetric(vertical: 1),
       child: pw.Container(
         padding: _rowPadding,
-        decoration: pw.BoxDecoration(
-          color: palette.boxFill,
-          borderRadius: pw.BorderRadius.circular(7),
-          border: pw.Border.all(color: palette.boxBorder, width: 0.7),
-        ),
         child: pw.Directionality(
           textDirection: pw.TextDirection.ltr,
           child: pw.Table(
@@ -425,73 +414,84 @@ pw.Widget _reviewAfterPill(List<(String, bool)> runs, pw.Font bold, _SheetPalett
       ),
     );
 
+/// One box around all the treatments.
+pw.Widget _treatmentsBox(List<DrugItem> items, pw.Font bold, _SheetPalette palette) =>
+    pw.Container(
+      margin: const pw.EdgeInsets.symmetric(vertical: 1),
+      decoration: pw.BoxDecoration(
+        color: palette.boxFill,
+        borderRadius: pw.BorderRadius.circular(7),
+        border: pw.Border.all(color: palette.boxBorder, width: 0.7),
+      ),
+      child: pw.Column(
+        children: [
+          for (var i = 0; i < items.length; i++) ...[
+            if (i > 0) pw.SizedBox(height: 2),
+            _treatmentRow(i + 1, treatmentRuns(items[i]), bold, palette),
+          ],
+        ],
+      ),
+    );
+
 /// Treatment row: numbered circle at the left and left-aligned, English-first
 /// 12pt text. Each direction-specific run stays separate because the PDF
 /// engine reverses RTL runs inside mixed-direction text.
 pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold, _SheetPalette palette) =>
     pw.Padding(
-      padding: const pw.EdgeInsets.symmetric(vertical: 1),
-      child: pw.Container(
-        padding: _rowPadding,
-        decoration: pw.BoxDecoration(
-          color: palette.boxFill,
-          borderRadius: pw.BorderRadius.circular(7),
-          border: pw.Border.all(color: palette.boxBorder, width: 0.7),
-        ),
-        child: pw.Directionality(
-          textDirection: pw.TextDirection.ltr,
-          child: pw.Table(
-            defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
-            columnWidths: const {
-              0: pw.FixedColumnWidth(22),
-              1: pw.FlexColumnWidth(1),
-            },
-            children: [
-              pw.TableRow(
-                children: [
-                  pw.Container(
-                    width: 20,
-                    height: 20,
-                    decoration: pw.BoxDecoration(
-                      shape: pw.BoxShape.circle,
-                      color: palette.mid,
-                    ),
-                    child: pw.Center(
-                      child: pw.Directionality(
-                        textDirection: pw.TextDirection.ltr,
-                        child: pw.Text(
-                          '$n',
-                          style: pw.TextStyle(
-                            font: bold,
-                            fontSize: _body,
-                            color: palette.foregroundOnDark,
-                          ),
+      padding: _rowPadding,
+      child: pw.Directionality(
+        textDirection: pw.TextDirection.ltr,
+        child: pw.Table(
+          defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+          columnWidths: const {
+            0: pw.FixedColumnWidth(22),
+            1: pw.FlexColumnWidth(1),
+          },
+          children: [
+            pw.TableRow(
+              children: [
+                pw.Container(
+                  width: 20,
+                  height: 20,
+                  decoration: pw.BoxDecoration(
+                    shape: pw.BoxShape.circle,
+                    color: palette.mid,
+                  ),
+                  child: pw.Center(
+                    child: pw.Directionality(
+                      textDirection: pw.TextDirection.ltr,
+                      child: pw.Text(
+                        '$n',
+                        style: pw.TextStyle(
+                          font: bold,
+                          fontSize: _body,
+                          color: palette.foregroundOnDark,
                         ),
                       ),
                     ),
                   ),
-                  pw.Directionality(
-                    textDirection: pw.TextDirection.ltr,
-                    child: pw.Row(
-                      mainAxisAlignment: pw.MainAxisAlignment.start,
-                      children: [
-                        for (final (text, arabic) in runs)
-                          pw.Directionality(
-                            textDirection: arabic
-                                ? pw.TextDirection.rtl
-                                : pw.TextDirection.ltr,
-                            child: pw.Text(
-                              text,
-                              style: pw.TextStyle(font: bold, fontSize: _body),
-                            ),
+                ),
+                pw.Directionality(
+                  textDirection: pw.TextDirection.ltr,
+                  child: pw.Row(
+                    mainAxisAlignment: pw.MainAxisAlignment.start,
+                    children: [
+                      for (final (text, arabic) in runs)
+                        pw.Directionality(
+                          textDirection: arabic
+                              ? pw.TextDirection.rtl
+                              : pw.TextDirection.ltr,
+                          child: pw.Text(
+                            text,
+                            style: pw.TextStyle(font: bold, fontSize: _body),
                           ),
-                      ],
-                    ),
+                        ),
+                    ],
                   ),
-                ],
-              ),
-            ],
-          ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );

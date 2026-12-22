@@ -47,6 +47,15 @@ jobs:
       - name: Generate android platform scaffold
         run: flutter create --org com.clinic --project-name clinic_app --platforms=android .
 
+      # Replace the template's default Flutter icon before anything builds:
+      # launcher icons (legacy PNGs + adaptive icon) live in the repo under
+      # assets/app_icon/android/ because android/ itself is regenerated.
+      - name: Install app icon
+        run: |
+          python3 tool/install_app_icon.py --android-root android
+          grep -n 'android:icon\|android:roundIcon' android/app/src/main/AndroidManifest.xml
+          ls android/app/src/main/res/mipmap-anydpi-v26/ android/app/src/main/res/mipmap-xxxhdpi/
+
       # Flutter's template ships INTERNET only in the debug manifest; without
       # it the release APK cannot reach Supabase at all (login fails with a
       # generic credentials error). Inject it into the main manifest.
@@ -113,6 +122,52 @@ jobs:
             sleep "$wait_s"
           done
 
+      # The icon is only useful if it survived into the shipped APK. File
+      # names inside a release APK may be collapsed by AAPT, so verify the
+      # compiled resources by name with aapt2 instead (the Install step
+      # already proved every density is present in res/ before building).
+      # Failures are echoed as ::error:: annotations.
+      - name: Verify app icon in APK
+        run: |
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$AAPT2" ]; then echo "::error::aapt2 not found under ANDROID_HOME=$ANDROID_HOME"; exit 1; fi
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT2" dump resources "$APK" > /tmp/resources.txt || { echo "::error::aapt2 dump resources failed"; exit 1; }
+          grep -E "mipmap/ic_launcher" /tmp/resources.txt || echo "(no mipmap/ic_launcher resources listed)"
+          python3 - <<'PY'
+          import re
+          text = open('/tmp/resources.txt', encoding='utf-8', errors='ignore').read()
+          entries = {}
+          current = None
+          for raw_line in text.splitlines():
+              line = raw_line.strip()
+              m = re.match(r'resource\s+\S+\s+(\S+/\S+)', line)
+              if m:
+                  current = m.group(1)
+                  entries.setdefault(current, [])
+              elif current is not None:
+                  entries[current].append(line)
+          def has(name, *fragments):
+              return any(all(f in line for f in fragments) for line in entries.get(f'mipmap/{name}', []))
+          problems = []
+          if not has('ic_launcher', 'xxxhdpi', '(file)'):
+              problems.append('missing xxxhdpi legacy launcher icon')
+          if not has('ic_launcher_foreground', 'xxxhdpi', '(file)'):
+              problems.append('missing xxxhdpi adaptive foreground')
+          if not has('ic_launcher_foreground', 'xxhdpi', '(file)'):
+              problems.append('missing xxhdpi adaptive foreground')
+          if not has('ic_launcher_background', 'xxxhdpi', '(file)'):
+              problems.append('missing xxxhdpi adaptive background')
+          if not has('ic_launcher', '.xml'):
+              problems.append('missing adaptive icon definition (ic_launcher.xml)')
+          if problems:
+              print('::error::App icon verification failed: ' + '; '.join(problems))
+              listing = [l for l in text.splitlines() if 'ic_launcher' in l][:25]
+              print('::error::Relevant aapt2 resources: ' + ' | '.join(listing)[:1500])
+              raise SystemExit(1)
+          print('App icon verified in APK')
+          PY
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
@@ -151,6 +206,16 @@ jobs:
       - name: Generate windows platform scaffold
         shell: bash
         run: flutter create --org com.clinic --project-name clinic_app --platforms=windows .
+
+      # windows/ is regenerated every build, so install the clinic icon over
+      # the template's app_icon.ico; Runner.rc already references that path,
+      # which puts the icon on the EXE, its shortcuts and the taskbar.
+      - name: Install app icon
+        shell: bash
+        run: |
+          if command -v python >/dev/null 2>&1; then PY=python; else PY="py -3"; fi
+          $PY tool/install_app_icon.py --windows-root windows
+          cmp windows/runner/resources/app_icon.ico assets/app_icon/app_icon.ico && echo 'Windows icon matches the generated icon'
 
       # Desktop polish (same template-generated files every build): the
       # window title shows the product name, not the project id, and the
@@ -196,6 +261,10 @@ jobs:
             exit "$status"
           fi
 
+      - name: Verify app icon in Windows EXE
+        shell: bash
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/verify_windows_icon.ps1 "build/windows/x64/runner/Release/clinic_app.exe"
+
       - name: Build Windows installer (Inno Setup)
         shell: bash
         run: |
@@ -203,6 +272,12 @@ jobs:
           [ -f "$ISCC" ] || ISCC="/c/Program Files/Inno Setup 6/ISCC.exe"
           "$ISCC" packaging/windows_setup.iss
           ls -la dist/
+
+      - name: Verify app icon in installer
+        shell: bash
+        run: |
+          grep -n 'SetupIconFile\|WizardSmallImageFile\|UninstallDisplayIcon' packaging/windows_setup.iss
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File tool/verify_windows_icon.ps1 "dist/clinic_app-windows-setup.exe"
 
       - name: Upload Windows artifact
         uses: actions/upload-artifact@v4
