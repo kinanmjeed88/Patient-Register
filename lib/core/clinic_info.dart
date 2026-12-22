@@ -10,8 +10,8 @@ const List<String> sheetSpecialtyLines = [
 ];
 const String sheetCredentials = 'F.I.C.M.S (Cardiol.), CABM(Med.), M.B.Ch.B';
 const String sheetFooter = 'مع تمنياتنا لكم بالصحة والعافية';
-const String sheetClinicAddressLine1 = 'الحلة / شارع ٦٠ / مجمع الأمل الطبي';
-const String sheetClinicAddressLine2 = 'مجاور مجمع عشتار / مقابل شارع الحسينية';
+const String sheetClinicAddress =
+    'الحلة / شارع ٦٠ / مجمع الأمل الطبي مجاور مجمع عشتار / مقابل شارع الحسينية';
 const String sheetClinicPhone = '07811249044';
 
 // ── One-line personal strip (labels fixed on the sheet) ──────────────────
@@ -34,6 +34,7 @@ const String sheetTempUnit = '°C';
 const String sheetPmhLabel = 'PMH';
 const String sheetPshLabel = 'PSH';
 const String sheetChiefComplaintLabel = 'Chief Complaint';
+const String sheetExaminationLabel = 'Examination';
 const String sheetEcgLabel = 'ECG';
 const String sheetEchoLabel = 'Echo';
 const String sheetCathLabel = 'Cath report';

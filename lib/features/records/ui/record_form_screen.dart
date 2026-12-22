@@ -19,8 +19,9 @@ import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
 /// the record).
 ///
 /// Entry fields follow the consultation sheet (user 2026-12-19): PMH, P&H,
-/// Chief Complaint and the investigation boxes ECG / Echo / Cath report /
-/// Lab tests. Each box suggests its own stored values as the user types.
+/// Chief Complaint and the findings boxes Examination / ECG / Echo / Cath
+/// report / Lab tests. Each box suggests its own stored values as the user
+/// types.
 class RecordFormScreen extends ConsumerStatefulWidget {
   const RecordFormScreen({
     super.key,
@@ -43,6 +44,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
   final _chief = TextEditingController();
   final _pmh = TextEditingController();
   final _ph = TextEditingController();
+  final _examination = TextEditingController();
   final _ecg = TextEditingController();
   final _echo = TextEditingController();
   final _cath = TextEditingController();
@@ -78,6 +80,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     _chief.dispose();
     _pmh.dispose();
     _ph.dispose();
+    _examination.dispose();
     _ecg.dispose();
     _echo.dispose();
     _cath.dispose();
@@ -92,6 +95,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     _chief.text = record.complaint ?? '';
     _pmh.text = record.pmh ?? '';
     _ph.text = record.ph ?? '';
+    _examination.text = record.examination ?? '';
     _ecg.text = record.ecg ?? '';
     _echo.text = record.echo ?? '';
     _cath.text = record.cathReport ?? '';
@@ -168,6 +172,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     await keep(SuggestionScopes.chiefComplaint, _chief.text);
     await keep(SuggestionScopes.pmh, _pmh.text);
     await keep(SuggestionScopes.ph, _ph.text);
+    await keep(SuggestionScopes.examination, _examination.text);
     await keep(SuggestionScopes.ecg, _ecg.text);
     await keep(SuggestionScopes.echo, _echo.text);
     await keep(SuggestionScopes.cathReport, _cath.text);
@@ -195,6 +200,9 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                   _chief.text.trim().isEmpty ? null : _chief.text.trim(),
               pmh: _pmh.text.trim().isEmpty ? null : _pmh.text.trim(),
               ph: _ph.text.trim().isEmpty ? null : _ph.text.trim(),
+              examination: _examination.text.trim().isEmpty
+                  ? null
+                  : _examination.text.trim(),
               ecg: _ecg.text.trim().isEmpty ? null : _ecg.text.trim(),
               echo: _echo.text.trim().isEmpty ? null : _echo.text.trim(),
               cathReport:
@@ -309,6 +317,13 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 style: Theme.of(context).textTheme.titleSmall,
               ),
               const SizedBox(height: 8),
+              SuggestionField(
+                controller: _examination,
+                scope: SuggestionScopes.examination,
+                label: sheetExaminationLabel,
+                maxLines: 3,
+              ),
+              const SizedBox(height: 12),
               SuggestionField(
                 controller: _ecg,
                 scope: SuggestionScopes.ecg,
