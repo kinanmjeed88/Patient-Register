@@ -9,8 +9,8 @@ class SupabaseRecordsRepository implements RecordsRepository {
   final SupabaseClient _db;
 
   static const _columns =
-      'id, patient_id, visit_date, complaint, pmh, ph, ecg, echo, '
-      'cath_report, lab_tests, diagnosis, follow_up_date, '
+      'id, patient_id, visit_date, complaint, pmh, ph, examination, ecg, '
+      'echo, cath_report, lab_tests, diagnosis, follow_up_date, '
       'disease_type, diagnosis_date, illness_duration, notes';
 
   @override

@@ -8,6 +8,7 @@ abstract final class SuggestionScopes {
   static const String pmh = 'record.pmh';
   static const String ph = 'record.ph';
   static const String chiefComplaint = 'record.chief';
+  static const String examination = 'record.exam';
   static const String ecg = 'record.ecg';
   static const String echo = 'record.echo';
   static const String cathReport = 'record.cath';

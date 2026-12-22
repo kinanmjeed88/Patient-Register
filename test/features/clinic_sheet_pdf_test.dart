@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io' show zlib;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf/pdf.dart' show PdfPageFormat, PdfPoint, PdfRect;
+import 'package:pdf/pdf.dart' show PdfPoint, PdfRect;
 
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
@@ -30,6 +30,7 @@ void main() {
         pmh: 'Hypertension and Type 2 Diabetes Mellitus',
         ph: 'No previous surgical history',
         complaint: 'Cough with shortness of breath on exertion',
+        examination: 'Chest clear, no murmurs, no leg oedema',
         ecg: 'Normal sinus rhythm',
         echo: 'Preserved LV systolic function, EF 55%',
         cathReport: 'No previous cardiac catheterization',
@@ -63,12 +64,16 @@ void main() {
     expect(RegExp(r'/Type\s*/Page\b').allMatches(pdfText), hasLength(1));
 
     // The footer band must not cover the review box. The review line is the
-    // only 14pt text; the clinic address in the footer is the only 7pt text.
+    // only 14pt text; the closing wish in the footer is the only 8pt text.
     final page = _PaintedPage(pdf);
-    expect(page.boxAround(14).bottom, greaterThan(page.boxAround(7).top));
+    final footer = page.boxAround(8);
+    expect(page.boxAround(14).bottom, greaterThan(footer.top));
+    // Eight record rows and five treatments still fit without scaling down:
+    // the letterhead (the only 26pt text) stays as wide as the footer.
+    expect(page.boxAround(26).width, closeTo(footer.width, 0.5));
   });
 
-  test('clinic address prints at the right end of the footer', () async {
+  test('phone and clinic address share one line of the footer', () async {
     final pdf = await buildClinicSheetPdf(
       patient: const PatientDetails(
         id: 'p1',
@@ -85,13 +90,15 @@ void main() {
       now: DateTime.utc(2026, 12, 20),
     );
 
-    // Only the two address lines print at 7pt.
-    final addressXs = _PaintedPage(pdf).textStarts(7).map((p) => p.x);
-    expect(addressXs, isNotEmpty);
-    expect(
-      addressXs,
-      everyElement(greaterThan(PdfPageFormat.a4.width * 2 / 3)),
-    );
+    final page = _PaintedPage(pdf);
+    final footer = page.boxAround(8);
+    final line = page.textStarts(12).where((p) => p.y < footer.top);
+    final xs = [for (final p in line) p.x]..sort();
+    final ys = [for (final p in line) p.y]..sort();
+    expect(ys.last - ys.first, lessThan(2));
+    // The phone starts at the left end, the address at the right end.
+    expect(xs.first, lessThan(footer.left + 30));
+    expect(xs.last, greaterThan(footer.right - 60));
   });
 }
 

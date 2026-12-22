@@ -7,6 +7,7 @@ import 'package:clinic_app/features/patients/data/offline_vitals_repository.dart
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_lines.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/suggestions/data/fake_suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/data/offline_suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
@@ -130,8 +131,34 @@ void main() {
         'Interventional cardiologist',
       ]);
       expect(sheetFooter, 'مع تمنياتنا لكم بالصحة والعافية');
-      expect(sheetClinicAddressLine1, 'الحلة / شارع ٦٠ / مجمع الأمل الطبي');
-      expect(sheetClinicAddressLine2, 'مجاور مجمع عشتار / مقابل شارع الحسينية');
+      expect(
+        sheetClinicAddress,
+        'الحلة / شارع ٦٠ / مجمع الأمل الطبي مجاور مجمع عشتار / مقابل شارع الحسينية',
+      );
+    });
+
+    test('findings are five rows starting with Examination', () {
+      expect(
+        findingsFields(MedicalRecordSummary(
+          id: 'r1',
+          visitDate: _instant,
+          examination: 'Chest clear',
+          ecg: 'Normal sinus rhythm',
+          echo: 'EF 55%',
+          cathReport: 'Not done',
+          labTests: 'CBC',
+        )),
+        [
+          ('Examination', 'Chest clear'),
+          ('ECG', 'Normal sinus rhythm'),
+          ('Echo', 'EF 55%'),
+          ('Cath report', 'Not done'),
+          ('Lab tests', 'CBC'),
+        ],
+      );
+      // Without a record every label still prints.
+      expect(findingsFields(null).map((row) => row.$1),
+          ['Examination', 'ECG', 'Echo', 'Cath report', 'Lab tests']);
     });
 
     test('formatTemp prints whole numbers without decimals', () {

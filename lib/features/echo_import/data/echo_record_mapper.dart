@@ -25,6 +25,7 @@ MedicalRecordDraft echoReportToMedicalRecordDraft({
     complaint: existing?.complaint,
     pmh: existing?.pmh,
     ph: existing?.ph,
+    examination: existing?.examination,
     ecg: existing?.ecg,
     echo: report.conclusion,
     cathReport: existing?.cathReport,

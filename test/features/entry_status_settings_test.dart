@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
 import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
@@ -23,6 +24,10 @@ import 'package:clinic_app/features/records/data/offline_records_repository.dart
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 import 'package:clinic_app/features/records/ui/record_form_screen.dart';
+import 'package:clinic_app/features/suggestions/data/fake_suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
+import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
+import 'package:clinic_app/features/suggestions/ui/suggestion_field.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/offline/offline_stubs.dart';
@@ -222,6 +227,7 @@ void main() {
   group('entry screens smoke', () {
     testWidgets('record form saves through the repository', (tester) async {
       final fake = FakeRecordsRepository();
+      final suggestions = FakeSuggestionsRepository();
       final router = GoRouter(
         initialLocation: '/home',
         routes: [
@@ -247,6 +253,7 @@ void main() {
         ProviderScope(
           overrides: [
             recordsRepositoryProvider.overrideWithValue(fake),
+            suggestionsRepositoryProvider.overrideWithValue(suggestions),
           ],
           child: MaterialApp.router(routerConfig: router),
         ),
@@ -272,21 +279,29 @@ void main() {
 
       check(tester.takeException(), 'build');
 
-      if (find.text(save).evaluate().isEmpty) {
+      Future<void> scrollTo(Finder finder) async {
         await tester.scrollUntilVisible(
-          find.text(save),
+          finder,
           200,
           scrollable: find.byType(Scrollable).first,
         );
         await tester.pumpAndSettle();
       }
+
+      final examination =
+          find.widgetWithText(SuggestionField, sheetExaminationLabel);
+      await scrollTo(examination);
+      await tester.enterText(examination, 'Chest clear');
+      await scrollTo(find.text(save));
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
       check(tester.takeException(), 'save');
 
       expect(find.text(visitDateLabel), findsNothing); // form popped
       final saved = await fake.listForPatient('p1');
-      expect(saved, hasLength(1));
+      expect(saved.single.examination, 'Chest clear');
+      expect(await suggestions.suggest(SuggestionScopes.examination, 'chest'),
+          ['Chest clear']);
     });
 
     testWidgets('status list shows the cancelled names', (tester) async {

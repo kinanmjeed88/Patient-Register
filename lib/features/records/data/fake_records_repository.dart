@@ -28,6 +28,7 @@ class FakeRecordsRepository implements RecordsRepository {
       visitDate: draft.visitDate,
       patientId: draft.patientId,
       complaint: draft.complaint,
+      examination: draft.examination,
       diagnosis: draft.diagnosis,
       followUpDate: draft.followUpDate,
       diseaseType: draft.diseaseType,

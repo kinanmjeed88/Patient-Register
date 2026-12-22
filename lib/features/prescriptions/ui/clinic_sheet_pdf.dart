@@ -20,6 +20,10 @@ const double _clinicSize = 16;
 const double _sectionSize = 13;
 const double _reviewSize = 14;
 
+// Tight enough for eight record rows and five treatments to fill the page
+// without scaling the content down.
+const _rowPadding = pw.EdgeInsets.symmetric(horizontal: 6, vertical: 1.5);
+
 // ── Palette (image design 2026-12-20) ────────────────────────────────────
 class _SheetPalette {
   const _SheetPalette(this.colorVersion);
@@ -132,10 +136,8 @@ Future<Uint8List> buildClinicSheetPdf({
 
                       // ── Examinations & Investigations ──────────────────
                       _sectionPill(sheetFindingsTitle, bold, palette),
-                      _recordRow(sheetEcgLabel, record?.ecg, bold, palette),
-                      _recordRow(sheetEchoLabel, record?.echo, bold, palette),
-                      _recordRow(sheetCathLabel, record?.cathReport, bold, palette),
-                      _recordRow(sheetLabsLabel, record?.labTests, bold, palette),
+                      for (final (label, value) in findingsFields(record))
+                        _recordRow(label, value, bold, palette),
                       pw.SizedBox(height: 5),
 
                       // ── العلاجات ──────────────────────────────────────
@@ -349,7 +351,7 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold, _SheetPalette pa
     pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 1),
       child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: _rowPadding,
         decoration: pw.BoxDecoration(
           color: palette.boxFill,
           borderRadius: pw.BorderRadius.circular(7),
@@ -430,7 +432,7 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold, _SheetPa
     pw.Padding(
       padding: const pw.EdgeInsets.symmetric(vertical: 1),
       child: pw.Container(
-        padding: const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+        padding: _rowPadding,
         decoration: pw.BoxDecoration(
           color: palette.boxFill,
           borderRadius: pw.BorderRadius.circular(7),
@@ -509,73 +511,29 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
           pw.Directionality(
             textDirection: pw.TextDirection.ltr,
             child: pw.Row(
-              crossAxisAlignment: pw.CrossAxisAlignment.center,
               children: [
-                pw.Expanded(
-                  flex: 4,
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.start,
-                    children: [
-                      _footerIcon(_phoneIcon, palette),
-                      pw.SizedBox(width: 3),
-                      pw.Directionality(
-                        textDirection: pw.TextDirection.ltr,
-                        child: pw.Text(
-                          sheetClinicPhone,
-                          style: pw.TextStyle(
-                            font: pw.Font.helveticaBold(),
-                            fontSize: 8,
-                            color: palette.footerForeground,
-                          ),
-                        ),
-                      ),
-                    ],
+                _footerIcon(_phoneIcon, palette),
+                pw.SizedBox(width: 3),
+                pw.Text(
+                  sheetClinicPhone,
+                  style: pw.TextStyle(
+                    font: pw.Font.helveticaBold(),
+                    fontSize: _body,
+                    color: palette.footerForeground,
                   ),
                 ),
-                pw.Expanded(
-                  flex: 7,
-                  child: pw.Row(
-                    mainAxisAlignment: pw.MainAxisAlignment.end,
-                    children: [
-                      pw.Expanded(
-                        child: pw.Directionality(
-                          textDirection: pw.TextDirection.rtl,
-                          child: pw.Column(
-                            // In RTL `start` is the right edge; `end` would
-                            // push both lines left, to the middle of the page.
-                            crossAxisAlignment: pw.CrossAxisAlignment.start,
-                            mainAxisSize: pw.MainAxisSize.min,
-                            children: [
-                              pw.Text(
-                                sheetClinicAddressLine1,
-                                textAlign: pw.TextAlign.right,
-                                maxLines: 1,
-                                style: pw.TextStyle(
-                                  font: kufi,
-                                  fontSize: 7,
-                                  color: palette.footerForeground,
-                                ),
-                              ),
-                              pw.SizedBox(height: 1),
-                              pw.Text(
-                                sheetClinicAddressLine2,
-                                textAlign: pw.TextAlign.right,
-                                maxLines: 1,
-                                style: pw.TextStyle(
-                                  font: kufi,
-                                  fontSize: 7,
-                                  color: palette.footerForeground,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      pw.SizedBox(width: 3),
-                      _footerIcon(_locationIcon, palette),
-                    ],
+                pw.Spacer(),
+                pw.Text(
+                  sheetClinicAddress,
+                  textDirection: pw.TextDirection.rtl,
+                  style: pw.TextStyle(
+                    font: kufi,
+                    fontSize: _body,
+                    color: palette.footerForeground,
                   ),
                 ),
+                pw.SizedBox(width: 3),
+                _footerIcon(_locationIcon, palette),
               ],
             ),
           ),

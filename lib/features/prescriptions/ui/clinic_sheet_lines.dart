@@ -6,6 +6,7 @@
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
+import 'package:clinic_app/features/records/data/records_repository.dart';
 
 /// Personal strip: four fields in the requested order (name, age, date, phone).
 List<String> personalFields({
@@ -43,6 +44,16 @@ String formatTemp(double? t) {
   if (t == null) return '0';
   return t == t.roundToDouble() ? t.toInt().toString() : '$t';
 }
+
+/// The five rows of the `Examinations & Investigations` section, in sheet
+/// order. A missing value keeps its label.
+List<(String, String?)> findingsFields(MedicalRecordSummary? record) => [
+      (sheetExaminationLabel, record?.examination),
+      (sheetEcgLabel, record?.ecg),
+      (sheetEchoLabel, record?.echo),
+      (sheetCathLabel, record?.cathReport),
+      (sheetLabsLabel, record?.labTests),
+    ];
 
 /// One treatment row, shown English-first with the note beside it:
 /// `Aspirin tab 100 mg — Once daily.` (legacy items merge into the note).

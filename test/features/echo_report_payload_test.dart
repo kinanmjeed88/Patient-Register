@@ -50,6 +50,7 @@ void main() {
       complaint: 'Chest discomfort',
       pmh: 'Hypertension',
       ph: 'Previous operation',
+      examination: 'Chest clear',
       ecg: 'Sinus rhythm',
       echo: 'Old conclusion',
       cathReport: 'No intervention',
@@ -69,6 +70,7 @@ void main() {
     expect(draft.complaint, existing.complaint);
     expect(draft.pmh, existing.pmh);
     expect(draft.ph, existing.ph);
+    expect(draft.examination, existing.examination);
     expect(draft.ecg, existing.ecg);
     expect(draft.cathReport, existing.cathReport);
     expect(draft.labTests, existing.labTests);

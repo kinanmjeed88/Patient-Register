@@ -347,6 +347,30 @@ void main() {
     });
   });
 
+  test('an offline record keeps its examination in the cache and the queue',
+      () async {
+    final stub = StubRecords()..failNetwork = true;
+    final recordsEngine = SyncEngine(store: store, handlers: {
+      OfflineOpKinds.recordSave: (op) async => stub.save(
+            MedicalRecordDraft.fromJson(
+                Map<String, dynamic>.from(op.payload['draft'] as Map)),
+          ),
+    });
+    final repo = OfflineRecordsRepository(stub, store, recordsEngine);
+
+    await repo.save(MedicalRecordDraft(
+      patientId: 'p1',
+      visitDate: DateTime.utc(2026, 1, 1),
+      examination: 'Chest clear',
+    ));
+    final cached = await repo.listForPatient('p1');
+    expect(cached.single.examination, 'Chest clear');
+
+    stub.failNetwork = false;
+    await recordsEngine.flush();
+    expect(stub.saved.single.examination, 'Chest clear');
+  });
+
   group('read-only fallbacks (records, prescriptions, dashboard)', () {
     test('records fall back to the cached rows', () async {
       final stub = StubRecords();

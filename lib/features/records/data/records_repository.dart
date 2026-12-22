@@ -2,8 +2,8 @@
 // (create / edit / delete — approved scope extension).
 //
 // Entry fields follow the consultation-sheet layout (user 2026-12-19):
-// PMH, P&H, Chief Complaint (stored in `complaint`) and the investigation
-// sub-fields ECG / Echo / Cath report / Lab tests. The legacy clinical
+// PMH, P&H, Chief Complaint (stored in `complaint`) and the five findings
+// Examination / ECG / Echo / Cath report / Lab tests. The legacy clinical
 // columns stay nullable for older rows.
 
 import 'package:clinic_app/core/errors.dart' show errInvalidValue;
@@ -19,6 +19,7 @@ class MedicalRecordSummary {
     this.complaint,
     this.pmh,
     this.ph,
+    this.examination,
     this.ecg,
     this.echo,
     this.cathReport,
@@ -43,6 +44,7 @@ class MedicalRecordSummary {
   /// Consultation-sheet entry fields (labels exactly as on the sheet).
   final String? pmh;
   final String? ph;
+  final String? examination;
   final String? ecg;
   final String? echo;
   final String? cathReport;
@@ -63,6 +65,7 @@ class MedicalRecordSummary {
         'complaint': complaint,
         'pmh': pmh,
         'ph': ph,
+        'examination': examination,
         'ecg': ecg,
         'echo': echo,
         'cath_report': cathReport,
@@ -83,6 +86,7 @@ class MedicalRecordSummary {
         complaint: row['complaint'] as String?,
         pmh: row['pmh'] as String?,
         ph: row['ph'] as String?,
+        examination: row['examination'] as String?,
         ecg: row['ecg'] as String?,
         echo: row['echo'] as String?,
         cathReport: row['cath_report'] as String?,
@@ -106,6 +110,7 @@ class MedicalRecordDraft {
     this.complaint,
     this.pmh,
     this.ph,
+    this.examination,
     this.ecg,
     this.echo,
     this.cathReport,
@@ -127,6 +132,7 @@ class MedicalRecordDraft {
         complaint: json['complaint'] as String?,
         pmh: json['pmh'] as String?,
         ph: json['ph'] as String?,
+        examination: json['examination'] as String?,
         ecg: json['ecg'] as String?,
         echo: json['echo'] as String?,
         cathReport: json['cath_report'] as String?,
@@ -148,6 +154,7 @@ class MedicalRecordDraft {
   final String? complaint;
   final String? pmh;
   final String? ph;
+  final String? examination;
   final String? ecg;
   final String? echo;
   final String? cathReport;
@@ -173,6 +180,7 @@ class MedicalRecordDraft {
       'complaint': complaint,
       'pmh': pmh,
       'ph': ph,
+      'examination': examination,
       'ecg': ecg,
       'echo': echo,
       'cath_report': cathReport,
@@ -194,6 +202,7 @@ class MedicalRecordDraft {
         'complaint': complaint,
         'pmh': pmh,
         'ph': ph,
+        'examination': examination,
         'ecg': ecg,
         'echo': echo,
         'cath_report': cathReport,
@@ -215,6 +224,7 @@ class MedicalRecordDraft {
         complaint: complaint,
         pmh: pmh,
         ph: ph,
+        examination: examination,
         ecg: ecg,
         echo: echo,
         cathReport: cathReport,
