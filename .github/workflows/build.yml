@@ -126,8 +126,8 @@ jobs:
           PY
           KS=android/app/upload-keystore.jks
           test -s "$KS" || { echo "::error::Decoded keystore file is empty"; exit 1; }
-          keytool -list -keystore "$KS" -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::Keystore rejected: wrong store password or unknown key alias"; exit 1; }
-          LISTING=$(keytool -list -v -keystore "$KS" -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS")
+          keytool -list -storetype PKCS12 -keystore "$KS" -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::Keystore rejected: wrong store password or unknown key alias"; exit 1; }
+          LISTING=$(keytool -list -v -storetype PKCS12 -keystore "$KS" -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS")
           if printf '%s' "$LISTING" | grep -qi "CN=Android Debug"; then
             echo "::error::Keystore holds the Android Debug certificate, not an official release key"
             exit 1

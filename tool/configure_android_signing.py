@@ -24,6 +24,7 @@ KOTLIN_BLOCK = """    {marker}
     signingConfigs {{
         create("release") {{
             storeFile = file("{keystore}")
+            storeType = "PKCS12"
             storePassword = System.getenv("KEYSTORE_STORE_PASSWORD") ?: ""
             keyAlias = System.getenv("KEYSTORE_KEY_ALIAS") ?: ""
             keyPassword = System.getenv("KEYSTORE_KEY_PASSWORD") ?: ""
@@ -35,6 +36,7 @@ GROOVY_BLOCK = """    {marker}
     signingConfigs {{
         release {{
             storeFile file('{keystore}')
+            storeType 'PKCS12'
             storePassword System.getenv('KEYSTORE_STORE_PASSWORD')
             keyAlias System.getenv('KEYSTORE_KEY_ALIAS')
             keyPassword System.getenv('KEYSTORE_KEY_PASSWORD')
