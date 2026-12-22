@@ -122,36 +122,47 @@ jobs:
             sleep "$wait_s"
           done
 
-      # The icon is only useful if it survived into the shipped APK. AAPT
-      # may store the images as WebP and keeps only the highest densities
-      # in a release APK, so require those (the Install step already proved
-      # every density is present in res/ before the build). Failures are
-      # echoed as ::error:: annotations so the reason stays readable.
+      # The icon is only useful if it survived into the shipped APK. File
+      # names inside a release APK may be collapsed by AAPT, so verify the
+      # compiled resources by name with aapt2 instead (the Install step
+      # already proved every density is present in res/ before building).
+      # Failures are echoed as ::error:: annotations.
       - name: Verify app icon in APK
         run: |
+          AAPT2="$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$AAPT2" ]; then echo "::error::aapt2 not found under ANDROID_HOME=$ANDROID_HOME"; exit 1; fi
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          "$AAPT2" dump resources "$APK" > /tmp/resources.txt || { echo "::error::aapt2 dump resources failed"; exit 1; }
+          grep -E "mipmap/ic_launcher" /tmp/resources.txt || echo "(no mipmap/ic_launcher resources listed)"
           python3 - <<'PY'
-          import zipfile
-          apk = 'build/app/outputs/flutter-apk/app-release.apk'
-          names = zipfile.ZipFile(apk).namelist()
-          icons = sorted(n for n in names if 'ic_launcher' in n)
-          print('icon resources in APK:')
-          print('\n'.join('  ' + n for n in icons))
-          def has(fragment, density=None):
-              return any(fragment in n and (density is None or f'mipmap-{density}' in n) for n in icons)
+          import re
+          text = open('/tmp/resources.txt', encoding='utf-8', errors='ignore').read()
+          entries = {}
+          current = None
+          for line in text.splitlines():
+              m = re.match(r'resource\s+\S+\s+(\S+/\S+)', line)
+              if m:
+                  current = m.group(1)
+                  entries.setdefault(current, [])
+              elif current is not None:
+                  entries[current].append(line.strip())
+          def has(name, *fragments):
+              return any(all(f in line for f in fragments) for line in entries.get(f'mipmap/{name}', []))
           problems = []
-          if not has('ic_launcher.png', 'xxxhdpi') and not has('ic_launcher.webp', 'xxxhdpi'):
+          if not has('ic_launcher', 'xxxhdpi', '(file)'):
               problems.append('missing xxxhdpi legacy launcher icon')
-          if not has('ic_launcher_foreground', 'xxxhdpi'):
+          if not has('ic_launcher_foreground', 'xxxhdpi', '(file)'):
               problems.append('missing xxxhdpi adaptive foreground')
-          if not has('ic_launcher_background', 'xxxhdpi'):
-              problems.append('missing xxxhdpi adaptive background')
-          if not has('ic_launcher_foreground', 'xxhdpi'):
+          if not has('ic_launcher_foreground', 'xxhdpi', '(file)'):
               problems.append('missing xxhdpi adaptive foreground')
-          if not any(n.rsplit('/', 1)[-1] in ('ic_launcher.xml', 'ic_launcher_round.xml') for n in icons):
+          if not has('ic_launcher_background', 'xxxhdpi', '(file)'):
+              problems.append('missing xxxhdpi adaptive background')
+          if not has('ic_launcher', '.xml'):
               problems.append('missing adaptive icon definition (ic_launcher.xml)')
           if problems:
               print('::error::App icon verification failed: ' + '; '.join(problems))
-              print('::error::Icon resources found in APK: ' + '; '.join(icons)[:1500])
+              listing = [l for l in text.splitlines() if 'ic_launcher' in l][:25]
+              print('::error::Relevant aapt2 resources: ' + ' | '.join(listing)[:1500])
               raise SystemExit(1)
           print('App icon verified in APK')
           PY
