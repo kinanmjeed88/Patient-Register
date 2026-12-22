@@ -73,7 +73,7 @@ void main() {
     // The today rows sit below the fold in the dashboard ListView; scroll
     // them into the mount window before asserting.
     await tester.scrollUntilVisible(
-      find.text('أحمد علي'),
+      find.text('أحمد علي').first,
       200,
       scrollable: find.byType(Scrollable).first,
     );
@@ -92,7 +92,7 @@ void main() {
 
   testWidgets('appointment statistics start collapsed and expand on tap',
       (tester) async {
-    tester.view.physicalSize = const Size(400, 900);
+    tester.view.physicalSize = const Size(800, 1000);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
