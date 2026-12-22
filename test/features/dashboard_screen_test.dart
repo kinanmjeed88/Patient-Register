@@ -73,7 +73,7 @@ void main() {
     // The today rows sit below the fold in the dashboard ListView; scroll
     // them into the mount window before asserting.
     await tester.scrollUntilVisible(
-      find.text('أحمد علي').first,
+      find.text(formatTime12(now)),
       200,
       scrollable: find.byType(Scrollable).first,
     );
