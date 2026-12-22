@@ -85,16 +85,13 @@ Future<Uint8List> buildClinicSheetPdf({
       pageFormat: PdfPageFormat.a4,
       margin: const pw.EdgeInsets.all(10),
       theme: pw.ThemeData.withFont(base: regular, bold: bold),
-      build: (context) => pw.Stack(
+      build: (context) => pw.Column(
+        crossAxisAlignment: pw.CrossAxisAlignment.stretch,
         children: [
-          // Reserve a dedicated band for both the review line and footer.
-          // Scaling the content column down when necessary prevents its final
-          // rows from being clipped by the fixed bottom decorations.
-          pw.Positioned(
-            left: 0,
-            right: 0,
-            top: 0,
-            bottom: 85,
+          // The content takes whatever height the review box and the closing
+          // band leave, scaling down when necessary, so no part of the page
+          // can cover or clip another.
+          pw.Expanded(
             child: pw.FittedBox(
               fit: pw.BoxFit.scaleDown,
               alignment: pw.Alignment.topCenter,
@@ -154,31 +151,19 @@ Future<Uint8List> buildClinicSheetPdf({
             ),
           ),
 
-          // Keep the review line in its own reserved band so treatment
-          // growth can never push it behind the footer or off the page.
-          pw.Positioned(
-            left: 0,
-            right: 0,
-            bottom: 47,
-            child: pw.Align(
-              alignment: pw.Alignment.center,
-              child: _reviewAfterPill(
-                reviewAfterRuns(prescription.reviewAfter),
-                bold,
-                palette,
-              ),
+          pw.Center(
+            child: _reviewAfterPill(
+              reviewAfterRuns(prescription.reviewAfter),
+              bold,
+              palette,
             ),
           ),
+          pw.SizedBox(height: 5),
 
           // ── Closing band, pinned to the page bottom ───────────────
-          pw.Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            child: pw.Directionality(
-              textDirection: pw.TextDirection.rtl,
-              child: _footer(kufi, palette),
-            ),
+          pw.Directionality(
+            textDirection: pw.TextDirection.rtl,
+            child: _footer(kufi, palette),
           ),
         ],
       ),
@@ -406,7 +391,7 @@ pw.Widget _recordRow(String label, String? value, pw.Font bold, _SheetPalette pa
       ),
     );
 
-/// Review line in a fixed band above the footer.
+/// Review line in its own box above the footer.
 pw.Widget _reviewAfterPill(List<(String, bool)> runs, pw.Font bold, _SheetPalette palette) =>
     pw.Container(
       padding: const pw.EdgeInsets.symmetric(horizontal: 14, vertical: 3),
@@ -531,10 +516,7 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
                   child: pw.Row(
                     mainAxisAlignment: pw.MainAxisAlignment.start,
                     children: [
-                      pw.CustomPaint(
-                        size: const PdfPoint(12, 14),
-                        painter: (canvas, size) => _phonePainter(canvas, size, palette),
-                      ),
+                      _footerIcon(_phoneIcon, palette),
                       pw.SizedBox(width: 3),
                       pw.Directionality(
                         textDirection: pw.TextDirection.ltr,
@@ -590,10 +572,7 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
                         ),
                       ),
                       pw.SizedBox(width: 3),
-                      pw.CustomPaint(
-                        size: const PdfPoint(12, 14),
-                        painter: (canvas, size) => _locationPainter(canvas, size, palette),
-                      ),
+                      _footerIcon(_locationIcon, palette),
                     ],
                   ),
                 ),
@@ -621,44 +600,23 @@ pw.Widget _footer(pw.Font kufi, _SheetPalette palette) => pw.Container(
 
 // ── Footer icons ────────────────────────────────────────────────────────
 
-void _phonePainter(PdfGraphics canvas, PdfPoint size, _SheetPalette palette) {
-  final w = size.x;
-  final h = size.y;
-  canvas
-    ..setStrokeColor(palette.footerForeground)
-    ..setLineWidth(1.8)
-    ..moveTo(w * .2, h * .12)
-    ..lineTo(w * .38, h * .03)
-    ..lineTo(w * .52, h * .28)
-    ..lineTo(w * .42, h * .42)
-    ..moveTo(w * .42, h * .42)
-    ..lineTo(w * .58, h * .62)
-    ..lineTo(w * .72, h * .52)
-    ..lineTo(w * .97, h * .66)
-    ..lineTo(w * .88, h * .84)
-    ..strokePath();
-}
+// Material Design "phone" and "place" glyphs, cropped to their outlines.
+const String _phoneIcon =
+    '<svg viewBox="3 3 18 18"><path d="M6.62 10.79c1.44 2.83 3.76 5.14 6.59 '
+    '6.59l2.2-2.2c.27-.27.67-.36 1.02-.24 1.12.37 2.33.57 3.57.57.55 0 1 .45 '
+    '1 1V20c0 .55-.45 1-1 1-9.39 0-17-7.61-17-17 0-.55.45-1 1-1h3.5c.55 0 1 '
+    '.45 1 1 0 1.25.2 2.45.57 3.57.11.35.03.74-.25 1.02l-2.2 2.2z"/></svg>';
+const String _locationIcon =
+    '<svg viewBox="5 2 14 20"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 '
+    '13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 0 1 0-5 2.5 2.5 0 0 1 '
+    '0 5z"/></svg>';
 
-void _locationPainter(PdfGraphics canvas, PdfPoint size, _SheetPalette palette) {
-  final w = size.x;
-  final h = size.y;
-  canvas
-    ..setStrokeColor(palette.footerForeground)
-    ..setLineWidth(1.2)
-    ..moveTo(w * .5, h * .98)
-    ..lineTo(w * .18, h * .48)
-    ..lineTo(w * .12, h * .3)
-    ..lineTo(w * .2, h * .12)
-    ..lineTo(w * .5, h * .02)
-    ..lineTo(w * .8, h * .12)
-    ..lineTo(w * .88, h * .3)
-    ..lineTo(w * .82, h * .48)
-    ..closePath()
-    ..strokePath()
-    ..setFillColor(palette.footerForeground)
-    ..drawEllipse(w * .38, h * .58, w * .24, h * .24)
-    ..fillPath();
-}
+pw.Widget _footerIcon(String svg, _SheetPalette palette) => pw.SvgImage(
+      svg: svg,
+      width: 12,
+      height: 14,
+      colorFilter: palette.footerForeground,
+    );
 
 // ── Decorative ECG polyline (orientation-safe) ─────────────────────────
 

@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io' show zlib;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:pdf/pdf.dart' show PdfPageFormat;
+import 'package:pdf/pdf.dart' show PdfPageFormat, PdfPoint, PdfRect;
 
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
@@ -61,6 +61,11 @@ void main() {
     // A single pw.Page must stay a single physical PDF page, even with
     // populated history, investigations, treatments, and a review line.
     expect(RegExp(r'/Type\s*/Page\b').allMatches(pdfText), hasLength(1));
+
+    // The footer band must not cover the review box. The review line is the
+    // only 14pt text; the clinic address in the footer is the only 7pt text.
+    final page = _PaintedPage(pdf);
+    expect(page.boxAround(14).bottom, greaterThan(page.boxAround(7).top));
   });
 
   test('clinic address prints at the right end of the footer', () async {
@@ -81,7 +86,7 @@ void main() {
     );
 
     // Only the two address lines print at 7pt.
-    final addressXs = _textXs(pdf, fontSize: 7);
+    final addressXs = _PaintedPage(pdf).textStarts(7).map((p) => p.x);
     expect(addressXs, isNotEmpty);
     expect(
       addressXs,
@@ -90,42 +95,82 @@ void main() {
   });
 }
 
-/// Page-space x (from the paper's left edge) where each piece of text of
-/// [fontSize] starts, read from the drawing commands of the finished PDF.
-List<double> _textXs(List<int> pdf, {required double fontSize}) {
-  final commands = RegExp(r'stream\n(.*?)\nendstream', dotAll: true)
-      .allMatches(latin1.decode(pdf))
-      .map((m) {
-        try {
-          return latin1.decode(zlib.decode(latin1.encode(m[1]!)));
-        } on FormatException {
-          return ''; // Not a compressed stream.
-        }
-      })
-      .firstWhere((stream) => stream.contains(' Tf '))
-      .split(RegExp(r'\s+'));
+/// Where the finished PDF really prints things, read from its own drawing
+/// commands. Coordinates are points from the paper's bottom-left corner.
+class _PaintedPage {
+  _PaintedPage(List<int> pdf) {
+    final commands = RegExp(r'stream\n(.*?)\nendstream', dotAll: true)
+        .allMatches(latin1.decode(pdf))
+        .map((m) {
+          try {
+            return latin1.decode(zlib.decode(latin1.encode(m[1]!)));
+          } on FormatException {
+            return ''; // Not a compressed stream.
+          }
+        })
+        .firstWhere((stream) => stream.contains(' Tf '))
+        .split(RegExp(r'\s+'));
 
-  final xs = <double>[];
-  final saved = <(double, double)>[];
-  var (scale, dx) = (1.0, 0.0);
-  var (size, x) = (0.0, 0.0);
-  double operand(int i) => double.parse(commands[i]);
-  for (var i = 0; i < commands.length; i++) {
-    switch (commands[i]) {
-      case 'q':
-        saved.add((scale, dx));
-      case 'Q':
-        (scale, dx) = saved.removeLast();
-      case 'cm':
-        dx += scale * operand(i - 2);
-        scale *= operand(i - 6);
-      case 'Tf':
-        size = operand(i - 1);
-      case 'Td':
-        x = operand(i - 2);
-      case 'ET':
-        if (size == fontSize) xs.add(dx + scale * x);
+    final saved = <(double, double, double, double)>[];
+    var (scaleX, scaleY, dx, dy) = (1.0, 1.0, 0.0, 0.0);
+    var fontSize = 0.0;
+    var textStart = PdfPoint.zero;
+    final path = <PdfPoint>[];
+
+    for (var i = 0; i < commands.length; i++) {
+      double operand(int back) => double.parse(commands[i - back]);
+      PdfPoint point(int back) => PdfPoint(
+            dx + scaleX * operand(back),
+            dy + scaleY * operand(back - 1),
+          );
+      switch (commands[i]) {
+        case 'q':
+          saved.add((scaleX, scaleY, dx, dy));
+        case 'Q':
+          (scaleX, scaleY, dx, dy) = saved.removeLast();
+        case 'cm':
+          final origin = point(2);
+          (dx, dy) = (origin.x, origin.y);
+          scaleX *= operand(6);
+          scaleY *= operand(3);
+        case 'm' || 'l':
+          path.add(point(2));
+        case 'c':
+          path.addAll([point(6), point(4), point(2)]);
+        case 'f' || 'S':
+          if (path.isNotEmpty) _shapes.add(_boundsOf(path));
+          path.clear();
+        case 'n':
+          path.clear();
+        case 'Tf':
+          fontSize = operand(1);
+        case 'Td':
+          textStart = point(2);
+        case 'ET':
+          _texts.add((fontSize, textStart));
+      }
     }
   }
-  return xs;
+
+  final _texts = <(double, PdfPoint)>[];
+  final _shapes = <PdfRect>[];
+
+  /// Start of every piece of text printed at [fontSize].
+  List<PdfPoint> textStarts(double fontSize) =>
+      [for (final (size, start) in _texts) if (size == fontSize) start];
+
+  /// The smallest painted shape around the first text of [fontSize].
+  PdfRect boxAround(double fontSize) {
+    final p = textStarts(fontSize).first;
+    return _shapes
+        .where((s) =>
+            s.left <= p.x && p.x <= s.right && s.bottom <= p.y && p.y <= s.top)
+        .reduce((a, b) => a.width * a.height <= b.width * b.height ? a : b);
+  }
+
+  static PdfRect _boundsOf(List<PdfPoint> path) {
+    final xs = [for (final p in path) p.x]..sort();
+    final ys = [for (final p in path) p.y]..sort();
+    return PdfRect.fromLBRT(xs.first, ys.first, xs.last, ys.last);
+  }
 }
