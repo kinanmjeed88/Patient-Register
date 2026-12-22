@@ -21,6 +21,11 @@ SolidCompression=yes
 WizardStyle=modern
 ArchitecturesAllowed=x64
 ArchitecturesInstallIn64BitMode=x64
+; The setup EXE and the wizard show the clinic icon; the uninstall entry
+; uses the icon embedded in the app EXE itself.
+SetupIconFile=..\assets\app_icon\app_icon.ico
+WizardSmallImageFile=..\assets\app_icon\app_icon_wizard_256.png
+UninstallDisplayIcon={app}\{#MyAppExeName}
 
 [Files]
 Source: "..\build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
