@@ -81,7 +81,7 @@ class ClinicShell extends ConsumerWidget {
             final localeCode = ref.watch(localeProvider);
             final sheetImage = ref.watch(sheetImageProvider);
 
-            Future<void> chooseSheetImage() async {
+            Future<void> pickNewSheetImage() async {
               final bytes = await ref.read(sheetImagePickerProvider)();
               if (bytes == null) return;
               if (!isSupportedSheetImage(bytes) ||
@@ -96,7 +96,7 @@ class ClinicShell extends ConsumerWidget {
               ref.read(sheetImageProvider.notifier).state = bytes;
             }
 
-            Future<void> removeSheetImage() async {
+            Future<void> clearChosenSheetImage() async {
               await applySheetImage(null);
               ref.read(sheetImageProvider.notifier).state = null;
             }
@@ -188,19 +188,19 @@ class ClinicShell extends ConsumerWidget {
                             width: 64,
                             height: 48,
                             fit: BoxFit.contain,
-                            errorBuilder: (_, _, _) => const Icon(
+                            errorBuilder: (ctx, err, st) => const Icon(
                               Icons.broken_image_outlined,
                               size: 40,
                             ),
                           ),
                         OutlinedButton.icon(
-                          onPressed: chooseSheetImage,
+                          onPressed: pickNewSheetImage,
                           icon: const Icon(Icons.image_outlined),
                           label: Text(chooseSheetImage),
                         ),
                         if (sheetImage != null)
                           TextButton.icon(
-                            onPressed: removeSheetImage,
+                            onPressed: clearChosenSheetImage,
                             icon: const Icon(Icons.delete_outline),
                             label: Text(removeSheetImage),
                           ),

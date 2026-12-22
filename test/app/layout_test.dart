@@ -163,7 +163,7 @@ void main() {
         routes: [
           GoRoute(
             path: '/echo-studio',
-            builder: (_, _) => const Scaffold(body: Text('echo page')),
+            builder: (ctx, st) => const Scaffold(body: Text('echo page')),
           ),
           ShellRoute(
             builder: (context, state, child) =>
@@ -171,7 +171,7 @@ void main() {
             routes: [
               GoRoute(
                 path: '/',
-                builder: (_, _) => const Text('home page'),
+                builder: (ctx, st) => const Text('home page'),
               ),
             ],
           ),
