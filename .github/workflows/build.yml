@@ -139,13 +139,14 @@ jobs:
           text = open('/tmp/resources.txt', encoding='utf-8', errors='ignore').read()
           entries = {}
           current = None
-          for line in text.splitlines():
+          for raw_line in text.splitlines():
+              line = raw_line.strip()
               m = re.match(r'resource\s+\S+\s+(\S+/\S+)', line)
               if m:
                   current = m.group(1)
                   entries.setdefault(current, [])
               elif current is not None:
-                  entries[current].append(line.strip())
+                  entries[current].append(line)
           def has(name, *fragments):
               return any(all(f in line for f in fragments) for line in entries.get(f'mipmap/{name}', []))
           problems = []
