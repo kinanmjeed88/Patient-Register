@@ -81,4 +81,74 @@ void main() {
     expect(find.text(formatTime12(now)), findsWidgets,
         reason: 'visible texts: ${allTexts()}');
   });
+
+  testWidgets('appointment statistics start collapsed and expand on tap',
+      (tester) async {
+    tester.view.physicalSize = const Size(400, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          dashboardStatsProvider.overrideWith(
+            (ref) async => const DashboardStats(
+              totalPatients: 10,
+              weekPatients: 3,
+              monthPatients: 5,
+              yearPatients: 7,
+            ),
+          ),
+          todayAppointmentsProvider.overrideWith((ref) async => const []),
+          dashboardStatusCountsProvider.overrideWith(
+            (ref) async => const {
+              statusPeriodMonth:
+                  AppointmentStatusCounts(cancelled: 2, noShow: 1, total: 20),
+              statusPeriodYear:
+                  AppointmentStatusCounts(cancelled: 3, noShow: 4, total: 100),
+            },
+          ),
+          patientsRepositoryProvider.overrideWithValue(
+            FakePatientsRepository(records: const []),
+          ),
+        ],
+        child: const MaterialApp(
+          home: Scaffold(body: DashboardScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text(appointmentStatsTitle), findsOneWidget);
+    expect(
+      find.text(statusRatioText(cancelledLabel, monthPeriod, 2, 20)),
+      findsNothing,
+      reason: 'details stay hidden until the title is tapped',
+    );
+
+    await tester.tap(find.text(appointmentStatsTitle));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(statusRatioText(cancelledLabel, monthPeriod, 2, 20)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(statusRatioText(noShowLabel, monthPeriod, 1, 20)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(statusRatioText(cancelledLabel, yearPeriod, 3, 100)),
+      findsOneWidget,
+    );
+    expect(
+      find.text(statusRatioText(noShowLabel, yearPeriod, 4, 100)),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.text(appointmentStatsTitle));
+    await tester.pumpAndSettle();
+    expect(
+      find.text(statusRatioText(cancelledLabel, monthPeriod, 2, 20)),
+      findsNothing,
+    );
+  });
 }

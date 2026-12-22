@@ -10,6 +10,7 @@ import 'package:clinic_app/core/age.dart';
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/layout.dart';
+import 'package:clinic_app/core/settings.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -90,6 +91,8 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
           await ref.read(vitalsRepositoryProvider).fetchForPatient(patientId);
       if (!context.mounted) return;
 
+      final sheetImage = ref.read(sheetImageProvider);
+
       // Each style is built once, so the printer gets the very file that the
       // preview showed.
       final sheets = <bool, Future<Uint8List>>{};
@@ -100,6 +103,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             record: record,
             vitals: vitals,
             colorVersion: colorVersion,
+            sheetImage: sheetImage,
           );
 
       final colorVersion = choice == _PrintChoice.preview

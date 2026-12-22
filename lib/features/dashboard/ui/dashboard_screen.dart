@@ -495,11 +495,24 @@ class _OfflineBanner extends ConsumerWidget {
 
 /// Cancellation / no-show counters under the month and year visitor stats;
 /// each counter opens the names list (approved scope extension).
-class _AppointmentStatusSection extends ConsumerWidget {
+///
+/// The details start hidden: only the section title is shown, and tapping
+/// it expands the four counters (same layout as before) or collapses them
+/// again.
+class _AppointmentStatusSection extends ConsumerStatefulWidget {
   const _AppointmentStatusSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AppointmentStatusSection> createState() =>
+      _AppointmentStatusSectionState();
+}
+
+class _AppointmentStatusSectionState
+    extends ConsumerState<_AppointmentStatusSection> {
+  bool _expanded = false;
+
+  @override
+  Widget build(BuildContext context) {
     final async = ref.watch(dashboardStatusCountsProvider);
 
     Widget counter(
@@ -531,27 +544,23 @@ class _AppointmentStatusSection extends ConsumerWidget {
       );
     }
 
-    return async.when(
-      loading: () => const SizedBox.shrink(),
-      error: (e, _) => const SizedBox.shrink(),
-      data: (counts) {
-        final month = counts[statusPeriodMonth] ?? const AppointmentStatusCounts();
-        final year = counts[statusPeriodYear] ?? const AppointmentStatusCounts();
-        return Container(
-          decoration: BoxDecoration(
-            border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+    Widget details() {
+      return async.when(
+        loading: () => const Padding(
+          padding: EdgeInsets.symmetric(vertical: 12),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+        error: (e, _) => SectionError(
+          error: e,
+          onRetry: () => ref.invalidate(dashboardStatusCountsProvider),
+        ),
+        data: (counts) {
+          final month =
+              counts[statusPeriodMonth] ?? const AppointmentStatusCounts();
+          final year =
+              counts[statusPeriodYear] ?? const AppointmentStatusCounts();
+          return Column(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 2),
-                child: Text(
-                  appointmentStatsTitle,
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
               counter(cancelledLabel, 'month', monthPeriod, month.cancelled,
                   month.total, 'cancelled'),
               counter(noShowLabel, 'month', monthPeriod, month.noShow,
@@ -562,9 +571,40 @@ class _AppointmentStatusSection extends ConsumerWidget {
               counter(noShowLabel, 'year', yearPeriod, year.noShow,
                   year.total, 'no_show'),
             ],
+          );
+        },
+      );
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        border: Border.all(color: Theme.of(context).colorScheme.outlineVariant),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      appointmentStatsTitle,
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                  ),
+                  Icon(_expanded ? Icons.expand_less : Icons.expand_more),
+                ],
+              ),
+            ),
           ),
-        );
-      },
+          if (_expanded) details(),
+        ],
+      ),
     );
   }
 }

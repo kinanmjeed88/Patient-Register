@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/core/strings.dart';
@@ -121,21 +122,35 @@ class _EchoStudioStandaloneScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      resizeToAvoidBottomInset: false,
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: back,
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () {
-            if (Navigator.of(context).canPop()) {
-              Navigator.of(context).pop();
-            }
-          },
+    // When this screen is the only route (entered from the bottom bar with
+    // go, or opened directly), there is nothing to pop to: keep the system
+    // back button from leaving the app and send it to the shell instead
+    // (the router redirects to sign-in when no session exists).
+    final canPop = Navigator.of(context).canPop();
+    return PopScope<void>(
+      canPop: canPop,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go('/');
+      },
+      child: Scaffold(
+        resizeToAvoidBottomInset: false,
+        appBar: AppBar(
+          leading: IconButton(
+            tooltip: back,
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () {
+              final navigator = Navigator.of(context);
+              if (navigator.canPop()) {
+                navigator.pop();
+              } else {
+                context.go('/');
+              }
+            },
+          ),
+          title: Text(navEcho),
         ),
-        title: Text(navEcho),
+        body: _body(),
       ),
-      body: _body(),
     );
   }
 }
