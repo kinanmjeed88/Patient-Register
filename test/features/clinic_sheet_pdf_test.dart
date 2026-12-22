@@ -119,7 +119,9 @@ void main() {
       'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
     );
     final withImage = await populatedSheet(sheetImage: png);
-    expect(latin1.decode(withImage), contains('/Subtype /Image'));
+    expect(RegExp(r'/Subtype\s*/Image').hasMatch(latin1.decode(withImage)),
+        isTrue,
+        reason: 'the sheet image must be embedded as a PDF image');
 
     final page = _PaintedPage(withImage);
     final plain = _PaintedPage(await populatedSheet());

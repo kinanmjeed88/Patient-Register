@@ -101,121 +101,123 @@ class ClinicShell extends ConsumerWidget {
               ref.read(sheetImageProvider.notifier).state = null;
             }
             return SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      settingsTitle,
-                      style: Theme.of(context).textTheme.titleMedium,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        settingsTitle,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SegmentedButton<ThemeMode>(
-                      segments: [
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          icon: const Icon(Icons.light_mode),
-                          label: Text(lightMode),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          icon: const Icon(Icons.dark_mode),
-                          label: Text(darkMode),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          icon: const Icon(Icons.settings_suggest),
-                          label: Text(systemMode),
-                        ),
-                      ],
-                      selected: {themeMode},
-                      onSelectionChanged: (selection) {
-                        final value = selection.first;
-                        unawaited(applySetting(themeMode: value));
-                        ref.read(themeModeProvider.notifier).state = value;
-                      },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegmentedButton<ThemeMode>(
+                        segments: [
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            icon: const Icon(Icons.light_mode),
+                            label: Text(lightMode),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            icon: const Icon(Icons.dark_mode),
+                            label: Text(darkMode),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            icon: const Icon(Icons.settings_suggest),
+                            label: Text(systemMode),
+                          ),
+                        ],
+                        selected: {themeMode},
+                        onSelectionChanged: (selection) {
+                          final value = selection.first;
+                          unawaited(applySetting(themeMode: value));
+                          ref.read(themeModeProvider.notifier).state = value;
+                        },
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      languageHeading,
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        languageHeading,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SegmentedButton<String>(
-                      segments: [
-                        ButtonSegment(
-                          value: 'ar',
-                          label: Text(arabicLanguage),
-                        ),
-                        ButtonSegment(
-                          value: 'en',
-                          label: Text(englishLanguage),
-                        ),
-                      ],
-                      selected: {localeCode},
-                      onSelectionChanged: (selection) {
-                        final value = selection.first;
-                        unawaited(applySetting(localeCode: value));
-                        ref.read(localeProvider.notifier).state = value;
-                      },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegmentedButton<String>(
+                        segments: [
+                          ButtonSegment(
+                            value: 'ar',
+                            label: Text(arabicLanguage),
+                          ),
+                          ButtonSegment(
+                            value: 'en',
+                            label: Text(englishLanguage),
+                          ),
+                        ],
+                        selected: {localeCode},
+                        onSelectionChanged: (selection) {
+                          final value = selection.first;
+                          unawaited(applySetting(localeCode: value));
+                          ref.read(localeProvider.notifier).state = value;
+                        },
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      sheetImageSettingsTitle,
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        sheetImageSettingsTitle,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Wrap(
-                      spacing: 12,
-                      runSpacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        if (sheetImage != null)
-                          Image.memory(
-                            sheetImage,
-                            width: 64,
-                            height: 48,
-                            fit: BoxFit.contain,
-                            errorBuilder: (ctx, err, st) => const Icon(
-                              Icons.broken_image_outlined,
-                              size: 40,
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (sheetImage != null)
+                            Image.memory(
+                              sheetImage,
+                              width: 64,
+                              height: 48,
+                              fit: BoxFit.contain,
+                              errorBuilder: (ctx, err, st) => const Icon(
+                                Icons.broken_image_outlined,
+                                size: 40,
+                              ),
                             ),
+                          OutlinedButton.icon(
+                            onPressed: pickNewSheetImage,
+                            icon: const Icon(Icons.image_outlined),
+                            label: Text(chooseSheetImage),
                           ),
-                        OutlinedButton.icon(
-                          onPressed: pickNewSheetImage,
-                          icon: const Icon(Icons.image_outlined),
-                          label: Text(chooseSheetImage),
-                        ),
-                        if (sheetImage != null)
-                          TextButton.icon(
-                            onPressed: clearChosenSheetImage,
-                            icon: const Icon(Icons.delete_outline),
-                            label: Text(removeSheetImage),
-                          ),
-                      ],
+                          if (sheetImage != null)
+                            TextButton.icon(
+                              onPressed: clearChosenSheetImage,
+                              icon: const Icon(Icons.delete_outline),
+                              label: Text(removeSheetImage),
+                            ),
+                        ],
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                    child: Text(
-                      sheetImageSettingsHint,
-                      style: Theme.of(context).textTheme.bodySmall,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        sheetImageSettingsHint,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                    const SizedBox(height: 24),
+                  ],
+                ),
               ),
             );
           },

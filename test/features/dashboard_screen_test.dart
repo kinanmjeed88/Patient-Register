@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import 'package:clinic_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
@@ -18,6 +19,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          autoCloseOverdueProvider.overrideWith((ref) async {}),
           dashboardStatsProvider.overrideWith(
             (ref) async => const DashboardStats(
               totalPatients: 10,
@@ -38,6 +40,12 @@ void main() {
                 patientPhone: '+9647701112223',
               ),
             ],
+          ),
+          dashboardStatusCountsProvider.overrideWith(
+            (ref) async => const {
+              statusPeriodMonth: AppointmentStatusCounts(),
+              statusPeriodYear: AppointmentStatusCounts(),
+            },
           ),
           patientsRepositoryProvider.overrideWithValue(
             FakePatientsRepository(
@@ -90,6 +98,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          autoCloseOverdueProvider.overrideWith((ref) async {}),
           dashboardStatsProvider.overrideWith(
             (ref) async => const DashboardStats(
               totalPatients: 10,
