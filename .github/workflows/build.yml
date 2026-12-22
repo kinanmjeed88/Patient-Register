@@ -122,10 +122,11 @@ jobs:
             sleep "$wait_s"
           done
 
-      # The icon is only useful if it survived into the shipped APK: check
-      # the launcher images (PNG or WebP — AAPT may convert) and the
-      # adaptive-icon definition are really in it. Failures are echoed as
-      # ::error:: annotations so the reason stays readable without logs.
+      # The icon is only useful if it survived into the shipped APK. AAPT
+      # may store the images as WebP and keeps only the highest densities
+      # in a release APK, so require those (the Install step already proved
+      # every density is present in res/ before the build). Failures are
+      # echoed as ::error:: annotations so the reason stays readable.
       - name: Verify app icon in APK
         run: |
           python3 - <<'PY'
@@ -135,23 +136,22 @@ jobs:
           icons = sorted(n for n in names if 'ic_launcher' in n)
           print('icon resources in APK:')
           print('\n'.join('  ' + n for n in icons))
+          def has(fragment, density=None):
+              return any(fragment in n and (density is None or f'mipmap-{density}' in n) for n in icons)
           problems = []
-          for density in ('mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi'):
-              if not any(f'mipmap-{density}' in n and n.rsplit('.', 1)[-1] in ('png', 'webp')
-                         and 'foreground' not in n and 'background' not in n and 'round' not in n
-                         for n in icons):
-                  problems.append(f'missing legacy icon for {density}')
-              if not any(f'mipmap-{density}' in n and 'ic_launcher_foreground' in n for n in icons):
-                  problems.append(f'missing adaptive foreground for {density}')
-              if not any(f'mipmap-{density}' in n and 'ic_launcher_background' in n for n in icons):
-                  problems.append(f'missing adaptive background for {density}')
-          if not any(n.endswith('ic_launcher.xml') for n in icons):
+          if not has('ic_launcher.png', 'xxxhdpi') and not has('ic_launcher.webp', 'xxxhdpi'):
+              problems.append('missing xxxhdpi legacy launcher icon')
+          if not has('ic_launcher_foreground', 'xxxhdpi'):
+              problems.append('missing xxxhdpi adaptive foreground')
+          if not has('ic_launcher_background', 'xxxhdpi'):
+              problems.append('missing xxxhdpi adaptive background')
+          if not has('ic_launcher_foreground', 'xxhdpi'):
+              problems.append('missing xxhdpi adaptive foreground')
+          if not any(n.rsplit('/', 1)[-1] in ('ic_launcher.xml', 'ic_launcher_round.xml') for n in icons):
               problems.append('missing adaptive icon definition (ic_launcher.xml)')
           if problems:
-              for problem in problems:
-                  print(f'::error::App icon verification: {problem}')
-              listing = '; '.join(icons)[:1500]
-              print(f'::error::Icon resources found in APK: {listing}')
+              print('::error::App icon verification failed: ' + '; '.join(problems))
+              print('::error::Icon resources found in APK: ' + '; '.join(icons)[:1500])
               raise SystemExit(1)
           print('App icon verified in APK')
           PY
