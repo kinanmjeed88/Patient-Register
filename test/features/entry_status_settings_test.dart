@@ -1,15 +1,20 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import 'package:clinic_app/app/clinic_shell.dart';
 import 'package:clinic_app/core/age.dart';
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/core/settings.dart';
+import 'package:clinic_app/core/sheet_image_picker.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
@@ -214,6 +219,66 @@ void main() {
       expect(AppSettings.localeCode, 'ar');
       expect(
           (await SharedPreferences.getInstance()).getString('app_locale'), 'ar');
+    });
+
+    test('sheet image persists and validates by magic bytes', () async {
+      SharedPreferences.setMockInitialValues({});
+      final png = Uint8List.fromList([0x89, 0x50, 0x4E, 0x47, 1, 2, 3]);
+      final jpeg = Uint8List.fromList([0xFF, 0xD8, 0xFF, 0xE0, 1]);
+      expect(isSupportedSheetImage(png), isTrue);
+      expect(isSupportedSheetImage(jpeg), isTrue);
+      expect(isSupportedSheetImage(Uint8List.fromList([1, 2, 3, 4])), isFalse);
+      expect(isSupportedSheetImage(Uint8List(0)), isFalse);
+
+      await applySheetImage(png);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(sheetImagePreferenceKey), isNotNull);
+      AppSettings.loadFrom(prefs);
+      expect(AppSettings.sheetImageBytes, png);
+
+      await applySheetImage(null);
+      expect(AppSettings.sheetImageBytes, isNull);
+      expect(prefs.getString(sheetImagePreferenceKey), isNull);
+    });
+
+    testWidgets('settings sheet chooses and removes the sheet image',
+        (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+      );
+      tester.view.physicalSize = const Size(400, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sheetImagePickerProvider.overrideWithValue(() async => png),
+            sheetImageProvider.overrideWith((ref) => null),
+          ],
+          child: MaterialApp(
+            home: ClinicShell(location: '/', child: Container()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.settings));
+      await tester.pumpAndSettle();
+      expect(find.text(sheetImageSettingsTitle), findsOneWidget);
+      expect(find.text(removeSheetImage), findsNothing);
+
+      await tester.tap(find.text(chooseSheetImage));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(removeSheetImage), findsOneWidget);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(sheetImagePreferenceKey), isNotNull);
+
+      await tester.tap(find.text(removeSheetImage));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text(removeSheetImage), findsNothing);
+      expect(prefs.getString(sheetImagePreferenceKey), isNull);
     });
 
     test('FK and uniqueness errors map to the approved Arabic strings', () {

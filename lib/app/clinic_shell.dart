@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/settings.dart';
+import 'package:clinic_app/core/sheet_image_picker.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
@@ -42,7 +43,11 @@ class ClinicShell extends ConsumerWidget {
     } else if (index == 2) {
       context.go('/appointments');
     } else {
-      context.go('/echo-studio');
+      // Echo Studio is a top-level route outside this shell. Push it (not
+      // go) so the current tab stays underneath: the system back button
+      // and the studio's own back arrow then return here instead of
+      // leaving the app with no route below.
+      context.push('/echo-studio');
     }
   }
 
@@ -74,76 +79,145 @@ class ClinicShell extends ConsumerWidget {
           builder: (context, ref, _) {
             final themeMode = ref.watch(themeModeProvider);
             final localeCode = ref.watch(localeProvider);
+            final sheetImage = ref.watch(sheetImageProvider);
+
+            Future<void> pickNewSheetImage() async {
+              final bytes = await ref.read(sheetImagePickerProvider)();
+              if (bytes == null) return;
+              if (!isSupportedSheetImage(bytes) ||
+                  bytes.length > maxSheetImageBytes) {
+                if (!sheetContext.mounted) return;
+                ScaffoldMessenger.of(sheetContext).showSnackBar(
+                  SnackBar(content: Text(sheetImageInvalid)),
+                );
+                return;
+              }
+              await applySheetImage(bytes);
+              ref.read(sheetImageProvider.notifier).state = bytes;
+            }
+
+            Future<void> clearChosenSheetImage() async {
+              await applySheetImage(null);
+              ref.read(sheetImageProvider.notifier).state = null;
+            }
             return SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      settingsTitle,
-                      style: Theme.of(context).textTheme.titleMedium,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        settingsTitle,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SegmentedButton<ThemeMode>(
-                      segments: [
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          icon: const Icon(Icons.light_mode),
-                          label: Text(lightMode),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          icon: const Icon(Icons.dark_mode),
-                          label: Text(darkMode),
-                        ),
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          icon: const Icon(Icons.settings_suggest),
-                          label: Text(systemMode),
-                        ),
-                      ],
-                      selected: {themeMode},
-                      onSelectionChanged: (selection) {
-                        final value = selection.first;
-                        unawaited(applySetting(themeMode: value));
-                        ref.read(themeModeProvider.notifier).state = value;
-                      },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegmentedButton<ThemeMode>(
+                        segments: [
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            icon: const Icon(Icons.light_mode),
+                            label: Text(lightMode),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            icon: const Icon(Icons.dark_mode),
+                            label: Text(darkMode),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            icon: const Icon(Icons.settings_suggest),
+                            label: Text(systemMode),
+                          ),
+                        ],
+                        selected: {themeMode},
+                        onSelectionChanged: (selection) {
+                          final value = selection.first;
+                          unawaited(applySetting(themeMode: value));
+                          ref.read(themeModeProvider.notifier).state = value;
+                        },
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                    child: Text(
-                      languageHeading,
-                      style: Theme.of(context).textTheme.titleMedium,
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        languageHeading,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: SegmentedButton<String>(
-                      segments: [
-                        ButtonSegment(
-                          value: 'ar',
-                          label: Text(arabicLanguage),
-                        ),
-                        ButtonSegment(
-                          value: 'en',
-                          label: Text(englishLanguage),
-                        ),
-                      ],
-                      selected: {localeCode},
-                      onSelectionChanged: (selection) {
-                        final value = selection.first;
-                        unawaited(applySetting(localeCode: value));
-                        ref.read(localeProvider.notifier).state = value;
-                      },
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: SegmentedButton<String>(
+                        segments: [
+                          ButtonSegment(
+                            value: 'ar',
+                            label: Text(arabicLanguage),
+                          ),
+                          ButtonSegment(
+                            value: 'en',
+                            label: Text(englishLanguage),
+                          ),
+                        ],
+                        selected: {localeCode},
+                        onSelectionChanged: (selection) {
+                          final value = selection.first;
+                          unawaited(applySetting(localeCode: value));
+                          ref.read(localeProvider.notifier).state = value;
+                        },
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 24),
-                ],
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                      child: Text(
+                        sheetImageSettingsTitle,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Wrap(
+                        spacing: 12,
+                        runSpacing: 8,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          if (sheetImage != null)
+                            Image.memory(
+                              sheetImage,
+                              width: 64,
+                              height: 48,
+                              fit: BoxFit.contain,
+                              errorBuilder: (ctx, err, st) => const Icon(
+                                Icons.broken_image_outlined,
+                                size: 40,
+                              ),
+                            ),
+                          OutlinedButton.icon(
+                            onPressed: pickNewSheetImage,
+                            icon: const Icon(Icons.image_outlined),
+                            label: Text(chooseSheetImage),
+                          ),
+                          if (sheetImage != null)
+                            TextButton.icon(
+                              onPressed: clearChosenSheetImage,
+                              icon: const Icon(Icons.delete_outline),
+                              label: Text(removeSheetImage),
+                            ),
+                        ],
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Text(
+                        sheetImageSettingsHint,
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                ),
               ),
             );
           },
@@ -202,11 +276,9 @@ class ClinicShell extends ConsumerWidget {
         child: Scaffold(
         appBar: appBar,
         resizeToAvoidBottomInset: !_isEchoRoute,
-        floatingActionButton: FloatingActionButton.small(
-          tooltip: echoStandaloneAction,
-          onPressed: () => context.push('/echo-studio'),
-          child: const Icon(Icons.monitor_heart_outlined),
-        ),
+        // No floating Echo button here: the rail already carries the Echo
+        // destination, and a shell-level FAB would float over the FAB of
+        // the screen inside (add patient / add appointment).
         body: Row(
           children: [
             NavigationRail(
@@ -252,11 +324,9 @@ class ClinicShell extends ConsumerWidget {
       child: Scaffold(
       appBar: appBar,
       resizeToAvoidBottomInset: !_isEchoRoute,
-      floatingActionButton: FloatingActionButton.small(
-        tooltip: echoStandaloneAction,
-        onPressed: () => context.push('/echo-studio'),
-        child: const Icon(Icons.monitor_heart_outlined),
-      ),
+      // No floating Echo button here: the bottom bar already carries the
+      // Echo destination, and a shell-level FAB would float over the FAB
+      // of the screen inside (add patient / add appointment).
       body: CenteredContent(child: child),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,

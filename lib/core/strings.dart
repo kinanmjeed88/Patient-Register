@@ -487,3 +487,14 @@ String get systemMode => tr('تلقائي (حسب الجهاز)', 'System defaul
 String get languageHeading => tr('اللغة', 'Language');
 String get arabicLanguage => tr('العربية', 'Arabic');
 String get englishLanguage => tr('English', 'English');
+String get sheetImageSettingsTitle => tr('صورة ورقة العيادة', 'Clinic sheet image');
+String get sheetImageSettingsHint => tr(
+      'تظهر الصورة أعلى يسار الورقة بحجم ثابت لا يغطي أي محتوى. صيغة PNG مفرغة أو JPEG، بحجم لا يتجاوز 2 ميجابايت.',
+      'Shown at the top-left of the sheet at a fixed size that covers no content. Transparent PNG or JPEG, up to 2 MB.',
+    );
+String get chooseSheetImage => tr('اختيار صورة', 'Choose image');
+String get removeSheetImage => tr('إزالة الصورة', 'Remove image');
+String get sheetImageInvalid => tr(
+      'الصورة غير صالحة: اختر صورة PNG أو JPEG بحجم لا يتجاوز 2 ميجابايت.',
+      'Invalid image: choose a PNG or JPEG no larger than 2 MB.',
+    );

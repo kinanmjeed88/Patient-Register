@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/app/clinic_shell.dart';
 import 'package:clinic_app/core/layout.dart';
+import 'package:clinic_app/core/strings.dart';
 
 void main() {
   group('adaptive layout (Windows/desktop polish 2026-12-20)', () {
@@ -119,4 +121,80 @@ void main() {
           kDetailMaxWidth);
     });
   });
+
+    testWidgets('the shell adds no floating button over screen actions',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      var tapped = false;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            home: ClinicShell(
+              location: '/patients',
+              child: Scaffold(
+                floatingActionButton: FloatingActionButton.extended(
+                  onPressed: () => tapped = true,
+                  label: const Text('screen action'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Exactly one FAB: the screen's own (add patient / add appointment).
+      expect(find.byType(FloatingActionButton), findsOneWidget);
+      await tester.tap(find.text('screen action'));
+      expect(tapped, isTrue);
+    });
+
+    testWidgets('Echo destination pushes over the shell so back returns',
+        (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      final router = GoRouter(
+        initialLocation: '/',
+        routes: [
+          GoRoute(
+            path: '/echo-studio',
+            builder: (ctx, st) => const Scaffold(body: Text('echo page')),
+          ),
+          ShellRoute(
+            builder: (context, state, child) =>
+                ClinicShell(location: state.matchedLocation, child: child),
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (ctx, st) => const Text('home page'),
+              ),
+            ],
+          ),
+        ],
+      );
+      addTearDown(router.dispose);
+
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('home page'), findsOneWidget);
+
+      await tester.tap(find.text(navEcho));
+      await tester.pumpAndSettle();
+      expect(find.text('echo page'), findsOneWidget);
+      expect(find.text('home page'), findsNothing);
+
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('echo page'), findsNothing);
+      expect(find.text('home page'), findsOneWidget);
+    });
 }

@@ -13,7 +13,8 @@ import 'package:clinic_app/features/records/data/records_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<Uint8List> populatedSheet() => buildClinicSheetPdf(
+  Future<Uint8List> populatedSheet({Uint8List? sheetImage}) =>
+      buildClinicSheetPdf(
         patient: PatientDetails(
           id: 'p1',
           fullName: 'أحمد محمد علي',
@@ -53,6 +54,7 @@ void main() {
           ],
         ),
         now: DateTime.utc(2026, 12, 20),
+        sheetImage: sheetImage,
       );
 
   test('A4 PDF lays out the review line after a populated treatment list',
@@ -91,14 +93,45 @@ void main() {
     expect(rows.length, greaterThanOrEqualTo(8));
     expect([...strips, ...rows].expand(page.shapesAround), isEmpty);
 
+    final footer = page.boxAround(8);
     final treatments = page
         .textStarts(12)
-        .where((p) => p.y < titles.last.y && p.y > page.boxAround(8).top);
+        .where((p) => p.y < titles.last.y && p.y > footer.top);
     final shapes = {
       for (final p in treatments)
         for (final shape in page.shapesAround(p)) '$shape',
     };
     expect(shapes, hasLength(1 + 5), reason: 'one box and five numbers');
+
+    // The number column is 30pt wide inside the box (page margin 10 +
+    // row padding 6 + column 30), so treatment text starts well right of
+    // the digits instead of touching the numbered circles.
+    final drugStarts = treatments
+        .where((p) => p.x >= footer.left + 34 && p.x < footer.left + 60)
+        .toList();
+    expect(drugStarts.length, greaterThanOrEqualTo(5));
+  });
+
+  test('sheet image embeds at the top-left without moving the text',
+      () async {
+    // 1x1 transparent PNG.
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+    final withImage = await populatedSheet(sheetImage: png);
+    expect(RegExp(r'/Subtype\s*/Image').hasMatch(latin1.decode(withImage)),
+        isTrue,
+        reason: 'the sheet image must be embedded as a PDF image');
+
+    final page = _PaintedPage(withImage);
+    final plain = _PaintedPage(await populatedSheet());
+    // The 26pt doctor name is the letterhead anchor: same place with and
+    // without the image, and clear of the 84pt image box on the left.
+    final doctor = page.textStarts(26).first;
+    final plainDoctor = plain.textStarts(26).first;
+    expect(doctor.x, closeTo(plainDoctor.x, 0.5));
+    expect(doctor.y, closeTo(plainDoctor.y, 0.5));
+    expect(doctor.x, greaterThan(120));
   });
 
   test('phone and clinic address share one line of the footer', () async {

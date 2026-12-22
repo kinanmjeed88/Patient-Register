@@ -54,6 +54,10 @@ Future<Uint8List> buildClinicSheetPdf({
   VitalsSnapshot? vitals,
   DateTime? now,
   bool colorVersion = false,
+
+  /// Optional user image (PNG/JPEG bytes from Settings) drawn at the
+  /// top-left of the letterhead; null leaves the sheet unchanged.
+  Uint8List? sheetImage,
 }) async {
   final regular = pw.Font.ttf(
     await rootBundle.load('assets/google_fonts/Cairo-Regular.ttf'),
@@ -106,7 +110,7 @@ Future<Uint8List> buildClinicSheetPdf({
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                     children: [
-                      _letterhead(bold, latinBold, palette),
+                      _letterhead(bold, latinBold, palette, sheetImage),
                       pw.SizedBox(height: 5),
 
                       // ── Personal + vitals: four cells each ─────────────
@@ -175,7 +179,16 @@ Future<Uint8List> buildClinicSheetPdf({
 
 // ── Letterhead ──────────────────────────────────────────────────────────
 
-pw.Widget _letterhead(pw.Font bold, pw.Font latinBold, _SheetPalette palette) =>
+/// Letterhead: centered clinic/doctor lines. When [sheetImage] is given it
+/// is drawn in a fixed 84x72pt box at the top-left, over the blank corner
+/// beside the centered lines; the column underneath is untouched, so no
+/// text moves and nothing is covered.
+pw.Widget _letterhead(
+  pw.Font bold,
+  pw.Font latinBold,
+  _SheetPalette palette,
+  Uint8List? sheetImage,
+) =>
     pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       decoration: pw.BoxDecoration(
@@ -187,7 +200,10 @@ pw.Widget _letterhead(pw.Font bold, pw.Font latinBold, _SheetPalette palette) =>
         borderRadius: pw.BorderRadius.circular(10),
         border: pw.Border.all(color: palette.accent, width: 0.8),
       ),
-      child: pw.Column(
+      child: pw.Stack(
+        alignment: pw.Alignment.topCenter,
+        children: [
+          pw.Column(
         children: [
           pw.Container(
             padding: const pw.EdgeInsets.symmetric(
@@ -265,6 +281,21 @@ pw.Widget _letterhead(pw.Font bold, pw.Font latinBold, _SheetPalette palette) =>
               ),
             ],
           ),
+        ],
+          ),
+          if (sheetImage != null)
+            pw.Positioned(
+              left: 2,
+              top: 2,
+              child: pw.SizedBox(
+                width: 84,
+                height: 72,
+                child: pw.Image(
+                  pw.MemoryImage(sheetImage),
+                  fit: pw.BoxFit.contain,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -443,8 +474,10 @@ pw.Widget _treatmentRow(int n, List<(String, bool)> runs, pw.Font bold, _SheetPa
         textDirection: pw.TextDirection.ltr,
         child: pw.Table(
           defaultVerticalAlignment: pw.TableCellVerticalAlignment.middle,
+          // The 20pt circle sits in a 30pt column, leaving a small clear
+          // gap between the number and the treatment text.
           columnWidths: const {
-            0: pw.FixedColumnWidth(22),
+            0: pw.FixedColumnWidth(30),
             1: pw.FlexColumnWidth(1),
           },
           children: [

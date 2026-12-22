@@ -27,6 +27,9 @@ dependencies:
   # Offline mode: local cache + pending-write queue backing (already a
   # transitive dependency of supabase_flutter; works on Android + Windows).
   shared_preferences: ^2.3.0
+  # Lets the user pick the optional clinic-sheet image (PNG/JPEG) from
+  # Settings on Android and Windows.
+  file_picker: ^10.3.10
 
 dev_dependencies:
   flutter_test:
