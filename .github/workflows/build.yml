@@ -7,6 +7,10 @@
 # to the public publishable client key (safe by design: the shipped app
 # contains it anyway). They may be moved to Actions Secrets later; the
 # current token has no Secrets write permission (403).
+# Android release signing: when the four KEYSTORE_* Actions secrets are set,
+# the Android job decodes the keystore, signs officially, verifies the APK
+# signer fingerprint with apksigner, and deletes the temporary keystore.
+# Without them it keeps the previous template (debug) signing behaviour.
 name: Build APK + Windows
 
 on:
@@ -75,6 +79,71 @@ jobs:
       - name: Remove template widget test
         run: rm -f test/widget_test.dart
 
+      # --- Official release signing (only when the KEYSTORE_* secrets set) ---
+      - name: Check release signing secrets
+        id: signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: |
+          missing=""
+          for name in KEYSTORE_BASE64 KEYSTORE_STORE_PASSWORD KEYSTORE_KEY_ALIAS KEYSTORE_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then missing="$missing $name"; fi
+          done
+          if [ -z "$missing" ]; then
+            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "Official release signing secrets found - building officially signed APK."
+          else
+            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Release signing secrets not set (missing:$missing); building with the template debug signing as before."
+          fi
+
+      - name: Decode and validate official keystore
+        if: steps.signing.outputs.has_secrets == 'true'
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+        run: |
+          python3 - <<'PY'
+          import base64, os, sys
+          raw = "".join(os.environ["KEYSTORE_BASE64"].split())
+          try:
+              data = base64.b64decode(raw, validate=True)
+          except Exception:
+              print("::error::KEYSTORE_BASE64 is not valid base64 data")
+              sys.exit(1)
+          if not data:
+              print("::error::Decoded keystore is empty")
+              sys.exit(1)
+          path = "android/app/upload-keystore.jks"
+          os.makedirs(os.path.dirname(path), exist_ok=True)
+          with open(path, "wb") as fh:
+              fh.write(data)
+          print(f"Decoded official keystore ({len(data)} bytes)")
+          PY
+          KS=android/app/upload-keystore.jks
+          test -s "$KS" || { echo "::error::Decoded keystore file is empty"; exit 1; }
+          keytool -list -storetype PKCS12 -keystore "$KS" -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS" >/dev/null 2>&1 || { echo "::error::Keystore rejected: wrong store password or unknown key alias"; exit 1; }
+          LISTING=$(keytool -list -v -storetype PKCS12 -keystore "$KS" -storepass "$KEYSTORE_STORE_PASSWORD" -alias "$KEYSTORE_KEY_ALIAS")
+          if printf '%s' "$LISTING" | grep -qi "CN=Android Debug"; then
+            echo "::error::Keystore holds the Android Debug certificate, not an official release key"
+            exit 1
+          fi
+          printf '%s' "$LISTING" | sed -n 's/.*SHA256:[[:space:]]*//p' | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]' > "${RUNNER_TEMP}/signing-sha256.txt"
+          test -s "${RUNNER_TEMP}/signing-sha256.txt" || { echo "::error::Could not read the keystore SHA-256 fingerprint"; exit 1; }
+          echo "Official keystore validated; fingerprint saved for post-build verification."
+
+      - name: Configure official release signing
+        if: steps.signing.outputs.has_secrets == 'true'
+        env:
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
+        run: python3 tool/configure_android_signing.py --android-root android
+
       - name: Write env.json from secrets
         run: |
           printf '{"SUPABASE_URL":"%s","SUPABASE_ANON_KEY":"%s"}\n' \
@@ -101,6 +170,10 @@ jobs:
             gradle-${{ runner.os }}-
 
       - name: Build release APK
+        env:
+          KEYSTORE_STORE_PASSWORD: ${{ secrets.KEYSTORE_STORE_PASSWORD }}
+          KEYSTORE_KEY_ALIAS: ${{ secrets.KEYSTORE_KEY_ALIAS }}
+          KEYSTORE_KEY_PASSWORD: ${{ secrets.KEYSTORE_KEY_PASSWORD }}
         run: |
           set +e
           attempt=1
@@ -121,6 +194,30 @@ jobs:
             attempt=$((attempt+1))
             sleep "$wait_s"
           done
+
+
+      - name: Verify official APK signing
+        if: steps.signing.outputs.has_secrets == 'true'
+        run: |
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          APKSIGNER="$(ls "$ANDROID_HOME"/build-tools/*/apksigner 2>/dev/null | sort -V | tail -n 1)"
+          if [ -z "$APKSIGNER" ]; then echo "::error::apksigner not found under ANDROID_HOME=$ANDROID_HOME"; exit 1; fi
+          CERTS="$("$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1)" || { echo "::error::apksigner rejected the APK"; exit 1; }
+          if printf '%s' "$CERTS" | grep -qi "CN=Android Debug"; then
+            echo "::error::APK is signed with the Android Debug key, not the official key"
+            exit 1
+          fi
+          ACTUAL="$(printf '%s' "$CERTS" | sed -n 's/.*SHA-256 digest:[[:space:]]*//p' | head -n 1 | tr -d ':[:space:]' | tr '[:lower:]' '[:upper:]')"
+          EXPECTED="$(tr -d ':[:space:]' < "${RUNNER_TEMP}/signing-sha256.txt" | tr '[:lower:]' '[:upper:]')"
+          if [ -z "$ACTUAL" ] || [ "$ACTUAL" != "$EXPECTED" ]; then
+            echo "::error::APK signing fingerprint does not match the official keystore"
+            exit 1
+          fi
+          echo "Official release signing verified (SHA-256 $ACTUAL)."
+
+      - name: Remove temporary signing keystore
+        if: always() && steps.signing.outputs.has_secrets == 'true'
+        run: rm -f android/app/upload-keystore.jks
 
       # The icon is only useful if it survived into the shipped APK. File
       # names inside a release APK may be collapsed by AAPT, so verify the
@@ -174,6 +271,15 @@ jobs:
           name: clinic_app-android-apk
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
+
+      - name: Android signing summary
+        if: success()
+        run: |
+          if [ "${{ steps.signing.outputs.has_secrets }}" = "true" ]; then
+            echo "Built OFFICIALLY SIGNED release APK (artifact: clinic_app-android-apk; signer fingerprint verified)." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Built APK with template debug signing because the KEYSTORE_* release secrets are not set in this repo. Set KEYSTORE_BASE64 / KEYSTORE_STORE_PASSWORD / KEYSTORE_KEY_ALIAS / KEYSTORE_KEY_PASSWORD under Settings -> Secrets -> Actions to switch to official release signing." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
   windows:
     name: Windows 10/11 desktop
