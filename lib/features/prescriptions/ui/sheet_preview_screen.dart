@@ -22,19 +22,20 @@ class SheetPreviewScreen extends StatefulWidget {
 class _SheetPreviewScreenState extends State<SheetPreviewScreen> {
   bool _colorVersion = false;
 
-  // Keep one callback object per style: PdfPreview redraws whenever the
-  // callback changes, so an inline closure would rebuild on every frame.
-  late final LayoutCallback _blackAndWhiteLayout =
-      (_) => widget.sheet(colorVersion: false);
-  late final LayoutCallback _colorLayout =
-      (_) => widget.sheet(colorVersion: true);
+  // One named builder per style: PdfPreview redraws whenever the callback
+  // changes, so an inline closure would rebuild on every frame.
+  Future<Uint8List> _buildBlackAndWhite(PdfPageFormat _) =>
+      widget.sheet(colorVersion: false);
+
+  Future<Uint8List> _buildColor(PdfPageFormat _) =>
+      widget.sheet(colorVersion: true);
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: Text(sheetPreviewLabel)),
       body: PdfPreview.builder(
-        build: _colorVersion ? _colorLayout : _blackAndWhiteLayout,
+        build: _colorVersion ? _buildColor : _buildBlackAndWhite,
         initialPageFormat: PdfPageFormat.a4,
         useActions: false,
         dpi: 200, // Keeps the text sharp when zoomed in.
