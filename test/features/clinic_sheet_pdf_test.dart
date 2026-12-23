@@ -164,10 +164,10 @@ void main() {
     final rect = sheetImageRect(placed, 144);
     expect(rect.height, closeTo(144, 2));
     // The 168-wide box is flush with the letterhead's right inset (margin
-    // 10 + padding 10 + stack 555.3 - inset 2 = 573.3) and the square image
-    // anchors at its top-left; still at the top, and the doctor name anchor
-    // is where it was without any placement.
-    expect(rect.right, closeTo(549.3, 3));
+    // 10 + padding 10 + stack 555.3 - inset 2 = 573.3) and the drawn image
+    // ends exactly there; still at the top, and the doctor name anchor is
+    // where it was without any placement.
+    expect(rect.right, closeTo(573.3, 3));
     expect(rect.top, closeTo(defaultRect.top, 2));
     final doctor = placed.textStarts(26).first;
     final plainDoctor = plain.textStarts(26).first;
