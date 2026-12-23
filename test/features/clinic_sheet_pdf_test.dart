@@ -150,11 +150,11 @@ void main() {
     final plain = _PaintedPage(await populatedSheet(sheetImage: png));
     PdfRect sheetImageRect(_PaintedPage page, double boxWidth) =>
         page.images.firstWhere((r) => (r.width - boxWidth).abs() < 2);
-    // The 1x1 test PNG is height-limited by BoxFit.contain inside the
-    // 84x72 box, so it draws 72x72 centered (6pt in from the left inset).
+    // The 1x1 test PNG drawn with BoxFit.contain inside the 84x72 box
+    // occupies a 72x72 rect anchored at the box's top-left corner.
     final defaultRect = sheetImageRect(plain, 72);
     expect(defaultRect.height, closeTo(72, 1.5));
-    expect(defaultRect.left, closeTo(28, 2));
+    expect(defaultRect.left, closeTo(22, 2));
 
     final placed = _PaintedPage(await populatedSheet(
       sheetImage: png,
@@ -165,9 +165,9 @@ void main() {
     expect(rect.height, closeTo(144, 2));
     // The 168-wide box is flush with the letterhead's right inset (margin
     // 10 + padding 10 + stack 555.3 - inset 2 = 573.3) and the square image
-    // centers inside it; still at the top, and the doctor name anchor is
-    // where it was without any placement.
-    expect(rect.right, closeTo(561.3, 3));
+    // anchors at its top-left; still at the top, and the doctor name anchor
+    // is where it was without any placement.
+    expect(rect.right, closeTo(549.3, 3));
     expect(rect.top, closeTo(defaultRect.top, 2));
     final doctor = placed.textStarts(26).first;
     final plainDoctor = plain.textStarts(26).first;
