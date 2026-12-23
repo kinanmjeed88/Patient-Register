@@ -98,7 +98,7 @@ abstract final class EchoStudioAssetInterceptor {
       return _response(
         statusCode: 200,
         reasonPhrase: 'OK',
-        contentType: _contentType(relativePath),
+        contentType: contentTypeFor(relativePath),
         bytes: method == 'HEAD' ? Uint8List(0) : bytes,
         cacheControl: relativePath == 'index.html'
             ? 'no-cache'
@@ -147,7 +147,9 @@ abstract final class EchoStudioAssetInterceptor {
         },
       );
 
-  static String _contentType(String path) {
+  /// MIME type for a bundled Echo Studio file path (shared with the
+  /// local desktop server in `echo_studio_local_server.dart`).
+  static String contentTypeFor(String path) {
     switch (path.split('.').last.toLowerCase()) {
       case 'html':
         return 'text/html';

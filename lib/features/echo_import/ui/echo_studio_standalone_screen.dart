@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
+import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 
 /// A standalone, offline-first Echo Studio entry point. It deliberately has no
 /// patient-register, authentication, or Supabase dependencies.
@@ -29,16 +30,31 @@ class _EchoStudioStandaloneScreenState
     extends State<EchoStudioStandaloneScreen> {
   double _progress = 0;
 
+  // Resolved once: the interceptor's virtual host on most platforms, the
+  // loopback server URL on Windows (see EchoStudioLocalServer).
+  final Future<Uri> _documentUri = EchoStudioLocalServer.documentUri();
+
   Widget _body() {
     if (kIsWeb) return Center(child: Text(echoStudioRequiresNative));
 
-    return Stack(
-      children: [
-        Positioned.fill(
-          child: InAppWebView(
-            initialUrlRequest: URLRequest(
-              url: WebUri(EchoStudioAssetInterceptor.documentUri.toString()),
-            ),
+    final localServer = EchoStudioLocalServer.useLocalServer;
+    return FutureBuilder<Uri>(
+      future: _documentUri,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return Center(child: Text(echoStudioLoadFailure));
+        }
+        final documentUri = snapshot.data;
+        if (documentUri == null) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: InAppWebView(
+                initialUrlRequest: URLRequest(
+                  url: WebUri(documentUri.toString()),
+                ),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
               javaScriptCanOpenWindowsAutomatically: false,
@@ -49,8 +65,8 @@ class _EchoStudioStandaloneScreenState
               allowUniversalAccessFromFileURLs: false,
               thirdPartyCookiesEnabled: false,
               cacheEnabled: true,
-              useShouldInterceptRequest: true,
-              useShouldOverrideUrlLoading: true,
+              useShouldInterceptRequest: !localServer,
+              useShouldOverrideUrlLoading: !localServer,
               webViewAssetLoader:
                   defaultTargetPlatform == TargetPlatform.android
                       ? WebViewAssetLoader(
@@ -58,14 +74,18 @@ class _EchoStudioStandaloneScreenState
                         )
                       : null,
             ),
-            shouldInterceptRequest: (_, request) =>
-                EchoStudioAssetInterceptor.handle(request),
-            shouldOverrideUrlLoading: (_, action) async =>
-                EchoStudioAssetInterceptor.allowsNavigation(
-                  action.request.url,
-                )
-                    ? NavigationActionPolicy.ALLOW
-                    : NavigationActionPolicy.CANCEL,
+            shouldInterceptRequest: localServer
+                ? null
+                : (_, request) =>
+                    EchoStudioAssetInterceptor.handle(request),
+            shouldOverrideUrlLoading: localServer
+                ? null
+                : (_, action) async =>
+                    EchoStudioAssetInterceptor.allowsNavigation(
+                      action.request.url,
+                    )
+                        ? NavigationActionPolicy.ALLOW
+                        : NavigationActionPolicy.CANCEL,
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
             },
@@ -107,16 +127,18 @@ class _EchoStudioStandaloneScreenState
                   );
               }
             },
-          ),
-        ),
-        if (_progress < 1)
-          Align(
-            alignment: Alignment.topCenter,
-            child: LinearProgressIndicator(
-              value: _progress == 0 ? null : _progress,
+              ),
             ),
-          ),
-      ],
+            if (_progress < 1)
+              Align(
+                alignment: Alignment.topCenter,
+                child: LinearProgressIndicator(
+                  value: _progress == 0 ? null : _progress,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 

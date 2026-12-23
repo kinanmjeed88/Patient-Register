@@ -1,3 +1,4 @@
+- Windows: Echo reports no longer show a blank screen (local loopback server instead of WebView request interception); Settings sheet-image sliders now drag correctly with the mouse (LTR sliders, no swipe-dismiss, explicit close button).
 - Settings: clinic-sheet image gains size (25%–300%) and horizontal/vertical position sliders with a live preview; the PDF letterhead draws the image at the chosen placement (defaults unchanged: 100%, top-left).
 # Changelog
 

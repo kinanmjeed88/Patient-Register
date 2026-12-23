@@ -325,6 +325,13 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text(removeSheetImage), findsNothing);
       expect(prefs.getString(sheetImagePreferenceKey), isNull);
+
+      // The sheet is swipe-dismiss-proof (so mouse drags on the sliders
+      // are never stolen), so the explicit close button closes it.
+      expect(find.byIcon(Icons.close), findsOneWidget);
+      await tester.tap(find.byIcon(Icons.close));
+      await tester.pumpAndSettle();
+      expect(find.text(sheetImageSettingsTitle), findsNothing);
     });
 
     test('FK and uniqueness errors map to the approved Arabic strings', () {

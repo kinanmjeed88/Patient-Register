@@ -1,3 +1,16 @@
+## Echo on Windows served from a loopback server; settings sliders fixed (decided)
+
+- On Windows the Echo WebViews (standalone + import) load
+  `http://127.0.0.1:<port>/index.html` from a tiny in-app `dart:io`
+  server over the bundled assets, with request interception and the
+  navigation override disabled. flutter_inappwebview 6.2.0-beta.3's
+  interception on WebView2 left the Echo screens blank white.
+- Android is unchanged: WebViewAssetLoader + virtual-host interceptor.
+- Settings sheet: `enableDrag: false` plus an explicit close button,
+  LTR-physical placement sliders, and mouse excluded from the sheet's
+  scroll drag devices (wheel still scrolls), so mouse drags on Windows
+  cannot be stolen by sheet gestures. Touch behavior is unchanged.
+
 ## Sheet image size and position controls (decided)
 
 - Settings gains three sliders for the clinic-sheet image: size
