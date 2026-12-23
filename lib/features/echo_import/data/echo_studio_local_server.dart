@@ -49,11 +49,11 @@ abstract final class EchoStudioLocalServer {
     final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
     _server = server;
     debugPrint('Echo Studio local server: 127.0.0.1:${server.port}');
-    unawaited(server.listen(
+    server.listen(
       _handle,
       onError: (Object error) =>
           debugPrint('Echo Studio local server error: $error'),
-    ));
+    );
     return server;
   }
 
