@@ -1,3 +1,4 @@
+- Settings: clinic-sheet image gains size (25%–300%) and horizontal/vertical position sliders with a live preview; the PDF letterhead draws the image at the chosen placement (defaults unchanged: 100%, top-left).
 # Changelog
 
 ## 2026-12-22 — توقيع APK الرسمي بالأسرار

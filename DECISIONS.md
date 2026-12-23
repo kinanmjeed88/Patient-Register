@@ -1,3 +1,18 @@
+## Sheet image size and position controls (decided)
+
+- Settings gains three sliders for the clinic-sheet image: size
+  25%–300% of the default 84×72pt box (default 100%) and horizontal /
+  vertical position fractions (default 0 = top-left, exactly the
+  previous behavior). Values persist device-locally in
+  SharedPreferences next to the image bytes and are clamped on save,
+  load, and draw.
+- The PDF builder takes optional scale/position parameters and draws
+  the image through a full-letterhead `Positioned.fill` + `Align`, so
+  any size/position combination works; the letterhead text column is
+  unchanged underneath and no text ever moves.
+- A live preview in Settings mirrors the chosen placement on the
+  sheet letterhead.
+
 # DECISIONS.md — سجل القرارات
 
 الصيغة: التاريخ — القرار — السبب
