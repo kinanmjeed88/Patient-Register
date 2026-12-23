@@ -15,6 +15,7 @@ import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/echo_import/data/echo_record_mapper.dart';
 import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
+import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -40,6 +41,10 @@ class _EchoStudioImportScreenState
   double _progress = 0;
   bool _patientSeedSent = false;
   InAppWebViewController? _webViewController;
+
+  // Resolved once: the interceptor's virtual host on most platforms, the
+  // loopback server URL on Windows (see EchoStudioLocalServer).
+  final Future<Uri> _documentUri = EchoStudioLocalServer.documentUri();
 
   @override
   void initState() {
@@ -306,11 +311,22 @@ class _EchoStudioImportScreenState
           ),
         ),
         Expanded(
-          child: InAppWebView(
-            key: ValueKey(patient.id),
-            initialUrlRequest: URLRequest(
-              url: WebUri(EchoStudioAssetInterceptor.documentUri.toString()),
-            ),
+          child: FutureBuilder<Uri>(
+            future: _documentUri,
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(child: Text(echoStudioLoadFailure));
+              }
+              final documentUri = snapshot.data;
+              if (documentUri == null) {
+                return const Center(child: CircularProgressIndicator());
+              }
+              final localServer = EchoStudioLocalServer.useLocalServer;
+              return InAppWebView(
+                key: ValueKey(patient.id),
+                initialUrlRequest: URLRequest(
+                  url: WebUri(documentUri.toString()),
+                ),
             initialSettings: InAppWebViewSettings(
               javaScriptEnabled: true,
               javaScriptCanOpenWindowsAutomatically: false,
@@ -321,8 +337,8 @@ class _EchoStudioImportScreenState
               allowUniversalAccessFromFileURLs: false,
               thirdPartyCookiesEnabled: false,
               cacheEnabled: true,
-              useShouldInterceptRequest: true,
-              useShouldOverrideUrlLoading: true,
+              useShouldInterceptRequest: !localServer,
+              useShouldOverrideUrlLoading: !localServer,
               webViewAssetLoader:
                   defaultTargetPlatform == TargetPlatform.android
                       ? WebViewAssetLoader(
@@ -330,8 +346,10 @@ class _EchoStudioImportScreenState
                         )
                       : null,
             ),
-            shouldInterceptRequest: (_, request) =>
-                EchoStudioAssetInterceptor.handle(request),
+                shouldInterceptRequest: localServer
+                    ? null
+                    : (_, request) =>
+                        EchoStudioAssetInterceptor.handle(request),
             onWebViewCreated: (controller) {
               _webViewController = controller;
               controller.addJavaScriptHandler(
@@ -343,12 +361,14 @@ class _EchoStudioImportScreenState
                 callback: _onReportSaved,
               );
             },
-            shouldOverrideUrlLoading: (_, action) async =>
-                EchoStudioAssetInterceptor.allowsNavigation(
-                  action.request.url,
-                )
-                    ? NavigationActionPolicy.ALLOW
-                    : NavigationActionPolicy.CANCEL,
+                shouldOverrideUrlLoading: localServer
+                    ? null
+                    : (_, action) async =>
+                        EchoStudioAssetInterceptor.allowsNavigation(
+                          action.request.url,
+                        )
+                            ? NavigationActionPolicy.ALLOW
+                            : NavigationActionPolicy.CANCEL,
             onLoadStop: (controller, _) => _sendPatientContext(controller, patient),
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
@@ -366,12 +386,14 @@ class _EchoStudioImportScreenState
                 _showMessage('$echoStudioLoadFailure: ${error.description}');
               }
             },
-            onReceivedHttpError: (_, request, error) {
-              if (request.isForMainFrame == true) {
-                _showMessage(
-                  '$echoStudioLoadFailure: HTTP ${error.statusCode} ${error.reasonPhrase ?? ''}',
-                );
-              }
+                onReceivedHttpError: (_, request, error) {
+                  if (request.isForMainFrame == true) {
+                    _showMessage(
+                      '$echoStudioLoadFailure: HTTP ${error.statusCode} ${error.reasonPhrase ?? ''}',
+                    );
+                  }
+                },
+              );
             },
           ),
         ),

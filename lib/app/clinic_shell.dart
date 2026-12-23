@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -74,6 +76,10 @@ class ClinicShell extends ConsumerWidget {
   Future<void> _openSettings(BuildContext context, WidgetRef ref) {
     return showModalBottomSheet<void>(
       context: context,
+      // No swipe-to-dismiss: diagonal mouse drags on the sheet-image
+      // sliders (Windows) used to be stolen by the dismiss gesture.
+      // The sheet has an explicit close button instead.
+      enableDrag: false,
       builder: (sheetContext) {
         return Consumer(
           builder: (context, ref, _) {
@@ -136,22 +142,50 @@ class ClinicShell extends ConsumerWidget {
                         ),
                       ],
                     ),
-                    slider,
+                    // Physical left-to-right: 0% at the left edge, so
+                    // dragging right always moves the thumb (in the RTL
+                    // Arabic UI the position sliders used to start pinned
+                    // to the right edge and feel unmovable).
+                    Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: slider,
+                    ),
                   ],
                 ),
               );
             }
             return SafeArea(
-              child: SingleChildScrollView(
+              child: ScrollConfiguration(
+                behavior: ScrollConfiguration.of(context).copyWith(
+                  dragDevices: {
+                    PointerDeviceKind.touch,
+                    PointerDeviceKind.stylus,
+                    PointerDeviceKind.invertedStylus,
+                    PointerDeviceKind.trackpad,
+                  },
+                ),
+                child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      child: Text(
-                        settingsTitle,
-                        style: Theme.of(context).textTheme.titleMedium,
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              settingsTitle,
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: close,
+                            icon: const Icon(Icons.close),
+                            onPressed: () =>
+                                Navigator.of(sheetContext).pop(),
+                          ),
+                        ],
                       ),
                     ),
                     Padding(
@@ -315,6 +349,7 @@ class ClinicShell extends ConsumerWidget {
                     const SizedBox(height: 24),
                   ],
                 ),
+              ),
               ),
             );
           },
