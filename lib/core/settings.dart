@@ -17,9 +17,18 @@ class AppSettings {
   static String localeCode = 'ar'; // 'ar' | 'en'
   static ThemeMode themeMode = ThemeMode.system;
 
-  /// Optional user image printed at the top-left of the clinic sheet
+  /// Optional user image printed on the clinic sheet
   /// (PNG or JPEG bytes, chosen in Settings). Kept only on this device.
   static Uint8List? sheetImageBytes;
+
+  /// Sheet-image size relative to the default 84x72pt box (1.0 = 100%).
+  static double sheetImageScale = 1.0;
+
+  /// Sheet-image horizontal position as a fraction (0 = left, 1 = right).
+  static double sheetImagePosX = 0.0;
+
+  /// Sheet-image vertical position as a fraction (0 = top, 1 = bottom).
+  static double sheetImagePosY = 0.0;
 
   /// Loads persisted values at startup (before `runApp`).
   static void loadFrom(SharedPreferences prefs) {
@@ -30,6 +39,12 @@ class AppSettings {
       'system' => ThemeMode.system,
       _ => ThemeMode.system,
     };
+    sheetImageScale =
+        clampSheetImageScale(prefs.getDouble(sheetImageScaleKey) ?? 1.0);
+    sheetImagePosX =
+        clampSheetImagePosition(prefs.getDouble(sheetImagePosXKey) ?? 0.0);
+    sheetImagePosY =
+        clampSheetImagePosition(prefs.getDouble(sheetImagePosYKey) ?? 0.0);
     sheetImageBytes = null;
     final encoded = prefs.getString(sheetImagePreferenceKey);
     if (encoded != null) {
@@ -78,6 +93,36 @@ bool isSupportedSheetImage(Uint8List bytes) {
 final sheetImageProvider =
     StateProvider<Uint8List?>((ref) => AppSettings.sheetImageBytes);
 
+/// SharedPreferences keys for the sheet-image size/position controls.
+const String sheetImageScaleKey = 'sheet_image_scale';
+const String sheetImagePosXKey = 'sheet_image_pos_x';
+const String sheetImagePosYKey = 'sheet_image_pos_y';
+
+/// Bounds for the sheet-image size slider (100% = the 84x72pt default box).
+const double minSheetImageScale = 0.25;
+const double maxSheetImageScale = 3.0;
+
+/// Clamps a sheet-image scale to the supported range (1.0 when invalid).
+double clampSheetImageScale(double value) => !value.isFinite
+    ? 1.0
+    : value.clamp(minSheetImageScale, maxSheetImageScale).toDouble();
+
+/// Clamps a sheet-image position fraction to 0..1 (0.0 when invalid).
+double clampSheetImagePosition(double value) =>
+    !value.isFinite ? 0.0 : value.clamp(0.0, 1.0).toDouble();
+
+/// Sheet-image size relative to the default box; driven by a slider.
+final sheetImageScaleProvider =
+    StateProvider<double>((ref) => AppSettings.sheetImageScale);
+
+/// Sheet-image horizontal position fraction (0 = left, 1 = right).
+final sheetImagePosXProvider =
+    StateProvider<double>((ref) => AppSettings.sheetImagePosX);
+
+/// Sheet-image vertical position fraction (0 = top, 1 = bottom).
+final sheetImagePosYProvider =
+    StateProvider<double>((ref) => AppSettings.sheetImagePosY);
+
 /// Persists (or clears, when null) the clinic-sheet image.
 Future<void> applySheetImage(Uint8List? bytes) async {
   AppSettings.sheetImageBytes = bytes;
@@ -86,6 +131,27 @@ Future<void> applySheetImage(Uint8List? bytes) async {
     await prefs.remove(sheetImagePreferenceKey);
   } else {
     await prefs.setString(sheetImagePreferenceKey, base64Encode(bytes));
+  }
+}
+
+/// Persists sheet-image placement changes (any subset; values clamped).
+Future<void> applySheetImagePlacement({
+  double? scale,
+  double? posX,
+  double? posY,
+}) async {
+  final prefs = await SharedPreferences.getInstance();
+  if (scale != null) {
+    AppSettings.sheetImageScale = clampSheetImageScale(scale);
+    await prefs.setDouble(sheetImageScaleKey, AppSettings.sheetImageScale);
+  }
+  if (posX != null) {
+    AppSettings.sheetImagePosX = clampSheetImagePosition(posX);
+    await prefs.setDouble(sheetImagePosXKey, AppSettings.sheetImagePosX);
+  }
+  if (posY != null) {
+    AppSettings.sheetImagePosY = clampSheetImagePosition(posY);
+    await prefs.setDouble(sheetImagePosYKey, AppSettings.sheetImagePosY);
   }
 }
 

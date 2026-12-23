@@ -489,9 +489,12 @@ String get arabicLanguage => tr('العربية', 'Arabic');
 String get englishLanguage => tr('English', 'English');
 String get sheetImageSettingsTitle => tr('صورة ورقة العيادة', 'Clinic sheet image');
 String get sheetImageSettingsHint => tr(
-      'تظهر الصورة أعلى يسار الورقة بحجم ثابت لا يغطي أي محتوى. صيغة PNG مفرغة أو JPEG، بحجم لا يتجاوز 2 ميجابايت.',
-      'Shown at the top-left of the sheet at a fixed size that covers no content. Transparent PNG or JPEG, up to 2 MB.',
+      'تظهر الصورة في ورقة العيادة؛ تحكّم بحجمها وموضعها أدناه. صيغة PNG مفرغة أو JPEG، بحجم لا يتجاوز 2 ميجابايت. الحجم الكبير أو الموضع الأوسط قد يغطي نص الترويسة.',
+      'Shown on the clinic sheet; control its size and position below. Transparent PNG or JPEG, up to 2 MB. A large size or middle position may cover letterhead text.',
     );
+String get sheetImageSizeLabel => tr('حجم الصورة', 'Image size');
+String get sheetImagePosXLabel => tr('الموضع الأفقي', 'Horizontal position');
+String get sheetImagePosYLabel => tr('الموضع العمودي', 'Vertical position');
 String get chooseSheetImage => tr('اختيار صورة', 'Choose image');
 String get removeSheetImage => tr('إزالة الصورة', 'Remove image');
 String get sheetImageInvalid => tr(

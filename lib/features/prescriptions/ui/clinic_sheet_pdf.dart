@@ -55,9 +55,15 @@ Future<Uint8List> buildClinicSheetPdf({
   DateTime? now,
   bool colorVersion = false,
 
-  /// Optional user image (PNG/JPEG bytes from Settings) drawn at the
-  /// top-left of the letterhead; null leaves the sheet unchanged.
+  /// Optional user image (PNG/JPEG bytes from Settings) drawn on the
+  /// letterhead; null leaves the sheet unchanged. [sheetImageScale] is
+  /// relative to the default 84x72pt box and [sheetImagePosX] /
+  /// [sheetImagePosY] are position fractions (0 = left/top, 1 = right/bottom),
+  /// all chosen in Settings.
   Uint8List? sheetImage,
+  double sheetImageScale = 1.0,
+  double sheetImagePosX = 0.0,
+  double sheetImagePosY = 0.0,
 }) async {
   final regular = pw.Font.ttf(
     await rootBundle.load('assets/google_fonts/Cairo-Regular.ttf'),
@@ -110,7 +116,8 @@ Future<Uint8List> buildClinicSheetPdf({
                   child: pw.Column(
                     crossAxisAlignment: pw.CrossAxisAlignment.stretch,
                     children: [
-                      _letterhead(bold, latinBold, palette, sheetImage),
+                      _letterhead(bold, latinBold, palette, sheetImage,
+                          sheetImageScale, sheetImagePosX, sheetImagePosY),
                       pw.SizedBox(height: 5),
 
                       // ── Personal + vitals: four cells each ─────────────
@@ -180,16 +187,29 @@ Future<Uint8List> buildClinicSheetPdf({
 // ── Letterhead ──────────────────────────────────────────────────────────
 
 /// Letterhead: centered clinic/doctor lines. When [sheetImage] is given it
-/// is drawn in a fixed 84x72pt box at the top-left, over the blank corner
-/// beside the centered lines; the column underneath is untouched, so no
-/// text moves and nothing is covered.
+/// is drawn over the letterhead in an 84x72pt box scaled by [sheetImageScale]
+/// and positioned by the [sheetImagePosX]/[sheetImagePosY] fractions
+/// (defaults: top-left at 100%, exactly as before). The column underneath is
+/// untouched, so no text moves; only the user's chosen overlay can cover it.
 pw.Widget _letterhead(
   pw.Font bold,
   pw.Font latinBold,
   _SheetPalette palette,
   Uint8List? sheetImage,
-) =>
-    pw.Container(
+  double sheetImageScale,
+  double sheetImagePosX,
+  double sheetImagePosY,
+) {
+  final scale = !sheetImageScale.isFinite
+      ? 1.0
+      : sheetImageScale.clamp(0.25, 3.0).toDouble();
+  final posX = !sheetImagePosX.isFinite
+      ? 0.0
+      : sheetImagePosX.clamp(0.0, 1.0).toDouble();
+  final posY = !sheetImagePosY.isFinite
+      ? 0.0
+      : sheetImagePosY.clamp(0.0, 1.0).toDouble();
+  return pw.Container(
       padding: const pw.EdgeInsets.symmetric(vertical: 6, horizontal: 10),
       decoration: pw.BoxDecoration(
         gradient: pw.LinearGradient(
@@ -284,21 +304,27 @@ pw.Widget _letterhead(
         ],
           ),
           if (sheetImage != null)
-            pw.Positioned(
+            pw.Positioned.fill(
               left: 2,
               top: 2,
-              child: pw.SizedBox(
-                width: 84,
-                height: 72,
-                child: pw.Image(
-                  pw.MemoryImage(sheetImage),
-                  fit: pw.BoxFit.contain,
+              right: 2,
+              bottom: 2,
+              child: pw.Align(
+                alignment: pw.Alignment(posX * 2 - 1, 1 - posY * 2),
+                child: pw.SizedBox(
+                  width: 84 * scale,
+                  height: 72 * scale,
+                  child: pw.Image(
+                    pw.MemoryImage(sheetImage),
+                    fit: pw.BoxFit.contain,
+                  ),
                 ),
               ),
             ),
         ],
       ),
     );
+}
 
 // ── Grids and rows (tables keep every row inside the page width) ───────
 

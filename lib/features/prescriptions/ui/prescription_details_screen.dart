@@ -92,6 +92,9 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
       if (!context.mounted) return;
 
       final sheetImage = ref.read(sheetImageProvider);
+      final sheetImageScale = ref.read(sheetImageScaleProvider);
+      final sheetImagePosX = ref.read(sheetImagePosXProvider);
+      final sheetImagePosY = ref.read(sheetImagePosYProvider);
 
       // Each style is built once, so the printer gets the very file that the
       // preview showed.
@@ -104,6 +107,9 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             vitals: vitals,
             colorVersion: colorVersion,
             sheetImage: sheetImage,
+            sheetImageScale: sheetImageScale,
+            sheetImagePosX: sheetImagePosX,
+            sheetImagePosY: sheetImagePosY,
           );
 
       final colorVersion = choice == _PrintChoice.preview

@@ -13,7 +13,12 @@ import 'package:clinic_app/features/records/data/records_repository.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Future<Uint8List> populatedSheet({Uint8List? sheetImage}) =>
+  Future<Uint8List> populatedSheet({
+    Uint8List? sheetImage,
+    double sheetImageScale = 1.0,
+    double sheetImagePosX = 0.0,
+    double sheetImagePosY = 0.0,
+  }) =>
       buildClinicSheetPdf(
         patient: PatientDetails(
           id: 'p1',
@@ -55,6 +60,9 @@ void main() {
         ),
         now: DateTime.utc(2026, 12, 20),
         sheetImage: sheetImage,
+        sheetImageScale: sheetImageScale,
+        sheetImagePosX: sheetImagePosX,
+        sheetImagePosY: sheetImagePosY,
       );
 
   test('A4 PDF lays out the review line after a populated treatment list',
@@ -132,6 +140,39 @@ void main() {
     expect(doctor.x, closeTo(plainDoctor.x, 0.5));
     expect(doctor.y, closeTo(plainDoctor.y, 0.5));
     expect(doctor.x, greaterThan(120));
+  });
+
+  test('sheet image scale and position place the drawn image, text unmoved',
+      () async {
+    final png = base64Decode(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==',
+    );
+    final plain = _PaintedPage(await populatedSheet(sheetImage: png));
+    PdfRect sheetImageRect(_PaintedPage page, double boxWidth) =>
+        page.images.firstWhere((r) => (r.width - boxWidth).abs() < 2);
+    // The 1x1 test PNG is height-limited by BoxFit.contain inside the
+    // 84x72 box, so it draws 72x72 centered (6pt in from the left inset).
+    final defaultRect = sheetImageRect(plain, 72);
+    expect(defaultRect.height, closeTo(72, 1.5));
+    expect(defaultRect.left, closeTo(28, 2));
+
+    final placed = _PaintedPage(await populatedSheet(
+      sheetImage: png,
+      sheetImageScale: 2,
+      sheetImagePosX: 1,
+    ));
+    final rect = sheetImageRect(placed, 144);
+    expect(rect.height, closeTo(144, 2));
+    // The 168-wide box is flush with the letterhead's right inset (margin
+    // 10 + padding 10 + stack 555.3 - inset 2 = 573.3) and the square image
+    // centers inside it; still at the top, and the doctor name anchor is
+    // where it was without any placement.
+    expect(rect.right, closeTo(561.3, 3));
+    expect(rect.top, closeTo(defaultRect.top, 2));
+    final doctor = placed.textStarts(26).first;
+    final plainDoctor = plain.textStarts(26).first;
+    expect(doctor.x, closeTo(plainDoctor.x, 0.5));
+    expect(doctor.y, closeTo(plainDoctor.y, 0.5));
   });
 
   test('phone and clinic address share one line of the footer', () async {
@@ -221,6 +262,9 @@ class _PaintedPage {
           fontSize = operand(1);
         case 'Td':
           textStart = point(2);
+        case 'Do':
+          _images.add(
+              PdfRect.fromLBRT(dx, dy, dx + scaleX, dy + scaleY));
         case 'ET':
           _texts.add((fontSize, textStart));
       }
@@ -229,6 +273,11 @@ class _PaintedPage {
 
   final _texts = <(double, PdfPoint)>[];
   final _shapes = <PdfRect>[];
+  final _images = <PdfRect>[];
+
+  /// Every image actually drawn (unit-square XObject under the current
+  /// transform), in painted order.
+  List<PdfRect> get images => _images;
 
   /// Start of every piece of text printed at [fontSize].
   List<PdfPoint> textStarts(double fontSize) =>

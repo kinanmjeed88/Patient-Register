@@ -241,6 +241,32 @@ void main() {
       expect(prefs.getString(sheetImagePreferenceKey), isNull);
     });
 
+    test('sheet image placement persists clamped', () async {
+      SharedPreferences.setMockInitialValues({});
+      await applySheetImagePlacement(scale: 2, posX: 0.5, posY: 0.25);
+      final prefs = await SharedPreferences.getInstance();
+      expect(AppSettings.sheetImageScale, 2.0);
+      expect(prefs.getDouble(sheetImageScaleKey), 2.0);
+      expect(prefs.getDouble(sheetImagePosXKey), 0.5);
+      expect(prefs.getDouble(sheetImagePosYKey), 0.25);
+
+      AppSettings.loadFrom(prefs);
+      expect(AppSettings.sheetImageScale, 2.0);
+      expect(AppSettings.sheetImagePosX, 0.5);
+      expect(AppSettings.sheetImagePosY, 0.25);
+
+      await applySheetImagePlacement(scale: 99, posX: -1, posY: 2);
+      expect(AppSettings.sheetImageScale, maxSheetImageScale);
+      expect(AppSettings.sheetImagePosX, 0.0);
+      expect(AppSettings.sheetImagePosY, 1.0);
+      expect(clampSheetImageScale(double.nan), 1.0);
+      expect(clampSheetImagePosition(double.nan), 0.0);
+
+      // Restore defaults so later tests in this file stay deterministic.
+      await applySheetImagePlacement(scale: 1, posX: 0, posY: 0);
+      AppSettings.loadFrom(await SharedPreferences.getInstance());
+    });
+
     testWidgets('settings sheet chooses and removes the sheet image',
         (tester) async {
       SharedPreferences.setMockInitialValues({});
@@ -255,6 +281,9 @@ void main() {
           overrides: [
             sheetImagePickerProvider.overrideWithValue(() async => png),
             sheetImageProvider.overrideWith((ref) => null),
+            sheetImageScaleProvider.overrideWith((ref) => 1.0),
+            sheetImagePosXProvider.overrideWith((ref) => 0.0),
+            sheetImagePosYProvider.overrideWith((ref) => 0.0),
           ],
           child: MaterialApp(
             home: ClinicShell(location: '/', child: Container()),
@@ -266,6 +295,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text(sheetImageSettingsTitle), findsOneWidget);
       expect(find.text(removeSheetImage), findsNothing);
+      expect(find.text(sheetImageSizeLabel), findsNothing);
 
       await tester.tap(find.text(chooseSheetImage));
       await tester.pump();
@@ -273,6 +303,22 @@ void main() {
       expect(find.text(removeSheetImage), findsOneWidget);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(sheetImagePreferenceKey), isNotNull);
+
+      // Placement controls appear with the image and persist on change.
+      expect(find.text(sheetImageSizeLabel), findsOneWidget);
+      expect(find.text(sheetImagePosXLabel), findsOneWidget);
+      expect(find.text(sheetImagePosYLabel), findsOneWidget);
+      expect(find.byType(Slider), findsNWidgets(3));
+      await tester.ensureVisible(find.byType(Slider).first);
+      await tester.drag(find.byType(Slider).first, const Offset(120, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        (await SharedPreferences.getInstance())
+            .getDouble(sheetImageScaleKey),
+        greaterThan(1.0),
+      );
+      await tester.ensureVisible(find.text(removeSheetImage));
 
       await tester.tap(find.text(removeSheetImage));
       await tester.pump();

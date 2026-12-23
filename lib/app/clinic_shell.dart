@@ -80,6 +80,9 @@ class ClinicShell extends ConsumerWidget {
             final themeMode = ref.watch(themeModeProvider);
             final localeCode = ref.watch(localeProvider);
             final sheetImage = ref.watch(sheetImageProvider);
+            final sheetImageScale = ref.watch(sheetImageScaleProvider);
+            final sheetImagePosX = ref.watch(sheetImagePosXProvider);
+            final sheetImagePosY = ref.watch(sheetImagePosYProvider);
 
             Future<void> pickNewSheetImage() async {
               final bytes = await ref.read(sheetImagePickerProvider)();
@@ -99,6 +102,44 @@ class ClinicShell extends ConsumerWidget {
             Future<void> clearChosenSheetImage() async {
               await applySheetImage(null);
               ref.read(sheetImageProvider.notifier).state = null;
+            }
+
+            void setSheetImageScale(double value) {
+              ref.read(sheetImageScaleProvider.notifier).state = value;
+              unawaited(applySheetImagePlacement(scale: value));
+            }
+
+            void setSheetImagePosX(double value) {
+              ref.read(sheetImagePosXProvider.notifier).state = value;
+              unawaited(applySheetImagePlacement(posX: value));
+            }
+
+            void setSheetImagePosY(double value) {
+              ref.read(sheetImagePosYProvider.notifier).state = value;
+              unawaited(applySheetImagePlacement(posY: value));
+            }
+
+            Widget placementSliderRow(
+                String label, String valueText, Slider slider) {
+              return Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Text(label),
+                        const Spacer(),
+                        Text(
+                          valueText,
+                          style: Theme.of(context).textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                    slider,
+                  ],
+                ),
+              );
             }
             return SafeArea(
               child: SingleChildScrollView(
@@ -183,17 +224,6 @@ class ClinicShell extends ConsumerWidget {
                         runSpacing: 8,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          if (sheetImage != null)
-                            Image.memory(
-                              sheetImage,
-                              width: 64,
-                              height: 48,
-                              fit: BoxFit.contain,
-                              errorBuilder: (ctx, err, st) => const Icon(
-                                Icons.broken_image_outlined,
-                                size: 40,
-                              ),
-                            ),
                           OutlinedButton.icon(
                             onPressed: pickNewSheetImage,
                             icon: const Icon(Icons.image_outlined),
@@ -208,6 +238,73 @@ class ClinicShell extends ConsumerWidget {
                         ],
                       ),
                     ),
+                    if (sheetImage != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                        child: Container(
+                          width: 200,
+                          height: 96,
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                              color:
+                                  Theme.of(context).colorScheme.outlineVariant,
+                            ),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: ClipRect(
+                            child: Align(
+                              alignment: Alignment(
+                                sheetImagePosX * 2 - 1,
+                                sheetImagePosY * 2 - 1,
+                              ),
+                              child: Image.memory(
+                                sheetImage,
+                                width: 64 * sheetImageScale,
+                                height: 48 * sheetImageScale,
+                                fit: BoxFit.contain,
+                                errorBuilder: (ctx, err, st) => const Icon(
+                                  Icons.broken_image_outlined,
+                                  size: 40,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      placementSliderRow(
+                        sheetImageSizeLabel,
+                        '${(sheetImageScale * 100).round()}%',
+                        Slider(
+                          value: sheetImageScale,
+                          min: minSheetImageScale,
+                          max: maxSheetImageScale,
+                          divisions: 55,
+                          onChanged: setSheetImageScale,
+                        ),
+                      ),
+                      placementSliderRow(
+                        sheetImagePosXLabel,
+                        '${(sheetImagePosX * 100).round()}%',
+                        Slider(
+                          value: sheetImagePosX,
+                          min: 0,
+                          max: 1,
+                          divisions: 20,
+                          onChanged: setSheetImagePosX,
+                        ),
+                      ),
+                      placementSliderRow(
+                        sheetImagePosYLabel,
+                        '${(sheetImagePosY * 100).round()}%',
+                        Slider(
+                          value: sheetImagePosY,
+                          min: 0,
+                          max: 1,
+                          divisions: 20,
+                          onChanged: setSheetImagePosY,
+                        ),
+                      ),
+                    ],
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                       child: Text(
