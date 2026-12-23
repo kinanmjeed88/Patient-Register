@@ -399,8 +399,18 @@ void main() {
 
       check(tester.takeException(), 'build');
 
-      // Chief complaint / PMH / PSH / examination render one line tall,
-      // exactly like ECG (they used to be three-line boxes).
+      // Chief complaint / PMH / PSH / examination / labs render one line
+      // tall, exactly like ECG (they used to be three-line boxes). Fields
+      // below the fold are scrolled into view so they get built first.
+      Future<void> scrollField(String label) async {
+        await tester.scrollUntilVisible(
+          find.widgetWithText(SuggestionField, label),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+      }
+
       for (final label in [
         sheetChiefComplaintLabel,
         sheetPmhLabel,
@@ -409,6 +419,7 @@ void main() {
         sheetEcgLabel,
         sheetLabsLabel,
       ]) {
+        await scrollField(label);
         expect(
           tester
               .widget<SuggestionField>(

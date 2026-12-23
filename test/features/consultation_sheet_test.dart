@@ -376,12 +376,13 @@ void main() {
       ]);
 
       const arabicName = DrugItem(name: 'مرتين يوميا', note: 'aspren 1*2');
+      // The note's first letter is capitalized on the sheet.
       expect(treatmentRuns(arabicName), [
-        ('aspren 1*2', false),
+        ('Aspren 1*2', false),
         (' — ', false),
         ('مرتين يوميا', true),
       ]);
-      expect(treatmentRowText(arabicName), 'aspren 1*2 — مرتين يوميا');
+      expect(treatmentRowText(arabicName), 'Aspren 1*2 — مرتين يوميا');
 
       const noNote = DrugItem(name: 'X');
       expect(treatmentRuns(noNote), [('X', false)]);
