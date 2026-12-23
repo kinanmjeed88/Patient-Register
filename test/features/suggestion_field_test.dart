@@ -188,7 +188,7 @@ void main() {
     );
 
     // "dexamethasone" typed while the keyboard layout is Arabic.
-    await tester.enterText(find.byType(TextFormField), 'يثءشةثفاشخسىث');
+    await tester.enterText(find.byType(TextFormField), 'يثءشةثفآشسخىث');
     await tester.pump();
     expect(controller.text, 'dexamethasone');
 

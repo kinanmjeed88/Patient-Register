@@ -18,7 +18,7 @@ void main() {
 
     test('a drug name typed on an Arabic keyboard becomes English', () {
       // Dexamethasone typed with the layout left on Arabic.
-      expect(convertArabicKeyboardText('يثءشةثفاشخسىث', 13).text,
+      expect(convertArabicKeyboardText('يثءشةثفآشسخىث', 13).text,
           'dexamethasone');
       expect(convertArabicKeyboardText('١٢٣', 3).text, '123');
     });
