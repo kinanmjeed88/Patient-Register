@@ -397,6 +397,25 @@ void main() {
 
       check(tester.takeException(), 'build');
 
+      // Chief complaint / PMH / PSH / examination render one line tall,
+      // exactly like ECG (they used to be three-line boxes).
+      for (final label in [
+        sheetChiefComplaintLabel,
+        sheetPmhLabel,
+        sheetPshLabel,
+        sheetExaminationLabel,
+        sheetEcgLabel,
+      ]) {
+        expect(
+          tester
+              .widget<SuggestionField>(
+                  find.widgetWithText(SuggestionField, label))
+              .maxLines,
+          1,
+          reason: label,
+        );
+      }
+
       Future<void> scrollTo(Finder finder) async {
         await tester.scrollUntilVisible(
           finder,

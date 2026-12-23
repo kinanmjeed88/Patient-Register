@@ -258,6 +258,9 @@ class _PrescriptionFormScreenState
               scope: SuggestionScopes.drugName,
               label: drugNameLabel,
               textDirection: TextDirection.ltr,
+              // Drug names stay English even when the keyboard is left
+              // on Arabic: Arabic-layout keystrokes convert on the fly.
+              convertArabicKeyboard: true,
             ),
           ),
           const SizedBox(width: 8),

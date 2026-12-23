@@ -1,3 +1,15 @@
+## One-line record history fields; suggestion tap on press; English drug names (decided)
+
+- Chief Complaint, PSH, PMH and Examination render one line tall like
+  ECG (their explicit `maxLines: 3` removed); Labs stays three lines.
+- Suggestion rows select on `onTapDown` with `canRequestFocus: false`:
+  on Windows a mouse press used to blur the field, expire the 180ms
+  overlay timer, and lose the tap before pointer-up.
+- The prescription drug-name field converts Arabic-(101)-keyboard
+  keystrokes to the English characters on the same keys on the fly
+  (`lib/core/arabic_keyboard.dart`), preserving cursor/selection.
+  English text is untouched; no OS keyboard-layout switching.
+
 ## Echo on Windows served from a loopback server; settings sliders fixed (decided)
 
 - On Windows the Echo WebViews (standalone + import) load

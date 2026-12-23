@@ -106,6 +106,101 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('a press-and-hold on a suggestion still selects it',
+      (tester) async {
+    const scope = SuggestionScopes.drugName;
+    const saved = 'Panadol 500 mg';
+    final repository = FakeSuggestionsRepository();
+    await repository.record(scope, [saved]);
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SuggestionField(
+                  controller: controller,
+                  scope: scope,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'Pan');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    final option = find.byKey(ValueKey('suggestion-$scope-$saved'));
+    expect(option, findsOneWidget);
+
+    // Press and hold well past the 180ms blur delay before releasing:
+    // selection happens on press, so the choice still lands (this is
+    // the Windows mouse-click failure mode).
+    final gesture = await tester.startGesture(tester.getCenter(option));
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(controller.text, saved);
+    await gesture.up();
+    await tester.pump();
+    expect(controller.text, saved);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('Arabic keyboard typing converts to English in drug fields',
+      (tester) async {
+    const scope = SuggestionScopes.drugName;
+    final repository = FakeSuggestionsRepository();
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SuggestionField(
+                  controller: controller,
+                  scope: scope,
+                  textDirection: TextDirection.ltr,
+                  convertArabicKeyboard: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // "dexamethasone" typed while the keyboard layout is Arabic.
+    await tester.enterText(find.byType(TextFormField), 'يثءشةثفآشسخىث');
+    await tester.pump();
+    expect(controller.text, 'dexamethasone');
+
+    // English typing is untouched.
+    await tester.enterText(find.byType(TextFormField), 'Paracetamol');
+    await tester.pump();
+    expect(controller.text, 'Paracetamol');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   test('complete medicine fields are independently suggested by their prefix',
       () async {
     final repository = FakeSuggestionsRepository();
