@@ -29,6 +29,8 @@ import 'package:clinic_app/features/records/data/offline_records_repository.dart
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 import 'package:clinic_app/features/records/ui/record_form_screen.dart';
+import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
+import 'package:clinic_app/features/prescriptions/ui/prescription_form_screen.dart';
 import 'package:clinic_app/features/suggestions/data/fake_suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
@@ -405,6 +407,7 @@ void main() {
         sheetPshLabel,
         sheetExaminationLabel,
         sheetEcgLabel,
+        sheetLabsLabel,
       ]) {
         expect(
           tester
@@ -473,6 +476,79 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.text('أحمد علي'), findsOneWidget);
+    });
+
+    testWidgets('one written drug plus a blank line saves fine',
+        (tester) async {
+      final records = FakeRecordsRepository(
+        byPatient: {
+          'p1': [
+            MedicalRecordSummary(
+              id: 'r1',
+              visitDate: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+        },
+      );
+      final prescriptions = FakePrescriptionsRepository();
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            builder: (context, state) =>
+                const Scaffold(body: PrescriptionFormScreen(patientId: 'p1')),
+          ),
+          GoRoute(
+            path: '/patients/:pid/prescriptions/:id',
+            builder: (context, state) => const Text('rx-details'),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recordsRepositoryProvider.overrideWithValue(records),
+            prescriptionsRepositoryProvider.overrideWithValue(prescriptions),
+            suggestionsRepositoryProvider
+                .overrideWithValue(FakeSuggestionsRepository()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final nameField = find.descendant(
+        of: find.widgetWithText(SuggestionField, drugNameLabel),
+        matching: find.byType(TextFormField),
+      );
+      await tester.enterText(nameField, 'panadol');
+      await tester.pump();
+
+      // The extra blank treatment line must not block the save.
+      await tester.ensureVisible(find.text(addTreatment));
+      await tester.tap(find.text(addTreatment));
+      await tester.pumpAndSettle();
+
+      await tester.ensureVisible(find.text(save));
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+
+      expect(find.text(atLeastOneDrug), findsNothing);
+      final saved = await prescriptions.listForPatient('p1');
+      expect(saved, hasLength(1));
+      expect(saved.single.items, hasLength(1));
+      expect(saved.single.items.single.name, 'Panadol');
     });
   });
 }

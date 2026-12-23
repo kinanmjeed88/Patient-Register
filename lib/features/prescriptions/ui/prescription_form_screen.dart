@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
+import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
@@ -153,7 +154,9 @@ class _PrescriptionFormScreenState
     );
     await keep(
       SuggestionScopes.reviewAfter,
-      _review.text.trim().isEmpty ? const [] : [_review.text.trim()],
+      _review.text.trim().isEmpty
+          ? const []
+          : [capitalizeFirstLetter(_review.text.trim())],
     );
   }
 
@@ -165,14 +168,15 @@ class _PrescriptionFormScreenState
     }
     final items = <DrugItem>[];
     for (final line in _lines) {
-      final name = line.name.text.trim();
-      if (name.isEmpty) {
-        setState(() => _error = atLeastOneDrug);
-        return;
-      }
+      final name = capitalizeFirstLetter(line.name.text.trim());
+      // Blank lines (the extra row offered for the next drug) are
+      // ignored; only a prescription with no drug at all is rejected.
+      if (name.isEmpty) continue;
       items.add(DrugItem(
         name: name,
-        note: line.note.text.trim().isEmpty ? null : line.note.text.trim(),
+        note: line.note.text.trim().isEmpty
+            ? null
+            : capitalizeFirstLetter(line.note.text.trim()),
       ));
     }
     if (items.isEmpty) {
@@ -199,7 +203,7 @@ class _PrescriptionFormScreenState
                 notes: existing.notes,
                 reviewAfter: _review.text.trim().isEmpty
                     ? null
-                    : _review.text.trim(),
+                    : capitalizeFirstLetter(_review.text.trim()),
               ),
             );
         await _recordSuggestions(items);
@@ -219,7 +223,7 @@ class _PrescriptionFormScreenState
               items: items,
               reviewAfter: _review.text.trim().isEmpty
                   ? null
-                  : _review.text.trim(),
+                  : capitalizeFirstLetter(_review.text.trim()),
             ),
           );
       await _recordSuggestions(items);
@@ -261,6 +265,7 @@ class _PrescriptionFormScreenState
               // Drug names stay English even when the keyboard is left
               // on Arabic: Arabic-layout keystrokes convert on the fly.
               convertArabicKeyboard: true,
+              capitalizeFirst: true,
             ),
           ),
           const SizedBox(width: 8),
@@ -271,6 +276,7 @@ class _PrescriptionFormScreenState
               scope: SuggestionScopes.drugNote,
               label: drugNoteLabel,
               maxLines: 2,
+              capitalizeFirst: true,
             ),
           ),
           if (_lines.length > 1)
@@ -345,6 +351,7 @@ class _PrescriptionFormScreenState
                   scope: SuggestionScopes.reviewAfter,
                   label: reviewAfterLabel,
                   hint: reviewAfterHint,
+                  capitalizeFirst: true,
                 ),
               ],
               if (_error != null) ...[

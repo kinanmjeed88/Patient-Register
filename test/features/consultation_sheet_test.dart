@@ -97,6 +97,33 @@ void main() {
       );
     });
 
+    test('sheet values start with a capital letter', () {
+      expect(
+        treatmentRowText(
+          const DrugItem(name: 'panadol 500', note: 'twice daily'),
+        ),
+        'Panadol 500 — Twice daily',
+      );
+      expect(
+        fieldLineText('Chief complaint', 'chest pain'),
+        'Chief complaint: Chest pain',
+      );
+      expect(
+        reviewAfterText('after 2 weeks'),
+        'Review after: After 2 weeks',
+      );
+      final fields = findingsFields(
+        MedicalRecordSummary(
+          id: 'r1',
+          visitDate: DateTime.utc(2026, 12, 20),
+          examination: 'normal chest',
+          labTests: 'cbc normal',
+        ),
+      );
+      expect(fields.first.$2, 'Normal chest');
+      expect(fields.last.$2, 'Cbc normal');
+    });
+
     test('legacy items render through displayNote', () {
       const legacy = DrugItem(
         name: 'Metformin 500mg',

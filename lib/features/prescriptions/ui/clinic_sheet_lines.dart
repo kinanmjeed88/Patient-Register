@@ -3,6 +3,7 @@
 // strings are unit-testable. The sheet is always Arabic RTL with the fixed
 // labels defined in `core/clinic_info.dart`; body text prints at 12pt.
 
+import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
@@ -48,12 +49,20 @@ String formatTemp(double? t) {
 /// The five rows of the `Examinations & Investigations` section, in sheet
 /// order. A missing value keeps its label.
 List<(String, String?)> findingsFields(MedicalRecordSummary? record) => [
-      (sheetExaminationLabel, record?.examination),
-      (sheetEcgLabel, record?.ecg),
-      (sheetEchoLabel, record?.echo),
-      (sheetCathLabel, record?.cathReport),
-      (sheetLabsLabel, record?.labTests),
+      (
+        sheetExaminationLabel,
+        _capitalizedValue(record?.examination)
+      ),
+      (sheetEcgLabel, _capitalizedValue(record?.ecg)),
+      (sheetEchoLabel, _capitalizedValue(record?.echo)),
+      (sheetCathLabel, _capitalizedValue(record?.cathReport)),
+      (sheetLabsLabel, _capitalizedValue(record?.labTests)),
     ];
+
+/// Sheet values always start with a capital letter, whatever source
+/// (form, legacy data, Echo import) wrote them.
+String? _capitalizedValue(String? value) =>
+    value == null ? null : capitalizeFirstLetter(value.trim());
 
 /// One treatment row, shown English-first with the note beside it:
 /// `Aspirin tab 100 mg — Once daily.` (legacy items merge into the note).
@@ -69,14 +78,15 @@ bool isArabicText(String s) => RegExp(r'[\u0600-\u06FF]').hasMatch(s);
 /// order (name first — em dash — note), so the pdf renders each run with
 /// its own direction instead of reversing the Arabic run.
 List<(String, bool)> treatmentRuns(DrugItem item) {
-  final note = item.displayNote;
-  final nameIsArabic = isArabicText(item.name);
+  final name = capitalizeFirstLetter(item.name.trim());
+  final note = capitalizeFirstLetter(item.displayNote.trim());
+  final nameIsArabic = isArabicText(name);
   final noteIsArabic = isArabicText(note);
 
   // When both languages are present, always print the English part first,
   // independent of which input field it was entered in.
-  if (note.isEmpty) return [(item.name, nameIsArabic)];
-  final nameRun = (item.name, nameIsArabic);
+  if (note.isEmpty) return [(name, nameIsArabic)];
+  final nameRun = (name, nameIsArabic);
   final noteRun = (note, noteIsArabic);
   final ordered = nameIsArabic && !noteIsArabic
       ? [noteRun, nameRun]
@@ -86,12 +96,12 @@ List<(String, bool)> treatmentRuns(DrugItem item) {
 
 /// `label: value` line of the record rows (empty value keeps the label).
 String fieldLineText(String label, String? value) =>
-    '$label: ${value == null ? '' : value.trim()}';
+    '$label: ${value == null ? '' : capitalizeFirstLetter(value.trim())}';
 
 /// The review line printed directly below the treatment rows, before the
 /// closing footer. The user-entered duration is retained verbatim.
 String reviewAfterText(String? value) {
-  final v = (value ?? '').trim();
+  final v = capitalizeFirstLetter((value ?? '').trim());
   return v.isEmpty ? '$sheetReviewAfterLabel:' : '$sheetReviewAfterLabel: $v';
 }
 
@@ -101,7 +111,7 @@ const String sheetReviewAfterArabicLabel = 'المراجعة بعد';
 /// Keep the Arabic label and entered duration in separate direction runs for
 /// reliable centered rendering in the PDF (including English durations).
 List<(String, bool)> reviewAfterRuns(String? value) {
-  final v = (value ?? '').trim();
+  final v = capitalizeFirstLetter((value ?? '').trim());
   return [
     ('$sheetReviewAfterArabicLabel: ', true),
     if (v.isNotEmpty) (v, isArabicText(v)),

@@ -39,7 +39,7 @@ class PatientFileScreen extends ConsumerWidget {
           return EmptyBox(text: notFound);
         }
         return DefaultTabController(
-          length: 5,
+          length: 4,
           child: Column(
             children: [
               _PatientHeader(patient: patient),
@@ -50,7 +50,6 @@ class PatientFileScreen extends ConsumerWidget {
                     Tab(text: tabFullData),
                     Tab(text: navAppointments),
                     Tab(text: tabRecords),
-                    Tab(text: vitalsTitle),
                     Tab(text: tabPrescriptions),
                   ],
                 ),
@@ -61,7 +60,6 @@ class PatientFileScreen extends ConsumerWidget {
                     _FullDataPanel(patient: patient),
                     _AppointmentsPanel(patientId: patientId),
                     _RecordsPanel(patientId: patientId),
-                    _VitalsPanel(patientId: patientId),
                     _PrescriptionsPanel(patientId: patientId),
                   ],
                 ),
@@ -234,12 +232,21 @@ class _FullDataPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Personal information contains only the user-defined fields (name and
-    // age are in the header): phone + address here.
+    // age are in the header): phone + address here. The vitals used to be
+    // a separate tab; they now live in this same scrollable page, under
+    // their own title below the personal information.
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         _row(context, phoneLabel, patient.phone),
         _row(context, addressLabel, patient.address ?? dash),
+        const SizedBox(height: 24),
+        Text(
+          vitalsTitle,
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
+        const SizedBox(height: 8),
+        _VitalsPanel(patientId: patient.id, embedded: true),
       ],
     );
   }
@@ -457,12 +464,16 @@ class _PrescriptionsPanel extends ConsumerWidget {
   }
 }
 
-/// Vitals tab (approved scope extension): the four fixed vital points with
-/// number-only entry. The values live for 24 hours and then read as zeros.
+/// Vitals section (approved scope extension): the four fixed vital points
+/// with number-only entry, shown under the personal information in the
+/// full-data page. The values live for 24 hours and then read as zeros.
+/// [embedded] drops the panel's own scrolling/padding so it can sit
+/// inside the full-data page's ListView.
 class _VitalsPanel extends ConsumerStatefulWidget {
-  const _VitalsPanel({required this.patientId});
+  const _VitalsPanel({required this.patientId, this.embedded = false});
 
   final String patientId;
+  final bool embedded;
 
   @override
   ConsumerState<_VitalsPanel> createState() => _VitalsPanelState();
@@ -542,9 +553,7 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
                   measuredAt: now.subtract(VitalsSnapshot.freshness * 2),
                 ))
             .effectiveAt(now);
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
+        final content = <Widget>[
             // The exact one-line strip of the printed sheet, left to right.
             Directionality(
               textDirection: TextDirection.ltr,
@@ -593,7 +602,17 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
               onPressed: _saving ? null : _save,
               child: Text(save),
             ),
-          ],
+        ];
+        if (widget.embedded) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: content,
+          );
+        }
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: content,
         );
       },
     );

@@ -201,6 +201,66 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('capitalizeFirst uppercases the first typed letter',
+      (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider
+              .overrideWithValue(FakeSuggestionsRepository()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SuggestionField(
+              controller: controller,
+              scope: SuggestionScopes.drugName,
+              capitalizeFirst: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'panadol 500');
+    await tester.pump();
+    expect(controller.text, 'Panadol 500');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('converted Arabic drug names are capitalized too',
+      (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider
+              .overrideWithValue(FakeSuggestionsRepository()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SuggestionField(
+              controller: controller,
+              scope: SuggestionScopes.drugName,
+              convertArabicKeyboard: true,
+              capitalizeFirst: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // 'r' and 'e' typed on an Arabic keyboard, converted then capitalized.
+    await tester.enterText(find.byType(TextFormField), 'قث');
+    await tester.pump();
+    expect(controller.text, 'Re');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   test('complete medicine fields are independently suggested by their prefix',
       () async {
     final repository = FakeSuggestionsRepository();
