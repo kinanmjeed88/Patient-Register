@@ -13,12 +13,12 @@ void main() {
       expect(convertArabicKeyboardText('شسيب', 0).text, 'asdf');
       expect(convertArabicKeyboardText('اتنمكط', 0).text, "hjkl;'");
       expect(convertArabicKeyboardText('ئءؤر', 0).text, 'zxcv');
-      expect(convertArabicKeyboardText('ىةوزظ', 0).text, 'n,m./');
+      expect(convertArabicKeyboardText('ىةوزظ', 0).text, 'nm,./');
     });
 
     test('a drug name typed on an Arabic keyboard becomes English', () {
       // Dexamethasone typed with the layout left on Arabic.
-      expect(convertArabicKeyboardText('يثءشةثفاخسىث', 12).text,
+      expect(convertArabicKeyboardText('يثءشةثفاشخسىث', 13).text,
           'dexamethasone');
       expect(convertArabicKeyboardText('١٢٣', 3).text, '123');
     });
