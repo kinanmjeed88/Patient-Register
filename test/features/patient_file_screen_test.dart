@@ -17,6 +17,7 @@ import 'package:clinic_app/features/prescriptions/providers/prescriptions_provid
 import 'package:clinic_app/features/records/data/fake_records_repository.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
+import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 
 void main() {
   final visitDate = DateTime.utc(2026, 12, 10);
@@ -43,6 +44,7 @@ void main() {
               ],
             ),
           ),
+          vitalsRepositoryProvider.overrideWithValue(_FakeVitalsRepository()),
           appointmentsRepositoryProvider.overrideWithValue(
             FakeAppointmentsRepository(
               items: [
@@ -105,6 +107,16 @@ void main() {
     expect(find.text('+9647701112223'), findsWidgets);
   });
 
+  testWidgets('vitals live inside the full-data tab under their title',
+      (tester) async {
+    await pumpFile(tester);
+
+    // No vitals tab anymore: the section sits in the first tab below the
+    // personal information, with its five number fields ready to write.
+    expect(find.text(vitalsTitle), findsOneWidget);
+    expect(find.byType(TextField), findsNWidgets(5));
+  });
+
   testWidgets('appointments tab lists the patient rows', (tester) async {
     await pumpFile(tester);
 
@@ -132,4 +144,13 @@ void main() {
 
     expect(find.text(prescriptionTitle(1)), findsOneWidget);
   });
+}
+
+/// Minimal in-memory vitals fake: no measurement stored for the patient.
+class _FakeVitalsRepository implements VitalsRepository {
+  @override
+  Future<VitalsSnapshot?> fetchForPatient(String patientId) async => null;
+
+  @override
+  Future<VitalsSnapshot> save(VitalsDraft draft) async => draft.toSnapshot();
 }

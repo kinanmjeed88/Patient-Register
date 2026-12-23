@@ -1,3 +1,15 @@
+/// Uppercases the first character of [value] (Arabic letters and other
+/// caseless characters pass through unchanged). Applied to medical-record
+/// and prescription field values so the first letter is always capital —
+/// while typing, at save time, and on the printed sheet.
+String capitalizeFirstLetter(String value) {
+  if (value.isEmpty) return value;
+  final first = String.fromCharCode(value.runes.first);
+  final upper = first.toUpperCase();
+  if (upper == first) return value;
+  return upper + value.substring(first.length);
+}
+
 /// Arabic text normalization for search (spec section 9).
 ///
 /// Mirrors the database generated column `patients.search_name` exactly:

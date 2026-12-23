@@ -1,3 +1,19 @@
+## Labs one line; capital first letters; vitals merged into full data; blank drug lines ignored (decided)
+
+- Labs renders one line tall like ECG (last explicit `maxLines: 3`
+  removed from the record form).
+- Medical-record and prescription field values always start with a
+  capital first letter: `capitalizeFirst` in `SuggestionField` while
+  typing (after Arabic-keyboard conversion), normalization at save
+  time via `capitalizeFirstLetter` in `arabic_text.dart`, and the
+  sheet builders capitalize values too (covers legacy/Echo data).
+- The vitals tab is gone: vitals are a section under the personal
+  information inside the full-data tab (embedded `_VitalsPanel`),
+  with the same values, freshness, and save flow.
+- Prescription save ignores blank drug lines and only rejects when no
+  drug remains; previously any blank line (e.g. the extra row offered
+  for the next drug) blocked saving with "add at least one drug".
+
 ## One-line record history fields; suggestion tap on press; English drug names (decided)
 
 - Chief Complaint, PSH, PMH and Examination render one line tall like

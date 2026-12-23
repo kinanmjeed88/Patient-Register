@@ -2,6 +2,21 @@ import 'package:clinic_app/core/arabic_text.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  group('capitalizeFirstLetter', () {
+    test('uppercases a leading lowercase letter', () {
+      expect(capitalizeFirstLetter('aspirin'), 'Aspirin');
+      expect(capitalizeFirstLetter('panadol 500 mg'), 'Panadol 500 mg');
+      expect(capitalizeFirstLetter('éclair'), 'Éclair');
+    });
+
+    test('leaves capitals, Arabic, digits and empty text unchanged', () {
+      expect(capitalizeFirstLetter('Aspirin'), 'Aspirin');
+      expect(capitalizeFirstLetter('مرحبا'), 'مرحبا');
+      expect(capitalizeFirstLetter('500 mg'), '500 mg');
+      expect(capitalizeFirstLetter(''), '');
+    });
+  });
+
   group('normalizeArabic (mirrors the DB search_name column)', () {
     test('alef variants collapse to plain alef', () {
       expect(normalizeArabic('أحمد'), 'احمد');

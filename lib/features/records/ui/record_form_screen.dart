@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/clinic_info.dart';
+import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
@@ -163,7 +164,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
       try {
         await ref
             .read(suggestionsRepositoryProvider)
-            .record(scope, [value.trim()]);
+            .record(scope, [capitalizeFirstLetter(value.trim())]);
       } catch (_) {
         // Dictionary upkeep is an enhancement; the record itself is saved.
       }
@@ -177,6 +178,12 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
     await keep(SuggestionScopes.echo, _echo.text);
     await keep(SuggestionScopes.cathReport, _cath.text);
     await keep(SuggestionScopes.labTests, _labs.text);
+  }
+
+  /// Trimmed field value with a capital first letter, or null when empty.
+  String? _cleanField(String text) {
+    final trimmed = text.trim();
+    return trimmed.isEmpty ? null : capitalizeFirstLetter(trimmed);
   }
 
   Future<void> _save() async {
@@ -196,18 +203,14 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               patientId: widget.patientId,
               visitDate: DateTime.utc(
                   visitDate.year, visitDate.month, visitDate.day, 12),
-              complaint:
-                  _chief.text.trim().isEmpty ? null : _chief.text.trim(),
-              pmh: _pmh.text.trim().isEmpty ? null : _pmh.text.trim(),
-              ph: _ph.text.trim().isEmpty ? null : _ph.text.trim(),
-              examination: _examination.text.trim().isEmpty
-                  ? null
-                  : _examination.text.trim(),
-              ecg: _ecg.text.trim().isEmpty ? null : _ecg.text.trim(),
-              echo: _echo.text.trim().isEmpty ? null : _echo.text.trim(),
-              cathReport:
-                  _cath.text.trim().isEmpty ? null : _cath.text.trim(),
-              labTests: _labs.text.trim().isEmpty ? null : _labs.text.trim(),
+              complaint: _cleanField(_chief.text),
+              pmh: _cleanField(_pmh.text),
+              ph: _cleanField(_ph.text),
+              examination: _cleanField(_examination.text),
+              ecg: _cleanField(_ecg.text),
+              echo: _cleanField(_echo.text),
+              cathReport: _cleanField(_cath.text),
+              labTests: _cleanField(_labs.text),
               // Legacy clinical columns are preserved as loaded.
               diagnosis: _legacy?.diagnosis,
               followUpDate: _legacy?.followUpDate,
@@ -293,18 +296,21 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _chief,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.chiefComplaint,
                 label: sheetChiefComplaintLabel,
               ),
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _pmh,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.pmh,
                 label: sheetPmhLabel,
               ),
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _ph,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.ph,
                 label: sheetPshLabel,
               ),
@@ -316,24 +322,28 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               const SizedBox(height: 8),
               SuggestionField(
                 controller: _examination,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.examination,
                 label: sheetExaminationLabel,
               ),
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _ecg,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.ecg,
                 label: sheetEcgLabel,
               ),
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _echo,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.echo,
                 label: sheetEchoLabel,
               ),
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _cath,
+                capitalizeFirst: true,
                 scope: SuggestionScopes.cathReport,
                 label: sheetCathLabel,
               ),
@@ -342,7 +352,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 controller: _labs,
                 scope: SuggestionScopes.labTests,
                 label: sheetLabsLabel,
-                maxLines: 3,
+                capitalizeFirst: true,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),

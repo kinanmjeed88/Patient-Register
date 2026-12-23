@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:clinic_app/core/arabic_keyboard.dart';
+import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
 
 /// Autocomplete text field. Suggestions are complete saved field values and
@@ -22,6 +23,7 @@ class SuggestionField extends ConsumerStatefulWidget {
     this.wordMode = false,
     this.textDirection,
     this.convertArabicKeyboard = false,
+    this.capitalizeFirst = false,
   });
 
   final TextEditingController controller;
@@ -43,6 +45,10 @@ class SuggestionField extends ConsumerStatefulWidget {
   /// Used by the prescription drug-name field so medicine names stay
   /// English even when the OS keyboard is left on Arabic.
   final bool convertArabicKeyboard;
+
+  /// Uppercase the first letter as the user types (runs after the Arabic
+  /// keyboard conversion, so converted drug names are capitalized too).
+  final bool capitalizeFirst;
 
   @override
   ConsumerState<SuggestionField> createState() => _SuggestionFieldState();
@@ -90,6 +96,26 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
     super.dispose();
   }
 
+  /// [value] with its first letter uppercased; selection offsets shift
+  /// by the expansion delta when the uppercase form is longer (ß -> SS).
+  TextEditingValue _capitalizedValue(TextEditingValue value) {
+    final capped = capitalizeFirstLetter(value.text);
+    if (capped == value.text) return value;
+    final delta = capped.length - value.text.length;
+    int mapOffset(int offset) =>
+        offset <= 0 ? 0 : (offset + delta).clamp(0, capped.length);
+    final selection = value.selection;
+    return value.copyWith(
+      text: capped,
+      selection: selection.isValid
+          ? TextSelection(
+              baseOffset: mapOffset(selection.baseOffset),
+              extentOffset: mapOffset(selection.extentOffset),
+            )
+          : TextSelection.collapsed(offset: capped.length),
+    );
+  }
+
   void _onFocusChanged() {
     if (_focus.hasFocus) {
       _blurTimer?.cancel();
@@ -121,6 +147,15 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
         _programmaticValue = converted;
         widget.controller.value = converted;
         value = converted;
+      }
+    }
+    if (widget.capitalizeFirst) {
+      final capitalized = _capitalizedValue(value);
+      if (capitalized.text != value.text) {
+        // Same reentrancy-safe pattern as the keyboard conversion above.
+        _programmaticValue = capitalized;
+        widget.controller.value = capitalized;
+        value = capitalized;
       }
     }
     _lastObservedText = value.text;
