@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:clinic_app/core/arabic_keyboard.dart';
 import 'package:clinic_app/features/suggestions/providers/suggestions_providers.dart';
 
 /// Autocomplete text field. Suggestions are complete saved field values and
@@ -20,6 +21,7 @@ class SuggestionField extends ConsumerStatefulWidget {
     this.validator,
     this.wordMode = false,
     this.textDirection,
+    this.convertArabicKeyboard = false,
   });
 
   final TextEditingController controller;
@@ -35,6 +37,12 @@ class SuggestionField extends ConsumerStatefulWidget {
 
   /// Input direction (e.g. LTR for English drug names on an RTL page).
   final TextDirection? textDirection;
+
+  /// Convert Arabic-keyboard-layout keystrokes to the English characters
+  /// on the same keys as they are typed (see `arabic_keyboard.dart`).
+  /// Used by the prescription drug-name field so medicine names stay
+  /// English even when the OS keyboard is left on Arabic.
+  final bool convertArabicKeyboard;
 
   @override
   ConsumerState<SuggestionField> createState() => _SuggestionFieldState();
@@ -96,7 +104,7 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   }
 
   void _onTextChanged() {
-    final value = widget.controller.value;
+    var value = widget.controller.value;
     if (_programmaticValue == value) {
       _programmaticValue = null;
       _lastObservedText = value.text;
@@ -104,6 +112,17 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
     }
     // Selection/cursor changes alone do not require another lookup.
     if (value.text == _lastObservedText) return;
+    if (widget.convertArabicKeyboard) {
+      final converted = convertArabicKeyboardValue(value);
+      if (converted.text != value.text) {
+        // Setting the controller re-enters this listener synchronously;
+        // the programmatic-value guard above absorbs that nested call,
+        // and the lookup below then runs on the converted text.
+        _programmaticValue = converted;
+        widget.controller.value = converted;
+        value = converted;
+      }
+    }
     _lastObservedText = value.text;
     _queryVersion++;
     final version = _queryVersion;
@@ -176,7 +195,14 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
                 for (final option in _options)
                   InkWell(
                     key: ValueKey('suggestion-${widget.scope}-$option'),
-                    onTap: () => _select(option),
+                    // Never steal focus from the field on press: a mouse
+                    // press on Windows used to blur the field, remove
+                    // this overlay (180ms timer), and lose the tap
+                    // before pointer-up fired onTap.
+                    canRequestFocus: false,
+                    // Select on press, not release, so a deliberate
+                    // mouse click always lands.
+                    onTapDown: (_) => _select(option),
                     child: Container(
                       width: double.infinity,
                       padding: const EdgeInsets.symmetric(
