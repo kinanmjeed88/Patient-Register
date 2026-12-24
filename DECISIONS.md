@@ -1,3 +1,26 @@
+## Echo Windows blank page: bundle inlined into the served page + in-page error collector (decided)
+
+- Evidence update: the on-device diagnostics banner fired with an
+  empty `#root` (document delivered, React never mounted) and no
+  forwarded console errors. The app shell renders without waiting
+  for IndexedDB, and GPU painting would have left a mounted DOM, so
+  the failure is at bundle fetch/execute time, before first render.
+- The loopback server now inlines the main JS bundle into the
+  served `index.html` as a module script (the bundle contains no
+  closing-script sequence) and relaxes the page CSP with
+  `'unsafe-inline'` for it, eliminating the subresource-fetch
+  failure class entirely. Dynamic chunks (`./web-*.js`) still load
+  over HTTP and also resolve at the root via a fallback in asset
+  loading (`assets/echo_studio/assets/`).
+- Both Echo screens inject a document-start error collector
+  (`UserScript` AT_DOCUMENT_START, supported on Windows in this
+  plugin version) capturing page errors, unhandled rejections and
+  console.error into `window.__prErrors`. The load probe now
+  reports root count, captured errors, the resource inventory
+  (name/transfer/status), user agent and secure-context flag into
+  the diagnostics banner. If the page still cannot render on the
+  device, that banner now contains the exact cause.
+
 ## Echo on Windows back in-app: embedded WebView with GPU compositing disabled (decided)
 
 - Supersedes the system-browser decision below: the user requires
