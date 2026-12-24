@@ -14,6 +14,49 @@ function reply(body: unknown, status = 200) {
   });
 }
 
+function readServiceRoleKey() {
+  // New Supabase projects expose named secret keys as JSON. Prefer that
+  // variable, while retaining compatibility with older projects.
+  const secretKeys = Deno.env.get('SUPABASE_SECRET_KEYS');
+  if (secretKeys) {
+    try {
+      const parsed = JSON.parse(secretKeys) as Record<string, unknown>;
+      const key = parsed.default;
+      if (typeof key === 'string' && key.length > 0) return key;
+    } catch {
+      // Fall through to the legacy variable if the JSON is unavailable.
+    }
+  }
+  return Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+}
+
+function isNewApiKey(key: string) {
+  return key.startsWith('sb_secret_') || key.startsWith('sb_publishable_');
+}
+
+function createAdminClient(url: string, serviceRoleKey: string) {
+  // supabase-js can fall back to sending the API key as a Bearer token.
+  // sb_secret/sb_publishable keys are not JWTs and must only be sent in
+  // `apikey`. Remove only that fallback; preserve a caller's user JWT.
+  const secureFetch: typeof fetch = (input, init) => {
+    const headers = new Headers(
+      init?.headers ?? (input instanceof Request ? input.headers : undefined),
+    );
+    if (
+      isNewApiKey(serviceRoleKey) &&
+      headers.get('Authorization') === `Bearer ${serviceRoleKey}`
+    ) {
+      headers.delete('Authorization');
+    }
+    return fetch(input, { ...init, headers });
+  };
+
+  return createClient(url, serviceRoleKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: secureFetch },
+  });
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -24,7 +67,7 @@ Deno.serve(async (request) => {
 
   try {
     const url = Deno.env.get('SUPABASE_URL');
-    const serviceRoleKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+    const serviceRoleKey = readServiceRoleKey();
     if (!url || !serviceRoleKey) {
       return reply({ ok: false, code: 'server_not_configured' }, 500);
     }
@@ -35,11 +78,9 @@ Deno.serve(async (request) => {
       return reply({ ok: false, code: 'not_signed_in' }, 401);
     }
 
-    // This client is server-only. The publishable key is never needed here,
-    // and the service-role value is read from Edge Function secrets.
-    const admin = createClient(url, serviceRoleKey, {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+    // This client is server-only. The publishable key is never needed here;
+    // secureFetch keeps new secret keys out of the Authorization header.
+    const admin = createAdminClient(url, serviceRoleKey);
 
     const {
       data: { user: caller },
