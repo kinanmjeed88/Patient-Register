@@ -383,8 +383,9 @@ jobs:
           status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            details=$(printf '%s\n' "$out" | grep -iE 'error:|fatal error|CMake Error|FAILED|undefined reference|error C[0-9]+' | tail -30 | tr '\n' ' ' | cut -c1-3500)
-            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
+            # Keep enough of the raw tail in the annotation: hosted logs are
+            # not always downloadable from a restricted development sandbox.
+            details=$(printf '%s\n' "$out" | tail -100 | tr '\n' ' ' | cut -c1-12000)
             printf '::error::Windows build: %s\n' "$details"
             exit "$status"
           fi

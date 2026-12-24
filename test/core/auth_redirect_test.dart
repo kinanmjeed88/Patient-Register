@@ -90,8 +90,9 @@ void main() {
   });
 
   test('ignores a destination-only URI and malformed query encoding', () {
-    expect(parse('clinicapp://reset-password'), isNotNull);
-    expect(parse('clinicapp://reset-password').isAuthCallback, isFalse);
+    final destination = parse('clinicapp://reset-password');
+    expect(destination, isNotNull);
+    expect(destination!.isAuthCallback, isFalse);
     expect(parse('clinicapp://reset-password?code=%ZZ'), isNull);
   });
 }
