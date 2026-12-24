@@ -109,9 +109,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('secondary@example.com'), findsOneWidget);
-    await tester.scrollUntilVisible(find.byTooltip(accountActions), 200);
+    await tester.scrollUntilVisible(find.byTooltip(accountActions).first, 200);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(accountActions));
+    await tester.tap(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text(changePasswordTitle));
     await tester.pumpAndSettle();
@@ -140,9 +140,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.byTooltip(accountActions), 200);
+    await tester.scrollUntilVisible(find.byTooltip(accountActions).first, 200);
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(accountActions));
+    await tester.tap(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
     await tester.tap(find.text(deleteSecondaryAccount));
     await tester.pumpAndSettle();
