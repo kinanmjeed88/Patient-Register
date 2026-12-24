@@ -3,8 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/shared_prefs_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
+import 'package:clinic_app/core/offline/sync_authorization.dart';
 import 'package:clinic_app/core/supabase_client.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/appointments/data/offline_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/supabase_appointments_repository.dart';
 import 'package:clinic_app/features/dashboard/data/dashboard_repository.dart';
@@ -25,6 +28,8 @@ import 'package:clinic_app/features/records/data/supabase_records_repository.dar
 import 'package:clinic_app/features/suggestions/data/offline_suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/data/supabase_suggestions_repository.dart';
+
+export 'sync_authorization.dart' show canSyncForRole;
 
 /// Local cache + pending-write queue (shared_preferences backing).
 final offlineStoreProvider = Provider<OfflineStore>(
@@ -140,6 +145,23 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     },
     autoFlushInterval: const Duration(seconds: 30),
     onStatus: (status) => ref.read(syncStatusProvider.notifier).state = status,
+    canHandle: (op) async {
+      final role = ref.read(accountRoleProvider);
+      if (!canSyncForRole(role, op)) return false;
+      if (role.isSecondary && op.kind == OfflineOpKinds.vitalsSave) {
+        final draft = VitalsDraft.fromJson(
+          Map<String, dynamic>.from(op.payload['draft'] as Map),
+        );
+        // INSERT alone prevents an overwrite, but checking first also gives
+        // the caller an immediate rejection and rolls back its optimistic
+        // cache entry instead of leaving a false measurement on screen.
+        final existing = await remoteVitals.fetchForPatient(draft.patientId);
+        if (existing != null) return false;
+        // Do not replay under a different account/role after an await.
+        return ref.read(accountRoleProvider) == role;
+      }
+      return true;
+    },
   );
   ref.onDispose(engine.dispose);
   return engine;

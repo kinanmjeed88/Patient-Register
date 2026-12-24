@@ -15,19 +15,86 @@ String get errAppointmentInPast => tr('لا يمكن الحجز في وقت ما
 String get errInvalidTransition => tr('لا يمكن تغيير الحالة بهذا الشكل', 'Invalid status change');
 String get errAppointmentClosed => tr('لا يمكن تعديل موعد منتهٍ', 'Cannot modify a closed appointment');
 String get errPhoneInvalid => tr('رقم الهاتف غير صالح', 'Invalid phone number');
+String get errPasswordMismatch => tr('كلمتا المرور غير متطابقتين', 'Passwords do not match');
+String get errPasswordTooShort => tr('كلمة المرور يجب أن تكون 6 أحرف على الأقل', 'Password must be at least 6 characters');
+String get errPasswordChanged => tr('تم تغيير كلمة المرور بنجاح', 'Password changed successfully');
+String get errPasswordSame => tr('كلمة المرور الجديدة يجب أن تختلف عن الحالية', 'The new password must differ from the current one');
+String get errReauthenticationRequired => tr('يتطلب تغيير كلمة المرور رمز إعادة تحقق. سنرسل رمزاً إلى بريدك', 'Changing your password requires a reauthentication code. We will send one to your email');
+String get errReauthenticationCodeRequired => tr('أدخل رمز إعادة التحقق من بريدك', 'Enter the reauthentication code from your email');
+String get errReauthenticationCodeSent => tr('تم إرسال رمز إعادة التحقق إلى بريدك', 'A reauthentication code was sent to your email');
+String get errReauthenticationInvalid => tr('رمز إعادة التحقق غير صالح أو منتهي. اطلب رمزاً جديداً', 'The reauthentication code is invalid or expired. Request a new one');
+String get errResetEmailSent => tr('تم إرسال رابط استعادة كلمة المرور إلى بريدك', 'Password reset link sent to your email');
+String get errAccountCreated => tr('تم إنشاء الحساب الثانوي بنجاح', 'Secondary account created successfully');
+String get errRoleUnavailable => tr('تعذّر التحقق من صلاحيات الحساب. سجّل الدخول مجدداً', 'Could not verify account permissions. Please sign in again');
+
+/// Safe, machine-readable failures returned by auth/Edge Function operations.
+/// Raw Supabase responses are never shown to the user.
+class AuthOperationException implements Exception {
+  const AuthOperationException(this.code);
+
+  final String code;
+
+  @override
+  String toString() => 'AuthOperationException($code)';
+}
 
 /// Translates any error thrown by Supabase/network layers into a safe Arabic
 /// message. Raw error text is never surfaced to the user.
 String mapErrorToArabic(Object error) {
+  if (error is AuthOperationException) {
+    switch (error.code) {
+      case 'email_exists':
+        return errAlreadyRegistered;
+      case 'invalid_email':
+        return errInvalidValue;
+      case 'weak_password':
+        return errPasswordTooShort;
+      case 'not_admin':
+        return errNoPermission;
+      case 'not_signed_in':
+        return errInvalidCredentials;
+      case 'role_unavailable':
+        return errRoleUnavailable;
+      case 'password_mismatch':
+        return errPasswordMismatch;
+      case 'password_same':
+        return errPasswordSame;
+      case 'reauthentication_required':
+        return errReauthenticationRequired;
+      case 'reauthentication_code_required':
+        return errReauthenticationCodeRequired;
+      case 'reauthentication_code_sent':
+        return errReauthenticationCodeSent;
+      case 'reauthentication_invalid':
+        return errReauthenticationInvalid;
+      default:
+        return errUnexpected;
+    }
+  }
   if (error is PostgrestException) return _fromPostgrest(error);
   if (error is AuthException) {
     // A network failure during sign-in throws AuthException too — never
     // blame the password for a connectivity or rate-limit problem.
     if (_looksLikeNetwork(error.message)) return errNoInternet;
-    if (error.message == 'Invalid login credentials') {
-      return errInvalidCredentials;
+    switch (error.code) {
+      case 'invalid_credentials':
+        return errInvalidCredentials;
+      case 'weak_password':
+        return errPasswordTooShort;
+      case 'same_password':
+        return errPasswordSame;
+      case 'reauthentication_needed':
+      case 'reauth_nonce_missing':
+        return errReauthenticationRequired;
+      case 'reauthentication_not_valid':
+      case 'otp_expired':
+        return errReauthenticationInvalid;
+      default:
+        if (error.message == 'Invalid login credentials') {
+          return errInvalidCredentials;
+        }
+        return errUnexpected;
     }
-    return errUnexpected;
   }
   if (_looksLikeNetwork(error.toString())) return errNoInternet;
   return errUnexpected;
@@ -53,6 +120,8 @@ String _fromPostgrest(PostgrestException error) {
           return errInvalidTransition;
         case 'appointment_closed':
           return errAppointmentClosed;
+        case 'account_permission_denied':
+          return errNoPermission;
         default:
           return errUnexpected;
       }

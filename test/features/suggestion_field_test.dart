@@ -317,39 +317,42 @@ void main() {
   testWidgets('convertToArabicKeyboard converts English keys on Windows',
       (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-    addTearDown(() => debugDefaultTargetPlatformOverride = null);
-    final controller = TextEditingController();
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          suggestionsRepositoryProvider
-              .overrideWithValue(FakeSuggestionsRepository()),
-        ],
-        child: MaterialApp(
-          home: Scaffold(
-            body: SuggestionField(
-              controller: controller,
-              scope: SuggestionScopes.drugNote,
-              convertToArabicKeyboard: true,
+    try {
+      final controller = TextEditingController();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            suggestionsRepositoryProvider
+                .overrideWithValue(FakeSuggestionsRepository()),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: SuggestionField(
+                controller: controller,
+                scope: SuggestionScopes.drugNote,
+                convertToArabicKeyboard: true,
+              ),
             ),
           ),
         ),
-      ),
-    );
+      );
 
-    // Notes are Arabic: f (ب) + b (لا) typed while the layout is
-    // English must land as Arabic on Windows.
-    await tester.enterText(find.byType(TextFormField), 'fb');
-    await tester.pump();
-    expect(controller.text, 'بلا');
+      // Notes are Arabic: f (ب) + b (لا) typed while the layout is
+      // English must land as Arabic on Windows.
+      await tester.enterText(find.byType(TextFormField), 'fb');
+      await tester.pump();
+      expect(controller.text, 'بلا');
 
-    // Already-Arabic text passes through untouched.
-    await tester.enterText(find.byType(TextFormField), 'بعد');
-    await tester.pump();
-    expect(controller.text, 'بعد');
+      // Already-Arabic text passes through untouched.
+      await tester.enterText(find.byType(TextFormField), 'بعد');
+      await tester.pump();
+      expect(controller.text, 'بعد');
 
-    await tester.pumpWidget(const SizedBox.shrink());
-    controller.dispose();
+      await tester.pumpWidget(const SizedBox.shrink());
+      controller.dispose();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
   });
 
   testWidgets('convertToArabicKeyboard is inert off Windows', (tester) async {

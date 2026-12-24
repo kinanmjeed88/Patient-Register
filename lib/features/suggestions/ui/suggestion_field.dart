@@ -27,6 +27,7 @@ class SuggestionField extends ConsumerStatefulWidget {
     this.convertArabicKeyboard = false,
     this.convertToArabicKeyboard = false,
     this.capitalizeFirst = false,
+    this.readOnly = false,
   });
 
   final TextEditingController controller;
@@ -60,6 +61,9 @@ class SuggestionField extends ConsumerStatefulWidget {
   /// Uppercase the first letter as the user types (runs after the Arabic
   /// keyboard conversion, so converted drug names are capitalized too).
   final bool capitalizeFirst;
+
+  /// Display the stored value without allowing edits or suggestion selection.
+  final bool readOnly;
 
   @override
   ConsumerState<SuggestionField> createState() => _SuggestionFieldState();
@@ -145,6 +149,7 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   }
 
   void _onTextChanged() {
+    if (widget.readOnly) return;
     var value = widget.controller.value;
     if (_programmaticValue == value) {
       _programmaticValue = null;
@@ -164,8 +169,12 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
         value = converted;
       }
     }
-    if (widget.convertToArabicKeyboard &&
-        defaultTargetPlatform == TargetPlatform.windows) {
+    // Honor an explicit test/debug platform override as well as the host
+    // platform. This keeps Windows-only keyboard behavior testable on CI,
+    // including Flutter versions with a separate platform abstraction.
+    final platform =
+        debugDefaultTargetPlatformOverride ?? defaultTargetPlatform;
+    if (widget.convertToArabicKeyboard && platform == TargetPlatform.windows) {
       final converted = convertEnglishKeyboardValue(value);
       if (converted.text != value.text) {
         // Same reentrancy-safe pattern as the conversion above.
@@ -319,6 +328,7 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   }
 
   void _select(String option) {
+    if (widget.readOnly) return;
     final currentText = widget.controller.text;
     final nextText = widget.wordMode
         ? '${currentText.substring(0, currentText.lastIndexOf(RegExp(r'\s')) + 1)}$option '
@@ -402,6 +412,7 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
       child: TextFormField(
         controller: widget.controller,
         focusNode: _focus,
+        readOnly: widget.readOnly,
         maxLines: widget.maxLines,
         keyboardType: widget.keyboardType,
         validator: widget.validator,

@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:clinic_app/app/clinic_shell.dart';
 import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 void main() {
   group('adaptive layout (Windows/desktop polish 2026-12-20)', () {
@@ -63,6 +65,11 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
+          ],
           child: MaterialApp(
             home: ClinicShell(
               location: '/',
@@ -83,6 +90,11 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
+          ],
           child: MaterialApp(
             home: ClinicShell(
               location: '/',
@@ -131,6 +143,11 @@ void main() {
       var tapped = false;
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
+          ],
           child: MaterialApp(
             home: ClinicShell(
               location: '/patients',
@@ -181,6 +198,11 @@ void main() {
 
       await tester.pumpWidget(
         ProviderScope(
+          overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
+          ],
           child: MaterialApp.router(routerConfig: router),
         ),
       );

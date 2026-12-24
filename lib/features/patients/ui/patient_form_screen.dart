@@ -8,6 +8,8 @@ import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/phone.dart';
 import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -142,6 +144,11 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
 
   Future<void> _save() async {
     setState(() => _error = null);
+    final role = ref.read(accountRoleProvider);
+    if (!role.canCreatePatients || (_isEdit && !role.isAdmin)) {
+      setState(() => _error = errNoPermission);
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final phone = normalizePhone(_phone.text);
@@ -227,6 +234,9 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   Widget build(BuildContext context) {
     if (_seeding) {
       return const SectionLoading();
+    }
+    if (_isEdit && !ref.watch(accountRoleProvider).isAdmin) {
+      return Center(child: Text(errNoPermission));
     }
 
     // Bounded-height scrollable: a shrinkWrap list inside Center cannot

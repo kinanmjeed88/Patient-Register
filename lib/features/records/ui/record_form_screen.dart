@@ -8,6 +8,8 @@ import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
@@ -187,6 +189,10 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
   }
 
   Future<void> _save() async {
+    if (!ref.read(accountRoleProvider).isAdmin) {
+      setState(() => _error = errNoPermission);
+      return;
+    }
     setState(() => _error = null);
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final visitDate = _visitDate;
@@ -234,6 +240,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
   }
 
   Future<void> _delete() async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -265,8 +272,12 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final readOnly = !ref.watch(accountRoleProvider).isAdmin;
     if (_seeding) {
       return const SectionLoading();
+    }
+    if (readOnly && !_isEdit) {
+      return Center(child: Text(errNoPermission));
     }
 
     return Center(
@@ -279,7 +290,11 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
             shrinkWrap: true,
             children: [
               Text(
-                _isEdit ? recordEditTitle : recordNewTitle,
+                readOnly
+                    ? recordViewTitle
+                    : _isEdit
+                        ? recordEditTitle
+                        : recordNewTitle,
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 16),
@@ -290,7 +305,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                   labelText: visitDateLabel,
                   suffixIcon: const Icon(Icons.event),
                 ),
-                onTap: _pickDate,
+                onTap: readOnly ? null : _pickDate,
                 validator: (_) => _visitDate == null ? dateTimeRequired : null,
               ),
               const SizedBox(height: 12),
@@ -300,6 +315,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.chiefComplaint,
                 label: sheetChiefComplaintLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -308,6 +324,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.pmh,
                 label: sheetPmhLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -316,6 +333,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.ph,
                 label: sheetPshLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               Text(
@@ -329,6 +347,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.examination,
                 label: sheetExaminationLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -337,6 +356,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.ecg,
                 label: sheetEcgLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -345,6 +365,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.echo,
                 label: sheetEchoLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -353,6 +374,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.cathReport,
                 label: sheetCathLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -360,6 +382,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 scope: SuggestionScopes.labTests,
                 label: sheetLabsLabel,
                 convertArabicKeyboard: true,
+                readOnly: readOnly,
                 capitalizeFirst: true,
               ),
               if (_error != null) ...[
@@ -370,11 +393,12 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 ),
               ],
               const SizedBox(height: 20),
-              FilledButton(
-                onPressed: _saving ? null : _save,
-                child: Text(save),
-              ),
-              if (_isEdit) ...[
+              if (!readOnly)
+                FilledButton(
+                  onPressed: _saving ? null : _save,
+                  child: Text(save),
+                ),
+              if (_isEdit && !readOnly) ...[
                 const SizedBox(height: 8),
                 OutlinedButton(
                   onPressed: _saving ? null : _delete,
@@ -384,7 +408,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
               const SizedBox(height: 8),
               TextButton(
                 onPressed: () => context.pop(),
-                child: Text(cancel),
+                child: Text(readOnly ? back : cancel),
               ),
             ],
           ),

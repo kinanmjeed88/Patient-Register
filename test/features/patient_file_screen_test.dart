@@ -7,6 +7,8 @@ import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/data/fake_patients_repository.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -32,6 +34,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authUiStateProvider.overrideWithValue(
+            const AuthState(isSignedIn: true, role: AccountRole.admin),
+          ),
           patientsRepositoryProvider.overrideWithValue(
             FakePatientsRepository(
               records: const [

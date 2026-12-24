@@ -6,11 +6,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/settings.dart';
 import 'package:clinic_app/core/sheet_image_picker.dart';
 import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 /// Navigation host (spec section 8): NavigationBar on phones,
@@ -28,6 +30,11 @@ class ClinicShell extends ConsumerWidget {
     return 0;
   }
 
+  int _selectedIndexFor(AccountRole role) {
+    final index = _selectedIndex;
+    return !role.isAdmin && index == 3 ? 0 : index;
+  }
+
   /// Echo Studio routes host the embedded studio WebView. Their Scaffold
   /// must not resize for the on-screen keyboard: resizing shrank the
   /// WebView (and with it the whole report sheet) to a tiny thumbnail
@@ -36,6 +43,18 @@ class ClinicShell extends ConsumerWidget {
   /// Every other screen keeps the default resizing behaviour.
   bool get _isEchoRoute =>
       location.contains('echo-studio') || location.contains('import-echo');
+
+  /// Routes which mutate or manage data are unavailable to the secondary
+  /// role. Record/prescription detail routes remain available in read-only
+  /// mode; their edit counterparts end in `/edit` and are blocked here.
+  bool get _requiresAdminRoute {
+    if (location == '/accounts') return true;
+    if (_isEchoRoute) return true;
+    if (location.endsWith('/edit')) return true;
+    if (location.contains('/records/new')) return true;
+    if (location.contains('/prescriptions/new')) return true;
+    return false;
+  }
 
   void _go(BuildContext context, int index) {
     if (index == 0) {
@@ -74,6 +93,9 @@ class ClinicShell extends ConsumerWidget {
 
   /// Settings sheet: theme mode (light / dark / system) and UI language.
   Future<void> _openSettings(BuildContext context, WidgetRef ref) {
+    if (!ref.read(accountRoleProvider).isAdmin) {
+      return Future<void>.value();
+    }
     return showModalBottomSheet<void>(
       context: context,
       // No swipe-to-dismiss: diagonal mouse drags on the sheet-image
@@ -363,6 +385,33 @@ class ClinicShell extends ConsumerWidget {
     final wide = MediaQuery.sizeOf(context).width >= 840;
     final router = GoRouter.maybeOf(context);
     final canPopRoute = router?.canPop() ?? location != '/';
+    final authState = ref.watch(authUiStateProvider);
+    final role = authState.role;
+    final isAdmin = role.isAdmin;
+    final roleLoading = authState.roleLoading;
+    final roleUnavailable = !roleLoading && role == AccountRole.unknown;
+    final restrictedRoute = _requiresAdminRoute && !isAdmin;
+    final content = roleLoading
+        ? const SectionLoading()
+        : roleUnavailable
+            ? Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(errRoleUnavailable, textAlign: TextAlign.center),
+                      TextButton(
+                        onPressed: () => ref.read(refreshAuthStateProvider),
+                        child: Text(retry),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            : restrictedRoute
+                ? Center(child: Text(errNoPermission))
+                : child;
 
     final canReturnToPreviousPage = location != '/';
     final appBar = AppBar(
@@ -386,10 +435,22 @@ class ClinicShell extends ConsumerWidget {
           : null,
       title: Text(appTitle),
       actions: [
+        if (isAdmin) ...[
+          IconButton(
+            icon: const Icon(Icons.settings),
+            tooltip: settingsTitle,
+            onPressed: () => _openSettings(context, ref),
+          ),
+          IconButton(
+            icon: const Icon(Icons.manage_accounts_outlined),
+            tooltip: accountsTitle,
+            onPressed: () => context.push('/accounts'),
+          ),
+        ],
         IconButton(
-          icon: const Icon(Icons.settings),
-          tooltip: settingsTitle,
-          onPressed: () => _openSettings(context, ref),
+          icon: const Icon(Icons.lock_outline),
+          tooltip: changePasswordTitle,
+          onPressed: () => context.push('/change-password'),
         ),
         IconButton(
           icon: const Icon(Icons.logout),
@@ -414,7 +475,7 @@ class ClinicShell extends ConsumerWidget {
         body: Row(
           children: [
             NavigationRail(
-              selectedIndex: _selectedIndex,
+              selectedIndex: _selectedIndexFor(role),
               onDestinationSelected: (i) => _go(context, i),
               labelType: NavigationRailLabelType.all,
               destinations: [
@@ -433,15 +494,16 @@ class ClinicShell extends ConsumerWidget {
                   selectedIcon: Icon(Icons.event),
                   label: Text(navAppointments),
                 ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.monitor_heart_outlined),
-                  selectedIcon: Icon(Icons.monitor_heart),
-                  label: Text(navEcho),
-                ),
+                if (isAdmin)
+                  NavigationRailDestination(
+                    icon: Icon(Icons.monitor_heart_outlined),
+                    selectedIcon: Icon(Icons.monitor_heart),
+                    label: Text(navEcho),
+                  ),
               ],
             ),
             const VerticalDivider(width: 1),
-            Expanded(child: CenteredContent(child: child)),
+            Expanded(child: CenteredContent(child: content)),
           ],
         ),
         ),
@@ -459,9 +521,9 @@ class ClinicShell extends ConsumerWidget {
       // No floating Echo button here: the bottom bar already carries the
       // Echo destination, and a shell-level FAB would float over the FAB
       // of the screen inside (add patient / add appointment).
-      body: CenteredContent(child: child),
+      body: CenteredContent(child: content),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: _selectedIndexFor(role),
         onDestinationSelected: (i) => _go(context, i),
         destinations: [
           NavigationDestination(
@@ -479,11 +541,12 @@ class ClinicShell extends ConsumerWidget {
             selectedIcon: Icon(Icons.event),
             label: navAppointments,
           ),
-          NavigationDestination(
-            icon: Icon(Icons.monitor_heart_outlined),
-            selectedIcon: Icon(Icons.monitor_heart),
-            label: navEcho,
-          ),
+          if (isAdmin)
+            NavigationDestination(
+              icon: Icon(Icons.monitor_heart_outlined),
+              selectedIcon: Icon(Icons.monitor_heart),
+              label: navEcho,
+            ),
         ],
       ),
       ),

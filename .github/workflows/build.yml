@@ -40,6 +40,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.9
           cache: true
 
       - name: Set up JDK 17
@@ -50,6 +51,9 @@ jobs:
 
       - name: Generate android platform scaffold
         run: flutter create --org com.clinic --project-name clinic_app --platforms=android .
+
+      - name: Register Supabase auth deep link
+        run: python3 tool/configure_auth_deep_links.py --android-root android
 
       # Replace the template's default Flutter icon before anything builds:
       # launcher icons (legacy PNGs + adaptive icon) live in the repo under
@@ -314,6 +318,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.47.9
           cache: true
 
       - name: Enable windows desktop
@@ -323,6 +328,12 @@ jobs:
       - name: Generate windows platform scaffold
         shell: bash
         run: flutter create --org com.clinic --project-name clinic_app --platforms=windows .
+
+      - name: Register Supabase auth deep link on Windows
+        shell: bash
+        run: |
+          if command -v python >/dev/null 2>&1; then PY=python; else PY="py -3"; fi
+          $PY tool/configure_auth_deep_links.py --windows-root windows
 
       # windows/ is regenerated every build, so install the clinic icon over
       # the template's app_icon.ico; Runner.rc already references that path,
@@ -372,8 +383,9 @@ jobs:
           status=$?
           printf '%s\n' "$out"
           if [ "$status" -ne 0 ]; then
-            details=$(printf '%s\n' "$out" | grep -iE 'error:|fatal error|CMake Error|FAILED|undefined reference|error C[0-9]+' | tail -30 | tr '\n' ' ' | cut -c1-3500)
-            if [ -z "$details" ]; then details=$(printf '%s\n' "$out" | tail -30 | tr '\n' ' ' | cut -c1-3500); fi
+            # Keep enough of the raw tail in the annotation: hosted logs are
+            # not always downloadable from a restricted development sandbox.
+            details=$(printf '%s\n' "$out" | tail -100 | tr '\n' ' ' | cut -c1-12000)
             printf '::error::Windows build: %s\n' "$details"
             exit "$status"
           fi
@@ -385,9 +397,23 @@ jobs:
       - name: Build Windows installer (Inno Setup)
         shell: bash
         run: |
+          set +e
           ISCC="/c/Program Files (x86)/Inno Setup 6/ISCC.exe"
           [ -f "$ISCC" ] || ISCC="/c/Program Files/Inno Setup 6/ISCC.exe"
-          "$ISCC" packaging/windows_setup.iss
+          if [ ! -f "$ISCC" ]; then ISCC="$(command -v ISCC.exe 2>/dev/null)"; fi
+          if [ -z "$ISCC" ] || [ ! -f "$ISCC" ]; then
+            echo '::error::Inno Setup ISCC.exe was not found on the Windows runner'
+            exit 1
+          fi
+          echo "Using Inno Setup compiler: $ISCC"
+          out=$("$ISCC" packaging/windows_setup.iss 2>&1)
+          status=$?
+          printf '%s\n' "$out"
+          if [ "$status" -ne 0 ]; then
+            details=$(printf '%s\n' "$out" | tail -80 | tr '\n' ' ' | cut -c1-12000)
+            printf '::error::Windows installer: %s\n' "$details"
+            exit "$status"
+          fi
           ls -la dist/
 
       - name: Verify app icon in installer

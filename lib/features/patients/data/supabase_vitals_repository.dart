@@ -1,5 +1,8 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:clinic_app/core/errors.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/data/supabase_auth_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 
 /// Supabase implementation of [VitalsRepository] (one row per patient,
@@ -34,9 +37,21 @@ class SupabaseVitalsRepository implements VitalsRepository {
       'spo2': draft.spo2,
       'temperature': draft.temperature,
     };
-    await _db
-        .from('patient_vitals')
-        .upsert(row, onConflict: 'patient_id');
+    final role = await SupabaseAuthRepository(_db).getCurrentRole();
+    if (role.isAdmin) {
+      await _db
+          .from('patient_vitals')
+          .upsert(row, onConflict: 'patient_id');
+    } else if (role.isSecondary) {
+      // INSERT is the final database boundary too, but checking first avoids
+      // turning an attempted overwrite into a misleading constraint error.
+      if (await fetchForPatient(draft.patientId) != null) {
+        throw const AuthOperationException('not_admin');
+      }
+      await _db.from('patient_vitals').insert(row);
+    } else {
+      throw const AuthOperationException('role_unavailable');
+    }
     return draft.toSnapshot();
   }
 }

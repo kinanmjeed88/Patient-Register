@@ -9,6 +9,8 @@ import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -26,6 +28,7 @@ class PatientFileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canManage = ref.watch(accountRoleProvider).isAdmin;
     final patientAsync = ref.watch(patientDetailsProvider(patientId));
 
     return patientAsync.when(
@@ -42,7 +45,7 @@ class PatientFileScreen extends ConsumerWidget {
           length: 4,
           child: Column(
             children: [
-              _PatientHeader(patient: patient),
+              _PatientHeader(patient: patient, canManage: canManage),
               Material(
                 child: TabBar(
                   isScrollable: true,
@@ -59,8 +62,11 @@ class PatientFileScreen extends ConsumerWidget {
                   children: [
                     _FullDataPanel(patient: patient),
                     _AppointmentsPanel(patientId: patientId),
-                    _RecordsPanel(patientId: patientId),
-                    _PrescriptionsPanel(patientId: patientId),
+                    _RecordsPanel(patientId: patientId, canManage: canManage),
+                    _PrescriptionsPanel(
+                      patientId: patientId,
+                      canManage: canManage,
+                    ),
                   ],
                 ),
               ),
@@ -73,13 +79,15 @@ class PatientFileScreen extends ConsumerWidget {
 }
 
 class _PatientHeader extends ConsumerWidget {
-  const _PatientHeader({required this.patient});
+  const _PatientHeader({required this.patient, this.canManage = false});
 
   final PatientDetails patient;
+  final bool canManage;
 
   /// Hard delete (approved scope extension). FKs reject when the patient has
   /// appointments or medical records -> errHasRelatedData.
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -112,6 +120,7 @@ class _PatientHeader extends ConsumerWidget {
   }
 
   Future<void> _toggleActive(BuildContext context, WidgetRef ref) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final active = patient.isActive;
     final confirmed = await showDialog<bool>(
       context: context,
@@ -175,21 +184,23 @@ class _PatientHeader extends ConsumerWidget {
                   ],
                 ),
               ),
-              IconButton(
-                tooltip: editPatient,
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () =>
-                    context.push('/patients/${patient.id}/edit'),
-              ),
-              IconButton(
-                tooltip: deletePatient,
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _delete(context, ref),
-              ),
-              FilledButton.tonal(
-                onPressed: () => _toggleActive(context, ref),
-                child: Text(patient.isActive ? disableAction : enableAction),
-              ),
+              if (canManage) ...[
+                IconButton(
+                  tooltip: editPatient,
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () =>
+                      context.push('/patients/${patient.id}/edit'),
+                ),
+                IconButton(
+                  tooltip: deletePatient,
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _delete(context, ref),
+                ),
+                FilledButton.tonal(
+                  onPressed: () => _toggleActive(context, ref),
+                  child: Text(patient.isActive ? disableAction : enableAction),
+                ),
+              ],
             ],
           ),
           const SizedBox(height: 8),
@@ -290,15 +301,17 @@ class _AppointmentsPanel extends ConsumerWidget {
 }
 
 class _RecordsPanel extends ConsumerWidget {
-  const _RecordsPanel({required this.patientId});
+  const _RecordsPanel({required this.patientId, this.canManage = false});
 
   final String patientId;
+  final bool canManage;
 
   Future<void> _confirmDelete(
     BuildContext context,
     WidgetRef ref,
     MedicalRecordSummary record,
   ) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -332,30 +345,32 @@ class _RecordsPanel extends ConsumerWidget {
     final async = ref.watch(patientRecordsProvider(patientId));
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.tonalIcon(
-              onPressed: () =>
-                  context.push('/patients/$patientId/records/new'),
-              icon: const Icon(Icons.add),
-              label: Text(addRecord),
+        if (canManage) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () =>
+                    context.push('/patients/$patientId/records/new'),
+                icon: const Icon(Icons.add),
+                label: Text(addRecord),
+              ),
             ),
           ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: () =>
-                  context.push('/patients/$patientId/echo-studio'),
-              icon: const Icon(Icons.monitor_heart_outlined),
-              label: Text(echoEmbeddedSection),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                onPressed: () =>
+                    context.push('/patients/$patientId/echo-studio'),
+                icon: const Icon(Icons.monitor_heart_outlined),
+                label: Text(echoEmbeddedSection),
+              ),
             ),
           ),
-        ),
+        ],
         Expanded(
           child: async.when(
             loading: () => const SectionLoading(),
@@ -380,11 +395,13 @@ class _RecordsPanel extends ConsumerWidget {
                             '$sheetEchoLabel: ${r.echo}',
                         ].join('\n'),
                       ),
-                      trailing: IconButton(
-                        tooltip: deleteRecord,
-                        icon: const Icon(Icons.delete_outline),
-                        onPressed: () => _confirmDelete(context, ref, r),
-                      ),
+                      trailing: canManage
+                          ? IconButton(
+                              tooltip: deleteRecord,
+                              icon: const Icon(Icons.delete_outline),
+                              onPressed: () => _confirmDelete(context, ref, r),
+                            )
+                          : null,
                       onTap: () => context.push(
                         '/patients/$patientId/records/${r.id}',
                         extra: r,
@@ -401,27 +418,29 @@ class _RecordsPanel extends ConsumerWidget {
 }
 
 class _PrescriptionsPanel extends ConsumerWidget {
-  const _PrescriptionsPanel({required this.patientId});
+  const _PrescriptionsPanel({required this.patientId, this.canManage = false});
 
   final String patientId;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final async = ref.watch(patientPrescriptionsProvider(patientId));
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: SizedBox(
-            width: double.infinity,
-            child: FilledButton.tonalIcon(
-              onPressed: () =>
-                  context.push('/patients/$patientId/prescriptions/new'),
-              icon: const Icon(Icons.add),
-              label: Text(addPrescription),
+        if (canManage)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.tonalIcon(
+                onPressed: () =>
+                    context.push('/patients/$patientId/prescriptions/new'),
+                icon: const Icon(Icons.add),
+                label: Text(addPrescription),
+              ),
             ),
           ),
-        ),
         Expanded(
           child: async.when(
             loading: () => const SectionLoading(),
@@ -512,6 +531,16 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
   }
 
   Future<void> _save() async {
+    final role = ref.read(accountRoleProvider);
+    final existing =
+        ref.read(patientVitalsProvider(widget.patientId)).valueOrNull;
+    if (!role.canCreateVitals || (role.isSecondary && existing != null)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(errNoPermission)));
+      }
+      return;
+    }
     setState(() => _saving = true);
     try {
       await ref.read(vitalsRepositoryProvider).save(VitalsDraft(
@@ -545,6 +574,10 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
             ref.invalidate(patientVitalsProvider(widget.patientId)),
       ),
       data: (row) {
+        final role = ref.watch(accountRoleProvider);
+        // A secondary user may create the first measurement, but an existing
+        // measurement is read-only: updating it would be an edit.
+        final canSave = role.isAdmin || (role.isSecondary && row == null);
         _seedFrom(row);
         final now = DateTime.now().toUtc();
         final effective = (row ??
@@ -576,32 +609,38 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
               trailing: sheetBpUnit,
               fields: [_sys, _dia],
               divider: '/',
+              readOnly: !canSave,
             ),
             VitalNumberRow(
               label: '$sheetPrLabel ($sheetPrUnit)',
               trailing: sheetPrUnit,
               fields: [_pr],
+              readOnly: !canSave,
             ),
             VitalNumberRow(
               label: '$sheetSpo2Label ($sheetSpo2Unit)',
               trailing: sheetSpo2Unit,
               fields: [_spo2],
+              readOnly: !canSave,
             ),
             VitalNumberRow(
               label: '$sheetTempLabel ($sheetTempUnit)',
               trailing: sheetTempUnit,
               fields: [_temp],
+              readOnly: !canSave,
             ),
             const SizedBox(height: 8),
             Text(
-              vitalsNumbersHint,
+              canSave ? vitalsNumbersHint : readOnlyLabel,
               style: Theme.of(context).textTheme.bodySmall,
             ),
-            const SizedBox(height: 16),
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(save),
-            ),
+            if (canSave) ...[
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: _saving ? null : _save,
+                child: Text(save),
+              ),
+            ],
         ];
         if (widget.embedded) {
           return Column(

@@ -9,6 +9,8 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
@@ -99,6 +101,12 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
 
   Future<void> _save() async {
     setState(() => _error = null);
+    final role = ref.read(accountRoleProvider);
+    if (!role.canCreateAppointments ||
+        (widget.existing != null && !role.isAdmin)) {
+      setState(() => _error = errNoPermission);
+      return;
+    }
 
     if (_patient == null) {
       setState(() => _error = patientRequired);
@@ -168,6 +176,10 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final role = ref.watch(accountRoleProvider);
+    if (widget.existing != null && !role.isAdmin) {
+      return Center(child: Text(errNoPermission));
+    }
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),

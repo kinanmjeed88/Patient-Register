@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/dashboard/data/dashboard_repository.dart';
 import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
@@ -19,6 +21,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authUiStateProvider.overrideWithValue(
+            const AuthState(isSignedIn: true, role: AccountRole.admin),
+          ),
           autoCloseOverdueProvider.overrideWith((ref) async {}),
           dashboardStatsProvider.overrideWith(
             (ref) async => const DashboardStats(
@@ -98,6 +103,9 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          authUiStateProvider.overrideWithValue(
+            const AuthState(isSignedIn: true, role: AccountRole.admin),
+          ),
           autoCloseOverdueProvider.overrideWith((ref) async {}),
           dashboardStatsProvider.overrideWith(
             (ref) async => const DashboardStats(

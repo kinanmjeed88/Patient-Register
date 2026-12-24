@@ -6,6 +6,8 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import '../../../core/errors.dart';
 import '../../../core/layout.dart';
 import '../../../core/offline/offline_providers.dart';
@@ -27,12 +29,19 @@ class DashboardScreen extends ConsumerStatefulWidget {
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   Timer? _debounce;
   String _query = '';
+  bool _autoCloseRequested = false;
 
   @override
   void initState() {
     super.initState();
-    // Best-effort system roll: yesterday's unhandled appointments become
-    // no_show, then today's list refreshes (approved scope extension).
+    if (ref.read(accountRoleProvider).isAdmin) _requestAutoClose();
+  }
+
+  void _requestAutoClose() {
+    if (_autoCloseRequested) return;
+    _autoCloseRequested = true;
+    // Only the admin may change appointment statuses. The secondary role is
+    // read-only for this system maintenance operation.
     Future.microtask(() async {
       await ref.read(autoCloseOverdueProvider.future);
       if (!mounted) return;
@@ -62,6 +71,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _acknowledge(TodayAppointment appointment) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     try {
       await ref
           .read(dashboardRepositoryProvider)
@@ -75,6 +85,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _acknowledgeAll() async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     try {
       await ref.read(dashboardRepositoryProvider).acknowledgeAllReminders();
       ref.invalidate(todayAppointmentsProvider);
@@ -143,6 +154,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final role = ref.watch(accountRoleProvider);
+    final isAdmin = role.isAdmin;
+    ref.listen(accountRoleProvider, (previous, next) {
+      if (next.isAdmin && previous?.isAdmin != true) _requestAutoClose();
+    });
     final statsAsync = ref.watch(dashboardStatsProvider);
     final todayAsync = ref.watch(todayAppointmentsProvider);
 
@@ -164,7 +180,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 16),
           const _AppointmentStatusSection(),
           const SizedBox(height: 16),
-          if (pendingCount > 0) ...[
+          if (isAdmin && pendingCount > 0) ...[
             _ReminderBanner(
               count: pendingCount,
               onConfirmAll: _acknowledgeAll,
@@ -185,7 +201,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             async: todayAsync,
             onRetry: () => ref.invalidate(todayAppointmentsProvider),
             onTap: (a) => context.go('/patients/${a.patientId}'),
-            onAcknowledge: _acknowledge,
+            onAcknowledge: isAdmin ? _acknowledge : null,
           ),
           const SizedBox(height: 16),
           TextField(
@@ -331,13 +347,13 @@ class _TodayList extends StatelessWidget {
     required this.async,
     required this.onRetry,
     required this.onTap,
-    required this.onAcknowledge,
+    this.onAcknowledge,
   });
 
   final AsyncValue<List<TodayAppointment>> async;
   final VoidCallback onRetry;
   final ValueChanged<TodayAppointment> onTap;
-  final ValueChanged<TodayAppointment> onAcknowledge;
+  final ValueChanged<TodayAppointment>? onAcknowledge;
 
   @override
   Widget build(BuildContext context) {
@@ -365,12 +381,12 @@ class _TodayList extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(statusLabel(a.status)),
-                    if (!a.reminderAcknowledged) ...[
+                    if (onAcknowledge != null && !a.reminderAcknowledged) ...[
                       const SizedBox(width: 4),
                       IconButton(
                         tooltip: confirmReminder,
                         icon: const Icon(Icons.notifications_active_outlined),
-                        onPressed: () => onAcknowledge(a),
+                        onPressed: () => onAcknowledge!(a),
                       ),
                     ],
                   ],
