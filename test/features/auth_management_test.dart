@@ -108,14 +108,9 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(
-      find.text('secondary@example.com'),
-      findsOneWidget,
-      reason: 'fake role=${fake.role} signedIn=${fake.signedIn} '
-          'accounts=${fake.secondaryAccounts.length} texts=${tester
-              .widgetList<Text>(find.byType(Text))
-              .map((text) => text.data)}\n',
-    );
+    expect(find.text('secondary@example.com'), findsOneWidget);
+    await tester.scrollUntilVisible(find.byTooltip(accountActions), 200);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(accountActions));
     await tester.pumpAndSettle();
     await tester.tap(find.text(changePasswordTitle));
@@ -145,6 +140,8 @@ void main() {
     );
     await tester.pumpAndSettle();
 
+    await tester.scrollUntilVisible(find.byTooltip(accountActions), 200);
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(accountActions));
     await tester.pumpAndSettle();
     await tester.tap(find.text(deleteSecondaryAccount));

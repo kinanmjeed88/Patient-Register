@@ -221,9 +221,6 @@ class _SecondaryAccountsPanelState
   }
 
   Future<void> reload() async {
-    debugPrint(
-      'DEBUG reload role=${ref.read(accountRoleProvider)} mounted=$mounted',
-    );
     if (!mounted || !ref.read(accountRoleProvider).canManageAccounts) return;
     setState(() {
       _loading = true;
@@ -233,14 +230,12 @@ class _SecondaryAccountsPanelState
       final accounts =
           await ref.read(authRepositoryProvider).listSecondaryAccounts();
       if (!mounted) return;
-      debugPrint('DEBUG loaded accounts=${accounts.length}');
       setState(() {
         _accounts = accounts;
         _loading = false;
       });
     } catch (error) {
       if (!mounted) return;
-      debugPrint('DEBUG load error=$error');
       setState(() {
         _loading = false;
         _error = mapErrorToArabic(error);
