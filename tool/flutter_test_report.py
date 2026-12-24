@@ -19,6 +19,7 @@ def main(path: Path) -> int:
     test_groups: dict[object, list[object]] = {}
     errors: list[dict] = []
     failed_results: dict[object, str] = {}
+    messages: dict[object, list[str]] = {}
     plain_lines: list[str] = []
 
     for raw in raw_lines:
@@ -39,6 +40,10 @@ def main(path: Path) -> int:
             test_id = test.get("id", event.get("testID"))
             names[test_id] = str(test.get("name") or "test")
             test_groups[test_id] = list(test.get("groupIDs") or [])
+        elif event_type == "print":
+            messages.setdefault(event.get("testID"), []).append(
+                str(event.get("message") or "")
+            )
         elif event_type == "error":
             # Non-TestFailure errors also fail a test, but have isFailure=false.
             errors.append(event)
@@ -70,6 +75,18 @@ def main(path: Path) -> int:
             print(
                 "::error::"
                 + workflow_command_text(f"TEST {name}: result={result}")
+            )
+
+    failed_test_ids = set(failed_results) | error_test_ids
+    for test_id in sorted(failed_test_ids, key=str):
+        output = "\n".join(messages.get(test_id, [])[-8:])[-4000:]
+        if output:
+            name = names.get(test_id, f"test {test_id}")
+            print(
+                "::error::"
+                + workflow_command_text(
+                    f"TEST {name} OUTPUT: {output}"[:6000]
+                )
             )
 
     if not errors and not failed_results:
