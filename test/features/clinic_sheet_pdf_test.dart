@@ -208,8 +208,10 @@ void main() {
 
     // Every 13pt section pill (Medical History, Examinations &
     // Investigations, Treatments) starts well right of the content edge.
+    // Each title paints as several text runs, so group by line instead
+    // of counting runs.
     final titles = page.textStarts(13);
-    expect(titles, hasLength(3));
+    expect(titles.map((p) => p.y).toSet(), hasLength(3));
     for (final title in titles) {
       final pill = page
           .shapesAround(title)
