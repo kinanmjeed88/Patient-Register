@@ -34,7 +34,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: 3.44.1
+          flutter-version: 3.47.9
           cache: true
 
       - name: Flutter version
@@ -54,6 +54,14 @@ jobs:
             printf '%s\n' "$lines" | sed 's/^/::error::pub get: /'
             exit "$status"
           fi
+
+      - name: Upload resolved dependency lockfile
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: clinic-app-pubspec-lock
+          path: pubspec.lock
+          if-no-files-found: error
 
       - name: Analyze
         run: |
