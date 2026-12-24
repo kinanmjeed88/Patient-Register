@@ -1,3 +1,17 @@
+## Audit fixes: vitals in the patient form, keyboard suggestions (decided)
+
+- The patient form (create/edit) carries the four vital numbers directly
+  under the personal-information fields, one line each, with no separate
+  vitals heading. Values seed from the fresh stored measurement on edit
+  and save through the vitals repository: on create when anything was
+  entered, on edit only when changed (measurement time is not refreshed
+  by unrelated edits). `VitalNumberRow` is shared with the patient-file
+  vitals section.
+- `SuggestionField` supports keyboard selection: arrows move a visible
+  highlight (hover does too), Enter accepts it; handled only while the
+  menu is open, attached to the field's FocusNode so it runs before the
+  editable text claims the key.
+
 ## Labs one line; capital first letters; vitals merged into full data; blank drug lines ignored (decided)
 
 - Labs renders one line tall like ECG (last explicit `maxLines: 3`

@@ -571,23 +571,23 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
             const SizedBox(height: 16),
-            _numberRow(
+            VitalNumberRow(
               label: '$sheetBpLabel ($sheetBpUnit)',
               trailing: sheetBpUnit,
               fields: [_sys, _dia],
               divider: '/',
             ),
-            _numberRow(
+            VitalNumberRow(
               label: '$sheetPrLabel ($sheetPrUnit)',
               trailing: sheetPrUnit,
               fields: [_pr],
             ),
-            _numberRow(
+            VitalNumberRow(
               label: '$sheetSpo2Label ($sheetSpo2Unit)',
               trailing: sheetSpo2Unit,
               fields: [_spo2],
             ),
-            _numberRow(
+            VitalNumberRow(
               label: '$sheetTempLabel ($sheetTempUnit)',
               trailing: sheetTempUnit,
               fields: [_temp],
@@ -618,42 +618,4 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
     );
   }
 
-  /// One vital point as on the sheet: `Label: [n] [/ n] unit`, LTR.
-  Widget _numberRow({
-    required String label,
-    required String trailing,
-    required List<TextEditingController> fields,
-    String divider = '',
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Directionality(
-        textDirection: TextDirection.ltr,
-        child: Row(
-          children: [
-            Text('$label:'),
-            const SizedBox(width: 8),
-            for (var i = 0; i < fields.length; i++) ...[
-              SizedBox(
-                width: 70,
-                child: TextField(
-                  controller: fields[i],
-                  keyboardType:
-                      const TextInputType.numberWithOptions(decimal: true),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              if (divider.isNotEmpty && i < fields.length - 1)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(divider),
-                ),
-            ],
-            const SizedBox(width: 6),
-            Text(trailing),
-          ],
-        ),
-      ),
-    );
-  }
 }

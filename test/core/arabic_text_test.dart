@@ -9,6 +9,13 @@ void main() {
       expect(capitalizeFirstLetter('éclair'), 'Éclair');
     });
 
+    test('abbreviations and the rest of the text stay untouched', () {
+      expect(capitalizeFirstLetter('ECG normal'), 'ECG normal');
+      expect(capitalizeFirstLetter('cBC panel'), 'CBC panel');
+      expect(capitalizeFirstLetter('bp 120/80'), 'Bp 120/80');
+      expect(capitalizeFirstLetter('take ONE tablet'), 'Take ONE tablet');
+    });
+
     test('leaves capitals, Arabic, digits and empty text unchanged', () {
       expect(capitalizeFirstLetter('Aspirin'), 'Aspirin');
       expect(capitalizeFirstLetter('مرحبا'), 'مرحبا');

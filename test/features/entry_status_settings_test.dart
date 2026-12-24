@@ -20,7 +20,12 @@ import 'package:clinic_app/features/appointments/data/appointments_repository.da
 import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
 import 'package:clinic_app/features/appointments/ui/status_appointments_screen.dart';
+import 'package:clinic_app/features/patients/data/fake_patients_repository.dart';
 import 'package:clinic_app/features/patients/data/offline_patients_repository.dart';
+import 'package:clinic_app/features/patients/data/patients_repository.dart';
+import 'package:clinic_app/features/patients/data/vitals_repository.dart';
+import 'package:clinic_app/features/patients/providers/patients_providers.dart';
+import 'package:clinic_app/features/patients/ui/patient_form_screen.dart';
 import 'package:clinic_app/features/prescriptions/data/fake_prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/offline_prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
@@ -561,5 +566,302 @@ void main() {
       expect(saved.single.items, hasLength(1));
       expect(saved.single.items.single.name, 'Panadol');
     });
+
+    // ---- Audit: patient form carries vitals under personal info ----
+
+    Finder vitalField(int index) => find.byType(TextField).at(4 + index);
+
+    Future<void> enterVital(
+        WidgetTester tester, int index, String value) async {
+      await tester.ensureVisible(vitalField(index));
+      await tester.enterText(vitalField(index), value);
+      await tester.pump();
+    }
+
+    Future<void> pumpPatientForm(
+      WidgetTester tester, {
+      required FakePatientsRepository patients,
+      required _FakeVitalsRepository vitals,
+      String? patientId,
+    }) async {
+      // Tall surface: the whole form (personal info + vitals + save)
+      // fits without scrolling, like the real phone/desktop windows.
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            builder: (context, state) => Scaffold(
+              body: PatientFormScreen(patientId: patientId),
+            ),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            patientsRepositoryProvider.overrideWithValue(patients),
+            vitalsRepositoryProvider.overrideWithValue(vitals),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('new patient saves vitals entered under personal info',
+        (tester) async {
+      final patients = FakePatientsRepository();
+      final vitals = _FakeVitalsRepository();
+      await pumpPatientForm(tester, patients: patients, vitals: vitals);
+
+      await tester.enterText(
+          find.widgetWithText(TextFormField, fullNameLabel), 'Test Patient');
+      await tester.enterText(
+          find.widgetWithText(TextFormField, phoneLabel), '07701112223');
+      await enterVital(tester, 0, '120');
+      await enterVital(tester, 1, '80');
+      await enterVital(tester, 2, '72');
+      await enterVital(tester, 3, '98');
+      await enterVital(tester, 4, '36.5');
+
+      await tester.ensureVisible(find.text(save));
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+
+      expect(await patients.list(), hasLength(1));
+      expect(vitals.savedDrafts, hasLength(1));
+      final draft = vitals.savedDrafts.single;
+      expect(draft.bpSys, 120);
+      expect(draft.bpDia, 80);
+      expect(draft.pr, 72);
+      expect(draft.spo2, 98);
+      expect(draft.temperature, 36.5);
+      expect(draft.patientId, isNotEmpty);
+    });
+
+    testWidgets('edited patient seeds vitals and only resaves on change',
+        (tester) async {
+      final patients = FakePatientsRepository(
+        records: const [
+          PatientDetails(
+            id: 'p1',
+            fullName: 'Test Patient',
+            phone: '+9647701112223',
+            isActive: true,
+          ),
+        ],
+      );
+      final vitals = _FakeVitalsRepository({
+        'p1': VitalsSnapshot(
+          patientId: 'p1',
+          measuredAt: DateTime.now().toUtc(),
+          bpSys: 120,
+          bpDia: 80,
+          pr: 70,
+          spo2: 98,
+          temperature: 36.5,
+        ),
+      });
+      await pumpPatientForm(tester,
+          patients: patients, vitals: vitals, patientId: 'p1');
+
+      String fieldText(int index) =>
+          tester.widget<TextField>(vitalField(index)).controller!.text;
+      expect(fieldText(0), '120');
+      expect(fieldText(1), '80');
+      expect(fieldText(4), '36.5');
+
+      // Saving without touching vitals must not refresh the measurement.
+      await tester.scrollUntilVisible(
+        find.text(save),
+        200,
+        scrollable: find
+            .ancestor(of: find.text(save), matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+      expect(vitals.savedDrafts, isEmpty);
+
+      // Reopen, change PR only, save: exactly one vitals write.
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      await enterVital(tester, 2, '72');
+      await tester.scrollUntilVisible(
+        find.text(save),
+        200,
+        scrollable: find
+            .ancestor(of: find.text(save), matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+      expect(vitals.savedDrafts, hasLength(1));
+      expect(vitals.savedDrafts.single.pr, 72);
+      expect(vitals.savedDrafts.single.bpSys, 120);
+    });
+
+    // ---- Audit: prescription save scenarios ----
+
+    Future<FakePrescriptionsRepository> pumpRxForm(
+      WidgetTester tester, {
+      FakePrescriptionsRepository? prescriptions,
+      PrescriptionSummary? existing,
+    }) async {
+      final fake = prescriptions ?? FakePrescriptionsRepository();
+      final records = FakeRecordsRepository(
+        byPatient: {
+          'p1': [
+            MedicalRecordSummary(
+              id: 'r1',
+              visitDate: DateTime.utc(2026, 12, 20),
+            ),
+          ],
+        },
+      );
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            builder: (context, state) => Scaffold(
+              body: PrescriptionFormScreen(
+                  patientId: 'p1', existing: existing),
+            ),
+          ),
+          GoRoute(
+            path: '/patients/:pid/prescriptions/:id',
+            builder: (context, state) => const Text('rx-details'),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recordsRepositoryProvider.overrideWithValue(records),
+            prescriptionsRepositoryProvider.overrideWithValue(fake),
+            suggestionsRepositoryProvider
+                .overrideWithValue(FakeSuggestionsRepository()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+      return fake;
+    }
+
+    Finder drugNameField(int line) => find.descendant(
+          of: find.widgetWithText(SuggestionField, drugNameLabel).at(line),
+          matching: find.byType(TextFormField),
+        );
+
+    Future<void> saveRx(WidgetTester tester) async {
+      await tester.ensureVisible(find.text(save));
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('two written drugs save together', (tester) async {
+      final fake = await pumpRxForm(tester);
+      await tester.enterText(drugNameField(0), 'panadol');
+      await tester.ensureVisible(find.text(addTreatment));
+      await tester.tap(find.text(addTreatment));
+      await tester.pumpAndSettle();
+      await tester.enterText(drugNameField(1), 'aspirin 100');
+      await saveRx(tester);
+
+      final saved = await fake.listForPatient('p1');
+      expect(saved.single.items.map((i) => i.name), ['Panadol', 'Aspirin 100']);
+    });
+
+    testWidgets('editing an existing drug saves the change', (tester) async {
+      final existing = PrescriptionSummary(
+        id: 'rx1',
+        rxNumber: 1,
+        visitDate: DateTime.utc(2026, 12, 20),
+        medicalRecordId: 'r1',
+        items: const [DrugItem(name: 'Oldname')],
+      );
+      final fake = await pumpRxForm(
+        tester,
+        prescriptions: FakePrescriptionsRepository(byPatient: {
+          'p1': [existing],
+        }),
+        existing: existing,
+      );
+      await tester.enterText(drugNameField(0), 'newname');
+      await saveRx(tester);
+
+      final saved = await fake.listForPatient('p1');
+      expect(saved, hasLength(1));
+      expect(saved.single.items.single.name, 'Newname');
+      expect(find.text(atLeastOneDrug), findsNothing);
+    });
+
+    testWidgets('deleting one of two drugs saves the remaining one',
+        (tester) async {
+      final fake = await pumpRxForm(tester);
+      await tester.enterText(drugNameField(0), 'panadol');
+      await tester.ensureVisible(find.text(addTreatment));
+      await tester.tap(find.text(addTreatment));
+      await tester.pumpAndSettle();
+      await tester.enterText(drugNameField(1), 'aspirin');
+      await tester.pump();
+
+      await tester.ensureVisible(
+          find.byIcon(Icons.remove_circle_outline).last);
+      await tester.tap(find.byIcon(Icons.remove_circle_outline).last);
+      await tester.pumpAndSettle();
+
+      await saveRx(tester);
+      final saved = await fake.listForPatient('p1');
+      expect(saved.single.items, hasLength(1));
+      expect(saved.single.items.single.name, 'Panadol');
+    });
   });
+}
+
+/// Storing vitals fake for the audit tests (records every saved draft).
+class _FakeVitalsRepository implements VitalsRepository {
+  _FakeVitalsRepository([Map<String, VitalsSnapshot>? seed])
+      : _rows = {...?seed};
+
+  final Map<String, VitalsSnapshot> _rows;
+  final List<VitalsDraft> savedDrafts = [];
+
+  @override
+  Future<VitalsSnapshot?> fetchForPatient(String patientId) async =>
+      _rows[patientId];
+
+  @override
+  Future<VitalsSnapshot> save(VitalsDraft draft) async {
+    savedDrafts.add(draft);
+    final snapshot = draft.toSnapshot();
+    _rows[draft.patientId] = snapshot;
+    return snapshot;
+  }
 }
