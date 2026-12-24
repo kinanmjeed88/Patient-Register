@@ -84,41 +84,6 @@ jobs:
           status=$?
           cat "$log"
           if [ "$status" -ne 0 ]; then
-            # JSON events let us annotate each failed test with its actual
-            # assertion instead of truncating a stream full of passing tests.
-            python3 - "$log" <<'PY'
-            import json
-            import sys
-
-            names = {}
-            failures = []
-            with open(sys.argv[1], encoding="utf-8", errors="replace") as handle:
-                for raw in handle:
-                    try:
-                        event = json.loads(raw)
-                    except json.JSONDecodeError:
-                        continue
-                    if event.get("type") == "testStart":
-                        test = event.get("test", {})
-                        names[event.get("testID")] = " / ".join(
-                            [*test.get("group", []), test.get("name", "test")]
-                        )
-                    elif event.get("type") == "error" and event.get("isFailure"):
-                        failures.append(event)
-            for event in failures[:8]:
-                test_id = event.get("testID")
-                name = names.get(test_id, f"test {test_id}")
-                message = event.get("error") or "unknown test failure"
-                if event.get("stackTrace"):
-                    message += "\n" + event["stackTrace"]
-                message = (
-                    message.replace("%", "%25")
-                    .replace("\r", "%0D")
-                    .replace("\n", "%0A")
-                )
-                print(f"::error::TEST {name}: {message[:6000]}")
-            if not failures:
-                print("::error::Flutter test failed without a JSON error event")
-            PY
+            python3 tool/flutter_test_report.py "$log"
             exit "$status"
           fi
