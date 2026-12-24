@@ -45,8 +45,22 @@ abstract final class EchoStudioLocalServer {
     return _starting ??= _start();
   }
 
+  /// Preferred loopback port. A stable port keeps the Echo origin
+  /// (and therefore its IndexedDB archive) the same across launches;
+  /// an ephemeral port made every launch a fresh origin. Falls back
+  /// to an ephemeral port when this one is already taken.
+  static const int _preferredPort = 53117;
+
   static Future<HttpServer> _start() async {
-    final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    HttpServer server;
+    try {
+      server = await HttpServer.bind(
+        InternetAddress.loopbackIPv4,
+        _preferredPort,
+      );
+    } on SocketException {
+      server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+    }
     _server = server;
     debugPrint('Echo Studio local server: 127.0.0.1:${server.port}');
     server.listen(

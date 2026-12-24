@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:go_router/go_router.dart';
@@ -7,6 +9,7 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
+import 'package:clinic_app/features/echo_import/data/echo_window_browser.dart';
 
 /// A standalone, offline-first Echo Studio entry point. It deliberately has no
 /// patient-register, authentication, or Supabase dependencies.
@@ -36,6 +39,75 @@ class _EchoStudioStandaloneScreenState
   // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
   final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
+  // Windows opens Echo in a native window instead of the embedded
+  // WebView (its composition surface can render blank); see
+  // EchoWindowBrowser. The page behind the window offers reopen.
+  EchoWindowBrowser? _browser;
+  bool _browserIsOpen = false;
+  bool _autoOpenDone = false;
+  EchoWebViewLaunch? _lastLaunch;
+
+  @override
+  void dispose() {
+    _browser?.dispose();
+    super.dispose();
+  }
+
+  void _scheduleAutoOpen(EchoWebViewLaunch launch) {
+    _lastLaunch = launch;
+    if (_autoOpenDone) return;
+    _autoOpenDone = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openEchoWindow());
+    });
+  }
+
+  Future<void> _openEchoWindow() async {
+    final launch = _lastLaunch;
+    if (launch == null) return;
+    _browser ??= EchoWindowBrowser(
+      webViewEnvironment: launch.webViewEnvironment,
+      onExitBrowser: () {
+        if (mounted) setState(() => _browserIsOpen = false);
+      },
+      onMainFrameError: (description) {
+        debugPrint('Echo window load error: $description');
+      },
+      onConsoleError: (message) {
+        debugPrint('Echo Studio console [ERROR]: $message');
+      },
+    );
+    try {
+      await _browser!.openEchoWindow(launch);
+      if (mounted) setState(() => _browserIsOpen = true);
+    } catch (error, stackTrace) {
+      debugPrint('Echo window open failed: $error\n$stackTrace');
+      if (mounted) setState(() => _browserIsOpen = false);
+    }
+  }
+
+  Widget _windowsPlaceholder() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.medical_services_outlined, size: 48),
+            const SizedBox(height: 12),
+            Text(echoWindowsOpensInWindow, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: _browserIsOpen ? null : _openEchoWindow,
+              icon: const Icon(Icons.open_in_new),
+              label: Text(echoOpenWindow),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _body() {
     if (kIsWeb) return Center(child: Text(echoStudioRequiresNative));
 
@@ -52,6 +124,10 @@ class _EchoStudioStandaloneScreenState
           return const Center(child: CircularProgressIndicator());
         }
         final documentUri = launch.documentUri;
+        if (localServer) {
+          _scheduleAutoOpen(launch);
+          return _windowsPlaceholder();
+        }
         return Stack(
           children: [
             Positioned.fill(
