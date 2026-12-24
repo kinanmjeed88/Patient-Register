@@ -6,11 +6,8 @@ void main() {
   final expected = Uri.parse('clinicapp://reset-password');
 
   AuthRedirect? parse(String value) {
-    try {
-      return AuthRedirect.parse(Uri.parse(value), expected);
-    } on FormatException {
-      return null;
-    }
+    // Validate the original string before Uri.parse normalizes bad escapes.
+    return AuthRedirect.parseRaw(value, expected);
   }
 
   test('accepts a PKCE recovery code in the query', () {

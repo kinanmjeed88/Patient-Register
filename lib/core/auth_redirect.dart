@@ -15,12 +15,39 @@ class AuthRedirect {
 
   /// Parses [uri] only when it targets [expectedRedirect].
   ///
-  /// Supabase may put recovery parameters in either the query or the fragment.
-  /// Ambiguous callbacks (the same key with different values in both places)
-  /// are rejected rather than guessed. The expected redirect is compared by
-  /// scheme, host and normalized path; query and fragment are not part of the
-  /// destination comparison.
-  static AuthRedirect? parse(Uri uri, Uri expectedRedirect) {
+  /// A [Uri] may already have normalized malformed percent escapes. Use
+  /// [parseRaw] when the original callback string is available so those
+  /// escapes can be rejected before normalization.
+  static AuthRedirect? parse(Uri uri, Uri expectedRedirect) => _parse(
+        uri: uri,
+        expectedRedirect: expectedRedirect,
+        query: uri.query,
+        fragment: uri.fragment,
+      );
+
+  /// Parses the original callback string without losing malformed escapes to
+  /// [Uri.parse] normalization. Supabase may put recovery parameters in either
+  /// the query or the fragment.
+  static AuthRedirect? parseRaw(String value, Uri expectedRedirect) {
+    if (!_validPercentEncoding(value)) return null;
+    try {
+      return _parse(
+        uri: Uri.parse(value),
+        expectedRedirect: expectedRedirect,
+        query: _rawQuery(value),
+        fragment: _rawFragment(value),
+      );
+    } on FormatException {
+      return null;
+    }
+  }
+
+  static AuthRedirect? _parse({
+    required Uri uri,
+    required Uri expectedRedirect,
+    required String query,
+    required String fragment,
+  }) {
     if (uri.scheme.toLowerCase() != expectedRedirect.scheme.toLowerCase() ||
         uri.host.toLowerCase() != expectedRedirect.host.toLowerCase() ||
         uri.hasPort ||
@@ -31,29 +58,46 @@ class AuthRedirect {
     // Uri.splitQueryString is intentionally tolerant of some malformed
     // percent escapes. Auth callbacks must reject them instead of silently
     // exchanging a different value than the sender intended.
-    if (!_validPercentEncoding(uri.query) ||
-        !_validPercentEncoding(uri.fragment)) {
+    if (!_validPercentEncoding(query) || !_validPercentEncoding(fragment)) {
       return null;
     }
     try {
-      final query = Uri.splitQueryString(uri.query);
-      final fragment = Uri.splitQueryString(uri.fragment);
-      for (final key in query.keys) {
-        if (fragment.containsKey(key) && fragment[key] != query[key]) {
+      final queryParameters = Uri.splitQueryString(query);
+      final fragmentParameters = Uri.splitQueryString(fragment);
+      for (final key in queryParameters.keys) {
+        if (fragmentParameters.containsKey(key) &&
+            fragmentParameters[key] != queryParameters[key]) {
           return null;
         }
       }
       return AuthRedirect._(
         uri: uri,
-        query: Map.unmodifiable(query),
-        fragment: Map.unmodifiable(fragment),
+        query: Map.unmodifiable(queryParameters),
+        fragment: Map.unmodifiable(fragmentParameters),
       );
     } on FormatException {
       return null;
     }
   }
 
-  static String _normalizedPath(Uri value) => value.path.isEmpty ? '/' : value.path;
+  static String _normalizedPath(Uri value) =>
+      value.path.isEmpty ? '/' : value.path;
+
+  static String _rawQuery(String value) {
+    final queryStart = value.indexOf('?');
+    final fragmentStart = value.indexOf('#');
+    if (queryStart < 0 ||
+        (fragmentStart >= 0 && queryStart > fragmentStart)) {
+      return '';
+    }
+    final queryEnd = fragmentStart >= 0 ? fragmentStart : value.length;
+    return value.substring(queryStart + 1, queryEnd);
+  }
+
+  static String _rawFragment(String value) {
+    final fragmentStart = value.indexOf('#');
+    return fragmentStart < 0 ? '' : value.substring(fragmentStart + 1);
+  }
 
   static bool _validPercentEncoding(String value) {
     final units = value.codeUnits;
@@ -83,7 +127,8 @@ class AuthRedirect {
   String? get errorDescription =>
       query['error_description'] ?? fragment['error_description'];
 
-  bool get hasError => error != null || errorCode != null || errorDescription != null;
+  bool get hasError =>
+      error != null || errorCode != null || errorDescription != null;
 
   /// True for the two Supabase callback shapes supported by getSessionFromUrl.
   bool get hasSessionPayload => code != null || accessToken != null;

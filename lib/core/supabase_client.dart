@@ -96,7 +96,10 @@ class ClinicSupabase {
 
   static Future<void> _handleDeepLink(Uri uri) async {
     if (!isConfigured) return;
-    final callback = AuthRedirect.parse(uri, Uri.parse(authRedirectUrl));
+    final callback = AuthRedirect.parseRaw(
+      uri.toString(),
+      Uri.parse(authRedirectUrl),
+    );
     if (callback == null || !callback.isAuthCallback) return;
     // The initial URI can also be delivered by uriLinkStream. Never exchange
     // the same PKCE code or reuse the same implicit token twice.
