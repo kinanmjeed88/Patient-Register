@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -19,10 +20,57 @@ import 'package:clinic_app/features/echo_import/data/echo_studio_asset_intercept
 ///
 /// The server binds an ephemeral loopback port once and stays up for the
 /// app's lifetime; asset bytes are cached in memory after first read.
+/// Receives a report bridge call from the Echo page: the handler name
+/// (`echoReportFound` / `echoReportSaved`) and the decoded JSON payload.
+/// Returns a JSON-encodable result (or null for `{ok: true}`).
+typedef EchoBridgeHandler = Future<Object?> Function(
+  String handlerName,
+  Object? payload,
+);
+
 abstract final class EchoStudioLocalServer {
   static HttpServer? _server;
   static Future<HttpServer>? _starting;
   static final Map<String, Uint8List> _cache = {};
+
+  /// The Flutter-side bridge receiver, registered by the Echo import
+  /// screen while it is alive. On Windows the Echo page runs in the
+  /// system browser, where `window.flutter_inappwebview` does not
+  /// exist, so the injected shim (see [_bridgeShimJs]) posts bridge
+  /// calls here instead and imports keep working.
+  static EchoBridgeHandler? bridgeHandler;
+
+  /// JSON patient context (`patient-register-context` detail) for the
+  /// per-patient import flow, embedded in the injected shim so the
+  /// external-browser page receives it exactly as the embedded
+  /// WebView did via `evaluateJavascript`. Null for standalone use.
+  static String? bridgeContextJson;
+
+  /// Path of the same-origin endpoint the bridge shim posts to.
+  static const String bridgeEndpointPath = '/__patient_register_bridge';
+
+  /// File name of the injected shim script (served by this server, not
+  /// part of the bundled assets).
+  static const String _bridgeShimFile = 'patient-register-bridge.js';
+
+  /// Shim injected into the served entry page on Windows. It defines
+  /// the same `window.flutter_inappwebview.callHandler` surface the
+  /// Echo app already uses, forwarding each call to this server. CSP
+  /// note: served as an external same-origin script because the
+  /// page CSP (`script-src 'self'`) blocks inline scripts; declared
+  /// before the deferred module script, it runs first.
+  static const String _bridgeShimJs = '''
+window.flutter_inappwebview = {
+  callHandler: async function (handlerName, payload) {
+    const response = await fetch('/__patient_register_bridge', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({name: handlerName, payload: payload}),
+    });
+    return response.json().catch(function () { return {ok: false}; });
+  },
+};
+''';
 
   /// Desktop Windows loads Echo from this server instead of the
   /// interceptor's virtual HTTPS host.
@@ -77,6 +125,25 @@ abstract final class EchoStudioLocalServer {
       final allowOrigin = _loopbackOrigin(
         request.headers.value('origin'),
       );
+      if (request.uri.path == bridgeEndpointPath) {
+        if (method == 'POST') {
+          await _handleBridgeRequest(request, allowOrigin);
+        } else if (method == 'OPTIONS') {
+          await _sendStatus(
+            request,
+            HttpStatus.noContent,
+            allowOrigin: allowOrigin,
+            allowMethods: true,
+          );
+        } else {
+          await _sendStatus(
+            request,
+            HttpStatus.methodNotAllowed,
+            allowOrigin: allowOrigin,
+          );
+        }
+        return;
+      }
       if (method == 'OPTIONS') {
         await _sendStatus(
           request,
@@ -103,28 +170,36 @@ abstract final class EchoStudioLocalServer {
         );
         return;
       }
-      final bytes = await _loadAsset(relativePath);
-      if (bytes == null) {
-        await _sendStatus(
-          request,
-          HttpStatus.notFound,
-          allowOrigin: allowOrigin,
-        );
-        return;
+      final Uint8List bytes;
+      final String contentType;
+      final String cacheControl;
+      if (relativePath == _bridgeShimFile) {
+        bytes = utf8.encode(_bridgeShimForContext());
+        contentType = 'application/javascript';
+        cacheControl = 'no-cache';
+      } else {
+        final assetBytes = await _loadAsset(relativePath);
+        if (assetBytes == null) {
+          await _sendStatus(
+            request,
+            HttpStatus.notFound,
+            allowOrigin: allowOrigin,
+          );
+          return;
+        }
+        bytes = relativePath == 'index.html'
+            ? _withBridgeShim(assetBytes)
+            : assetBytes;
+        contentType = EchoStudioAssetInterceptor.contentTypeFor(relativePath);
+        cacheControl = relativePath == 'index.html'
+            ? 'no-cache'
+            : 'public, max-age=31536000, immutable';
       }
       final response = request.response
         ..statusCode = HttpStatus.ok
-        ..headers.set(
-          HttpHeaders.contentTypeHeader,
-          EchoStudioAssetInterceptor.contentTypeFor(relativePath),
-        )
+        ..headers.set(HttpHeaders.contentTypeHeader, contentType)
         ..headers.set('X-Content-Type-Options', 'nosniff')
-        ..headers.set(
-          HttpHeaders.cacheControlHeader,
-          relativePath == 'index.html'
-              ? 'no-cache'
-              : 'public, max-age=31536000, immutable',
-        )
+        ..headers.set(HttpHeaders.cacheControlHeader, cacheControl)
         ..contentLength = bytes.length;
       if (allowOrigin != null) {
         response.headers
@@ -147,6 +222,119 @@ abstract final class EchoStudioLocalServer {
         // The response may already be partially sent; nothing else to do.
       }
     }
+  }
+
+  /// The shim source, plus — when a patient context is registered —
+  /// a snippet that re-dispatches it as a `patient-register-context`
+  /// window event. The Echo app only listens after it mounts, so the
+  /// snippet repeats briefly; its own duplicate guard makes repeats
+  /// harmless.
+  static String _bridgeShimForContext() {
+    final contextJson = bridgeContextJson;
+    if (contextJson == null) return _bridgeShimJs;
+    return '$_bridgeShimJs'
+        "try{var __prDetail=$contextJson;"
+        'var __prTimer=setInterval(function(){window.dispatchEvent('
+        "new CustomEvent('patient-register-context',{detail:__prDetail}));},300);"
+        'setTimeout(function(){clearInterval(__prTimer);},30000);}catch(e){}\n';
+  }
+
+  /// Inserts the bridge shim script tag just before the Echo app's
+  /// module script so `window.flutter_inappwebview` exists before the
+  /// app runs. Falls back to the end of `<head>` when the module tag
+  /// shape ever changes.
+  static Uint8List _withBridgeShim(Uint8List indexBytes) {
+    final html = utf8.decode(indexBytes);
+    const tag = '<script src="/$_bridgeShimFile"></script>';
+    final moduleAt = html.indexOf('<script');
+    final String injected;
+    if (moduleAt >= 0) {
+      injected =
+          '${html.substring(0, moduleAt)}$tag${html.substring(moduleAt)}';
+    } else if (html.contains('</head>')) {
+      injected = html.replaceFirst('</head>', '$tag</head>');
+    } else {
+      injected = '$tag$html';
+    }
+    return utf8.encode(injected);
+  }
+
+  /// Handles one bridge POST from the Echo page (system browser on
+  /// Windows). Only this app's own loopback origin may post: a random
+  /// website must never be able to feed reports into the patient file,
+  /// so a missing/foreign Origin is rejected outright and the host
+  /// handler is never invoked.
+  static Future<void> _handleBridgeRequest(
+    HttpRequest request,
+    String? allowOrigin,
+  ) async {
+    if (allowOrigin == null) {
+      await _sendJson(request, HttpStatus.forbidden, const {
+        'ok': false,
+        'reason': 'forbidden_origin',
+      });
+      return;
+    }
+    Object? decoded;
+    try {
+      final body = await utf8.decoder.bind(request).join();
+      if (body.isEmpty) throw const FormatException('empty bridge body');
+      decoded = jsonDecode(body);
+    } on Object {
+      await _sendJson(request, HttpStatus.badRequest, const {
+        'ok': false,
+        'reason': 'invalid_json',
+      });
+      return;
+    }
+    final handler = bridgeHandler;
+    if (handler == null || decoded is! Map) {
+      await _sendJson(request, HttpStatus.ok, const {
+        'ok': false,
+        'reason': 'no_host',
+      });
+      return;
+    }
+    final name = decoded['name'];
+    if (name is! String ||
+        (name != 'echoReportFound' && name != 'echoReportSaved')) {
+      await _sendJson(request, HttpStatus.badRequest, const {
+        'ok': false,
+        'reason': 'unknown_handler',
+      });
+      return;
+    }
+    try {
+      final result = await handler(name, decoded['payload']);
+      await _sendJson(request, HttpStatus.ok, result ?? const {'ok': true});
+    } on Object catch (error) {
+      debugPrint('Echo bridge handler failed: $error');
+      await _sendJson(request, HttpStatus.internalServerError, const {
+        'ok': false,
+        'reason': 'host_error',
+      });
+    }
+  }
+
+  static Future<void> _sendJson(
+    HttpRequest request,
+    int statusCode,
+    Object? value,
+  ) async {
+    final bytes = utf8.encode(jsonEncode(value));
+    final response = request.response
+      ..statusCode = statusCode
+      ..headers.set(HttpHeaders.contentTypeHeader, 'application/json')
+      ..headers.set(HttpHeaders.cacheControlHeader, 'no-cache')
+      ..contentLength = bytes.length;
+    final allowOrigin = _loopbackOrigin(request.headers.value('origin'));
+    if (allowOrigin != null) {
+      response.headers
+        ..set(HttpHeaders.accessControlAllowOriginHeader, allowOrigin)
+        ..set('Vary', 'Origin');
+    }
+    response.add(bytes);
+    await response.close();
   }
 
   /// Maps a request path to a bundled relative path, or null when the path

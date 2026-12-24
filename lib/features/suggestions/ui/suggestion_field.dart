@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -24,6 +25,7 @@ class SuggestionField extends ConsumerStatefulWidget {
     this.wordMode = false,
     this.textDirection,
     this.convertArabicKeyboard = false,
+    this.convertToArabicKeyboard = false,
     this.capitalizeFirst = false,
   });
 
@@ -46,6 +48,14 @@ class SuggestionField extends ConsumerStatefulWidget {
   /// Used by the prescription drug-name field so medicine names stay
   /// English even when the OS keyboard is left on Arabic.
   final bool convertArabicKeyboard;
+
+  /// Convert English-layout keystrokes to the Arabic characters on the
+  /// same keys as they are typed (see `arabic_keyboard.dart`), the
+  /// reverse of [convertArabicKeyboard]. Used by the prescription note
+  /// field, which always holds Arabic text. **Windows only**: on other
+  /// platforms the field behaves normally, so phone keyboards are
+  /// untouched.
+  final bool convertToArabicKeyboard;
 
   /// Uppercase the first letter as the user types (runs after the Arabic
   /// keyboard conversion, so converted drug names are capitalized too).
@@ -149,6 +159,16 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
         // Setting the controller re-enters this listener synchronously;
         // the programmatic-value guard above absorbs that nested call,
         // and the lookup below then runs on the converted text.
+        _programmaticValue = converted;
+        widget.controller.value = converted;
+        value = converted;
+      }
+    }
+    if (widget.convertToArabicKeyboard &&
+        defaultTargetPlatform == TargetPlatform.windows) {
+      final converted = convertEnglishKeyboardValue(value);
+      if (converted.text != value.text) {
+        // Same reentrancy-safe pattern as the conversion above.
         _programmaticValue = converted;
         widget.controller.value = converted;
         value = converted;

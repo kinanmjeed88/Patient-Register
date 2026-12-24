@@ -275,7 +275,10 @@ class _PrescriptionFormScreenState
               controller: line.note,
               scope: SuggestionScopes.drugNote,
               label: drugNoteLabel,
-              maxLines: 2,
+              // Notes always hold Arabic text: on Windows, English
+              // keyboard-layout keystrokes convert to the Arabic
+              // letters on the same keys as they are typed.
+              convertToArabicKeyboard: true,
               capitalizeFirst: true,
             ),
           ),

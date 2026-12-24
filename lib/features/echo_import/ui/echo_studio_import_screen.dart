@@ -12,12 +12,12 @@ import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/echo_import/data/echo_external_browser.dart';
 import 'package:clinic_app/features/echo_import/data/echo_record_mapper.dart';
 import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
-import 'package:clinic_app/features/echo_import/data/echo_window_browser.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -49,73 +49,54 @@ class _EchoStudioImportScreenState
   // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
   final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
-  // Windows opens Echo in a native window instead of the embedded
-  // WebView (its composition surface can render blank); see
-  // EchoWindowBrowser. One browser per patient: its callbacks capture
-  // the patient whose context must be seeded into the page.
-  EchoWindowBrowser? _browser;
-  String? _browserPatientId;
-  bool _browserIsOpen = false;
+  // Windows opens Echo in the system browser instead of any in-app
+  // WebView (both WebView2 surfaces stayed blank white on the user's
+  // machine); see EchoExternalBrowser. The page's bridge calls then
+  // arrive through the loopback server shim, so this screen registers
+  // its report handlers there (see [_bridgeHandler]) and saving a
+  // report from the browser still imports into the patient file.
+  bool _browserOpenFailed = false;
   String? _autoOpenPatientId;
   EchoWebViewLaunch? _lastLaunch;
 
+  late final EchoBridgeHandler _bridgeHandler = (name, payload) async {
+    if (name == 'echoReportFound') return _onReportFound([payload]);
+    if (name == 'echoReportSaved') return _onReportSaved([payload]);
+    return const {'ok': false, 'reason': 'unknown_handler'};
+  };
+
   @override
   void dispose() {
-    _browser?.dispose();
+    if (EchoStudioLocalServer.bridgeHandler == _bridgeHandler) {
+      EchoStudioLocalServer.bridgeHandler = null;
+      EchoStudioLocalServer.bridgeContextJson = null;
+    }
     super.dispose();
   }
 
   void _scheduleAutoOpen(EchoWebViewLaunch launch, PatientDetails patient) {
     _lastLaunch = launch;
+    // The system-browser page cannot be scripted by Flutter, so the
+    // patient context rides along in the server-injected bridge shim.
+    EchoStudioLocalServer.bridgeContextJson =
+        jsonEncode(_contextDetail(patient));
     if (_autoOpenPatientId == patient.id) return;
     _autoOpenPatientId = patient.id;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_openEchoWindow(patient));
+      if (mounted) unawaited(_openEchoInBrowser());
     });
   }
 
-  Future<void> _openEchoWindow(PatientDetails patient) async {
+  Future<void> _openEchoInBrowser() async {
     final launch = _lastLaunch;
     if (launch == null) return;
-    if (_browser != null && _browserPatientId != patient.id) {
-      _browser!.dispose();
-      _browser = null;
-      _browserIsOpen = false;
-    }
-    _browser ??= EchoWindowBrowser(
-      webViewEnvironment: launch.webViewEnvironment,
-      onCreated: (controller) {
-        _webViewController = controller;
-        controller?.addJavaScriptHandler(
-          handlerName: 'echoReportFound',
-          callback: _onReportFound,
-        );
-        controller?.addJavaScriptHandler(
-          handlerName: 'echoReportSaved',
-          callback: _onReportSaved,
-        );
-      },
-      onLoadStopUrl: (controller) {
-        if (controller != null) _sendPatientContext(controller, patient);
-      },
-      onExitBrowser: () {
-        if (mounted) setState(() => _browserIsOpen = false);
-      },
-      onMainFrameError: (description) =>
-          _showMessage('$echoStudioLoadFailure: $description'),
-      onConsoleError: (message) => _showMessage('Echo Studio: $message'),
-    );
-    _browserPatientId = patient.id;
-    try {
-      await _browser!.openEchoWindow(launch);
-      if (mounted) setState(() => _browserIsOpen = true);
-    } catch (error, stackTrace) {
-      debugPrint('Echo window open failed: $error\n$stackTrace');
-      if (mounted) setState(() => _browserIsOpen = false);
-    }
+    final opened = await EchoExternalBrowser.open(launch.documentUri);
+    if (!mounted) return;
+    setState(() => _browserOpenFailed = !opened);
   }
 
   Widget _windowsPlaceholder(PatientDetails patient) {
+    final uri = _lastLaunch?.documentUri;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -124,14 +105,27 @@ class _EchoStudioImportScreenState
           children: [
             const Icon(Icons.medical_services_outlined, size: 48),
             const SizedBox(height: 12),
-            Text(echoWindowsOpensInWindow, textAlign: TextAlign.center),
+            Text(echoWindowsOpensInBrowser, textAlign: TextAlign.center),
+            const SizedBox(height: 8),
+            Text(echoImportReturnHint, textAlign: TextAlign.center),
+            if (_browserOpenFailed) ...[
+              const SizedBox(height: 8),
+              Text(echoBrowserOpenFailed, textAlign: TextAlign.center),
+            ],
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed:
-                  _browserIsOpen ? null : () => _openEchoWindow(patient),
+              onPressed: _openEchoInBrowser,
               icon: const Icon(Icons.open_in_new),
-              label: Text(echoOpenWindow),
+              label: Text(echoOpenInBrowser),
             ),
+            if (uri != null) ...[
+              const SizedBox(height: 12),
+              SelectableText(
+                uri.toString(),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
         ),
       ),
@@ -142,6 +136,8 @@ class _EchoStudioImportScreenState
   void initState() {
     super.initState();
     _selectedPatientId = widget.patientId;
+    // Windows system-browser bridge receiver (see _bridgeHandler).
+    EchoStudioLocalServer.bridgeHandler = _bridgeHandler;
   }
 
   String _nameKey(String value) =>
@@ -296,20 +292,25 @@ class _EchoStudioImportScreenState
     }
   }
 
-  void _sendPatientContext(InAppWebViewController controller, PatientDetails patient) {
-    if (_patientSeedSent) return;
-    _patientSeedSent = true;
+  Map<String, Object?> _contextDetail(PatientDetails patient) {
     final age = yearsBetween(patient.dateOfBirth)?.toString() ?? '';
     final today = todayInBaghdad();
-    final contextJson = jsonEncode({
+    return {
       'patientId': patient.id,
       'patient': {
         'name': patient.fullName,
         'age': age,
-        'studyDate': '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}',
+        'studyDate':
+            '${today.year.toString().padLeft(4, '0')}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}',
         'fileNumber': '',
       },
-    });
+    };
+  }
+
+  void _sendPatientContext(InAppWebViewController controller, PatientDetails patient) {
+    if (_patientSeedSent) return;
+    _patientSeedSent = true;
+    final contextJson = jsonEncode(_contextDetail(patient));
     unawaited(controller.evaluateJavascript(
       source: "window.dispatchEvent(new CustomEvent('patient-register-context', {detail: $contextJson}));",
     ));
@@ -382,7 +383,6 @@ class _EchoStudioImportScreenState
                       _selectedPatientId = null;
                       _patientSeedSent = false;
                       _webViewController = null;
-                      _browserIsOpen = false;
                     }),
                     icon: const Icon(Icons.person_search_outlined),
                   ),

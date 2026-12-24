@@ -75,4 +75,51 @@ void main() {
       expect(converted.selection.extentOffset, 1);
     });
   });
+
+  group('convertEnglishKeyboardText (notes typed on an English layout)', () {
+    test('maps each English keyboard row to its Arabic keys', () {
+      expect(convertEnglishKeyboardText('qwertyuiop', 0).text, 'ضصثقفغعهخح');
+      expect(convertEnglishKeyboardText('asdfghjkl', 0).text, 'شسيبلاتنم');
+      // The b key is the لا ligature, so zxc + b reads ئءؤلا.
+      expect(convertEnglishKeyboardText('zxcvb', 0).text, 'ئءؤرلا');
+      expect(convertEnglishKeyboardText('nm', 0).text, 'ىة');
+    });
+
+    test('upper-case letters map like their lower-case keys', () {
+      expect(convertEnglishKeyboardText('QHB', 0).text, 'ضالا');
+    });
+
+    test('Arabic text, digits and punctuation pass through untouched', () {
+      expect(convertEnglishKeyboardText('بعد الطعام 123,', 0).text,
+          'بعد الطعام 123,');
+    });
+
+    test('cursor offsets map through the لا expansion', () {
+      expect(convertEnglishKeyboardText('fb', 2).text, 'بلا');
+      expect(convertEnglishKeyboardText('fb', 2).cursor, 3);
+      expect(convertEnglishKeyboardText('fb', 1).cursor, 1);
+      expect(convertEnglishKeyboardText('b', 0).cursor, 0);
+      expect(convertEnglishKeyboardText('f1b', 3).cursor, 4);
+    });
+  });
+
+  group('convertEnglishKeyboardValue', () {
+    test('an Arabic note typed on an English keyboard stays Arabic', () {
+      // "بعد" typed as its English-layout keys f,u,] : the ] key is the
+      // د punctuation row and passes through; letters convert.
+      expect(convertEnglishKeyboardText('fu', 0).text, 'بع');
+    });
+
+    test('converts text and maps the selection', () {
+      final converted = convertEnglishKeyboardValue(
+        const TextEditingValue(
+          text: 'hg',
+          selection: TextSelection(baseOffset: 0, extentOffset: 2),
+        ),
+      );
+      expect(converted.text, 'ال');
+      expect(converted.selection.baseOffset, 0);
+      expect(converted.selection.extentOffset, 2);
+    });
+  });
 }

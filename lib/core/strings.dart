@@ -136,12 +136,20 @@ String get echoStudioStartFailure => tr(
     );
 String get echoStudioLoadFailure =>
     tr('تعذّر تحميل تقرير الإيكو', 'Could not load Echo Studio');
-String get echoWindowsOpensInWindow => tr(
-      'تفتح تقارير الإيكو في نافذة منفصلة على ويندوز',
-      'Echo reports open in a separate window on Windows',
+String get echoWindowsOpensInBrowser => tr(
+      'تفتح تقارير الإيكو في متصفح الجهاز على ويندوز',
+      'Echo reports open in your browser on Windows',
     );
-String get echoOpenWindow =>
-    tr('فتح تقارير الإيكو', 'Open Echo reports');
+String get echoOpenInBrowser =>
+    tr('فتح تقارير الإيكو في المتصفح', 'Open Echo reports in browser');
+String get echoBrowserOpenFailed => tr(
+      'تعذّر فتح المتصفح تلقائياً — انسخ الرابط بالأسفل وافتحه بنفسك',
+      'Could not open the browser automatically — copy the link below and open it yourself',
+    );
+String get echoImportReturnHint => tr(
+      'بعد الحفظ داخل الإيكو، عد إلى التطبيق لتأكيد استيراد التقرير في ملف المريض.',
+      'After saving inside Echo, return to the app to confirm importing the report into the patient file.',
+    );
 String get echoStudioRequiresNative => tr(
       'استوديو الإيكو المدمج متاح داخل تطبيق Android وWindows.',
       'The embedded Echo Studio is available in the Android and Windows apps.',

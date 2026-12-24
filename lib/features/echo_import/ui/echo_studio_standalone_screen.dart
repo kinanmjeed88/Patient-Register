@@ -6,10 +6,10 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/echo_import/data/echo_external_browser.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
-import 'package:clinic_app/features/echo_import/data/echo_window_browser.dart';
 
 /// A standalone, offline-first Echo Studio entry point. It deliberately has no
 /// patient-register, authentication, or Supabase dependencies.
@@ -39,54 +39,35 @@ class _EchoStudioStandaloneScreenState
   // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
   final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
-  // Windows opens Echo in a native window instead of the embedded
-  // WebView (its composition surface can render blank); see
-  // EchoWindowBrowser. The page behind the window offers reopen.
-  EchoWindowBrowser? _browser;
-  bool _browserIsOpen = false;
+  // Windows opens Echo in the system browser instead of any in-app
+  // WebView (both WebView2 surfaces stayed blank white on the user's
+  // machine); see EchoExternalBrowser. This placeholder sits behind
+  // the browser window and offers reopen plus the copyable URL.
+  bool _browserOpenFailed = false;
+  Uri? _browserUri;
   bool _autoOpenDone = false;
-  EchoWebViewLaunch? _lastLaunch;
-
-  @override
-  void dispose() {
-    _browser?.dispose();
-    super.dispose();
-  }
 
   void _scheduleAutoOpen(EchoWebViewLaunch launch) {
-    _lastLaunch = launch;
+    _browserUri = launch.documentUri;
+    // Standalone Echo never seeds a patient context.
+    EchoStudioLocalServer.bridgeContextJson = null;
     if (_autoOpenDone) return;
     _autoOpenDone = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_openEchoWindow());
+      if (mounted) unawaited(_openEchoInBrowser());
     });
   }
 
-  Future<void> _openEchoWindow() async {
-    final launch = _lastLaunch;
-    if (launch == null) return;
-    _browser ??= EchoWindowBrowser(
-      webViewEnvironment: launch.webViewEnvironment,
-      onExitBrowser: () {
-        if (mounted) setState(() => _browserIsOpen = false);
-      },
-      onMainFrameError: (description) {
-        debugPrint('Echo window load error: $description');
-      },
-      onConsoleError: (message) {
-        debugPrint('Echo Studio console [ERROR]: $message');
-      },
-    );
-    try {
-      await _browser!.openEchoWindow(launch);
-      if (mounted) setState(() => _browserIsOpen = true);
-    } catch (error, stackTrace) {
-      debugPrint('Echo window open failed: $error\n$stackTrace');
-      if (mounted) setState(() => _browserIsOpen = false);
-    }
+  Future<void> _openEchoInBrowser() async {
+    final uri = _browserUri;
+    if (uri == null) return;
+    final opened = await EchoExternalBrowser.open(uri);
+    if (!mounted) return;
+    setState(() => _browserOpenFailed = !opened);
   }
 
   Widget _windowsPlaceholder() {
+    final uri = _browserUri;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -95,13 +76,25 @@ class _EchoStudioStandaloneScreenState
           children: [
             const Icon(Icons.medical_services_outlined, size: 48),
             const SizedBox(height: 12),
-            Text(echoWindowsOpensInWindow, textAlign: TextAlign.center),
+            Text(echoWindowsOpensInBrowser, textAlign: TextAlign.center),
+            if (_browserOpenFailed) ...[
+              const SizedBox(height: 8),
+              Text(echoBrowserOpenFailed, textAlign: TextAlign.center),
+            ],
             const SizedBox(height: 16),
             FilledButton.icon(
-              onPressed: _browserIsOpen ? null : _openEchoWindow,
+              onPressed: _openEchoInBrowser,
               icon: const Icon(Icons.open_in_new),
-              label: Text(echoOpenWindow),
+              label: Text(echoOpenInBrowser),
             ),
+            if (uri != null) ...[
+              const SizedBox(height: 12),
+              SelectableText(
+                uri.toString(),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
           ],
         ),
       ),

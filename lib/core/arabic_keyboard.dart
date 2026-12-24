@@ -102,3 +102,89 @@ TextEditingValue convertArabicKeyboardValue(TextEditingValue value) {
     ),
   );
 }
+
+/// The reverse direction, for fields that always hold Arabic text (the
+/// prescription note) on Windows: converts text typed with an English
+/// (US) keyboard layout into the Arabic (101) character on the same
+/// physical keys.
+///
+/// On a clinic PC notes are written in Arabic, but the Windows keyboard
+/// is often left on English, so pressing the H key types `h` instead of
+/// ا. Fields that opt in run their editing value through
+/// [convertEnglishKeyboardValue] on every change: Latin letters become
+/// the Arabic letter on the same key (the B key becomes the لا
+/// ligature, mirroring the forward map above), upper-case letters map
+/// like their lower-case keys (Arabic has no case), and everything else
+/// — Arabic text from suggestions, digits, punctuation, spaces — passes
+/// through untouched. Only Latin-letter keystrokes convert, so a note
+/// that already contains Arabic stays byte-for-byte identical apart from
+/// the newly typed letters.
+const Map<String, String> _englishKeyToArabic = {
+  'q': 'ض', 'w': 'ص', 'e': 'ث', 'r': 'ق', 't': 'ف',
+  'y': 'غ', 'u': 'ع', 'i': 'ه', 'o': 'خ', 'p': 'ح',
+  'a': 'ش', 's': 'س', 'd': 'ي', 'f': 'ب', 'g': 'ل',
+  'h': 'ا', 'j': 'ت', 'k': 'ن', 'l': 'م',
+  'z': 'ئ', 'x': 'ء', 'c': 'ؤ', 'v': 'ر', 'n': 'ى', 'm': 'ة',
+};
+
+/// [convertArabicKeyboardText] in the other direction: converts
+/// [input] key-by-key and maps [cursor] (a UTF-16 offset into [input])
+/// to the matching offset in the converted text. A cursor after an
+/// English `b` maps to just after the two-unit لا ligature it became.
+({String text, int cursor}) convertEnglishKeyboardText(
+  String input,
+  int cursor,
+) {
+  final clamped = cursor.clamp(0, input.length);
+  final segments = <({int start, int end, String out})>[];
+  for (var i = 0; i < input.length; i++) {
+    final char = input[i];
+    final lower = char.toLowerCase();
+    final String out;
+    if (lower == 'b') {
+      out = 'لا';
+    } else {
+      out = _englishKeyToArabic[lower] ?? char;
+    }
+    segments.add((start: i, end: i + 1, out: out));
+  }
+
+  final text = segments.map((segment) => segment.out).join();
+  var cursorOut = text.length;
+  var accumulated = 0;
+  for (final segment in segments) {
+    if (clamped <= segment.start) {
+      cursorOut = accumulated;
+      break;
+    }
+    accumulated += segment.out.length;
+    if (clamped <= segment.end) {
+      cursorOut = accumulated;
+      break;
+    }
+  }
+  return (text: text, cursor: cursorOut);
+}
+
+/// [convertEnglishKeyboardText] for a full editing value: converts the
+/// text and maps both selection endpoints through the same walk.
+TextEditingValue convertEnglishKeyboardValue(TextEditingValue value) {
+  final selection = value.selection;
+  if (!selection.isValid) {
+    final converted =
+        convertEnglishKeyboardText(value.text, value.text.length);
+    return value.copyWith(
+      text: converted.text,
+      selection: TextSelection.collapsed(offset: converted.cursor),
+    );
+  }
+  final start = convertEnglishKeyboardText(value.text, selection.start);
+  final end = convertEnglishKeyboardText(value.text, selection.end);
+  return value.copyWith(
+    text: start.text,
+    selection: TextSelection(
+      baseOffset: start.cursor,
+      extentOffset: end.cursor,
+    ),
+  );
+}

@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:clinic_app/features/echo_import/data/echo_external_browser.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
-import 'package:clinic_app/features/echo_import/data/echo_window_browser.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -50,11 +50,13 @@ void main() {
     expect(response!.statusCode, 404);
   });
 
-  test('Echo window settings enable scripts and hide the URL bar', () {
-    final settings = EchoWindowBrowser.buildSettings();
-    expect(settings.webViewSettings.javaScriptEnabled, isTrue);
-    expect(settings.webViewSettings.allowFileAccess, isFalse);
-    expect(settings.browserSettings.hideUrlBar, isTrue);
+  test('external browser command opens the loopback page via rundll32', () {
+    final uri = Uri.parse('http://127.0.0.1:53117/index.html');
+    expect(EchoExternalBrowser.commandFor(uri), [
+      'rundll32.exe',
+      'url.dll,FileProtocolHandler',
+      'http://127.0.0.1:53117/index.html',
+    ]);
   });
 
   group('EchoStudioLocalServer (Windows loopback serving)', () {
@@ -65,12 +67,18 @@ void main() {
       port = server.port;
     });
 
+    tearDown(() {
+      EchoStudioLocalServer.bridgeHandler = null;
+      EchoStudioLocalServer.bridgeContextJson = null;
+    });
+
     // Raw sockets instead of HttpClient: TestWidgetsFlutterBinding mocks
     // HttpClient (every request returns 400), but real sockets still work.
     Future<({int status, Map<String, String> headers, String body})> request(
       String method,
       String path, {
       Map<String, String> requestHeaders = const {},
+      String? body,
     }) async {
       final socket = await Socket.connect(
         InternetAddress.loopbackIPv4,
@@ -80,12 +88,15 @@ void main() {
       final headerLines = requestHeaders.entries
           .map((entry) => '${entry.key}: ${entry.value}')
           .join('\r\n');
+      final bodyBytes = body == null ? null : utf8.encode(body);
       socket.write(
         '$method $path HTTP/1.1\r\n'
         'Host: 127.0.0.1\r\n'
         '${headerLines.isEmpty ? '' : '$headerLines\r\n'}'
+        '${bodyBytes == null ? '' : 'Content-Length: ${bodyBytes.length}\r\n'}'
         'Connection: close\r\n\r\n',
       );
+      if (bodyBytes != null) socket.add(bodyBytes);
       await socket.flush();
       final builder = BytesBuilder();
       await for (final chunk
@@ -172,6 +183,105 @@ void main() {
       expect(
         response.headers.containsKey('access-control-allow-origin'),
         isFalse,
+      );
+    });
+
+    test('entry page carries the bridge shim before the app module',
+        () async {
+      final response = await request('GET', '/index.html');
+      expect(response.status, 200);
+      final shimAt = response.body.indexOf('patient-register-bridge.js');
+      final moduleAt = response.body.indexOf('<script type="module"');
+      expect(shimAt, greaterThanOrEqualTo(0));
+      expect(moduleAt, greaterThan(shimAt));
+      expect(response.body, contains('<div id="root"></div>'));
+    });
+
+    test('serves the bridge shim script', () async {
+      final response = await request('GET', '/patient-register-bridge.js');
+      expect(response.status, 200);
+      expect(response.headers['content-type'], contains('javascript'));
+      expect(response.body, contains('window.flutter_inappwebview'));
+      expect(response.body, contains('callHandler'));
+      expect(response.body, contains('/__patient_register_bridge'));
+    });
+
+    test('shim carries the registered patient context', () async {
+      EchoStudioLocalServer.bridgeContextJson = jsonEncode({
+        'patientId': 'p1',
+        'patient': {'name': 'أحمد علي'},
+      });
+      final response = await request('GET', '/patient-register-bridge.js');
+      expect(response.body, contains('patient-register-context'));
+      expect(response.body, contains('أحمد علي'));
+    });
+
+    test('bridge POST without a host answers ok:false', () async {
+      final response = await request(
+        'POST',
+        '/__patient_register_bridge',
+        requestHeaders: {
+          'Origin': 'http://127.0.0.1:$port',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'name': 'echoReportSaved',
+          'payload': {'id': 'r1'},
+        }),
+      );
+      expect(response.status, 200);
+      expect(jsonDecode(response.body), {'ok': false, 'reason': 'no_host'});
+    });
+
+    test('bridge POST reaches the registered handler', () async {
+      String? seenName;
+      Object? seenPayload;
+      EchoStudioLocalServer.bridgeHandler = (name, payload) async {
+        seenName = name;
+        seenPayload = payload;
+        return {'ok': true};
+      };
+      final response = await request(
+        'POST',
+        '/__patient_register_bridge',
+        requestHeaders: {
+          'Origin': 'http://127.0.0.1:$port',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'name': 'echoReportSaved',
+          'payload': {'id': 'r1'},
+        }),
+      );
+      expect(response.status, 200);
+      expect(seenName, 'echoReportSaved');
+      expect(seenPayload, {'id': 'r1'});
+      expect(jsonDecode(response.body), {'ok': true});
+    });
+
+    test('bridge POST from a foreign origin is rejected', () async {
+      var called = false;
+      EchoStudioLocalServer.bridgeHandler = (name, payload) async {
+        called = true;
+        return {'ok': true};
+      };
+      final response = await request(
+        'POST',
+        '/__patient_register_bridge',
+        requestHeaders: {
+          'Origin': 'https://example.com',
+          'Content-Type': 'application/json',
+        },
+        body: jsonEncode({
+          'name': 'echoReportSaved',
+          'payload': {'id': 'r1'},
+        }),
+      );
+      expect(response.status, 403);
+      expect(called, isFalse);
+      expect(
+        jsonDecode(response.body),
+        {'ok': false, 'reason': 'forbidden_origin'},
       );
     });
 
