@@ -132,7 +132,7 @@ class _EchoStudioStandaloneScreenState
         final errs = (info['errs'] as List?)?.join('\n') ?? '';
         final res = (info['res'] as List?)?.join('\n') ?? '';
         _noteDiagnostic(
-          '${echoDiagnosticsEmptyRoot}\n'
+          '$echoDiagnosticsEmptyRoot\n'
           'root=${info['root']} scripts=${info['scripts']} '
           'secure=${info['secure']}\nua=${info['ua']}\n'
           '${errs.isEmpty ? '' : 'errs:\n$errs\n'}'
