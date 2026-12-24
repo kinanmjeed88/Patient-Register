@@ -158,6 +158,27 @@ textarea {
   min-height: 100%;
 }
 
+/*
+ * Editor mode is a fixed-height workspace, not a scrolling page: the shell
+ * takes exactly the viewport height and clips, so the top bar and the
+ * action bar are ordinary layout rows and the sheet area below them gets
+ * the remaining height. The paper therefore can never scroll underneath a
+ * translucent sticky bar or float over it — it is fitted wholly INSIDE the
+ * area between the bars (see EditableSheet). Archive/settings keep the
+ * normal scrolling page.
+ */
+.app-editor {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app-editor .topbar {
+  position: static;
+  background: var(--white);
+  backdrop-filter: none;
+}
+
 .topbar {
   position: sticky;
   top: 0;
@@ -445,6 +466,15 @@ textarea {
   padding: 22px calc(22px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(22px + var(--safe-left));
 }
 
+/* In the editor the main area is the remaining viewport slice: a column
+   that hands its full height to the sheet viewport below the action bar. */
+.main-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
 /* ============================================================= archive */
 .archive {
   display: grid;
@@ -675,33 +705,38 @@ textarea {
 }
 
 /* ============================================================== editor */
+/*
+ * The editor is a fixed-height column inside `.main-editor`: the action
+ * bar is its first row and the sheet viewport (`flex: 1`) takes whatever
+ * height remains. Nothing scrolls behind the bars, so the sheet can never
+ * slide under them or appear to float above them.
+ */
 .editor {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
 }
 
 /*
- * ---- persistent action bar (single line, always visible) ----------
- * Rendered once at the top of the editor and sticky directly under
- * the top bar, so back / save-state / export image / print stay one
- * click away no matter where the page is scrolled to. (A duplicate
- * bar after the sheet was removed: it only repeated these actions.)
+ * ---- action bar (single line, always visible) ----------
+ * Rendered once at the top of the editor as a solid layout row (not a
+ * sticky/translucent overlay): back / save-state / export image / print
+ * stay in place because the editor column itself never scrolls. (A
+ * duplicate bar after the sheet was removed: it only repeated these
+ * actions.)
  */
 .action-bar {
-  position: sticky;
-  top: var(--shell-top);
-  z-index: 1300;
+  flex: 0 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
   min-height: var(--actions-h);
   padding: 10px calc(12px + var(--safe-right)) 10px calc(12px + var(--safe-left));
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: saturate(160%) blur(12px);
+  background: var(--white);
   border: 1px solid var(--ink-100);
   border-radius: var(--radius);
-  box-shadow: var(--shadow-sm);
   overflow-x: auto;
   overflow-y: hidden;
   scrollbar-width: thin;
@@ -775,35 +810,31 @@ textarea {
 }
 
 /* ---- layout ------------------------------------------------------- */
+/*
+ * The grid is the flexible middle row of the editor column: it receives
+ * exactly the height left between the action bar and the bottom of the
+ * viewport. The page area inside it has a definite size (100% × 100%) and
+ * clips instead of scrolling; EditableSheet fits the whole A4 sheet into
+ * that box (width AND height) and centers it here.
+ */
 .editor-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 20px;
-  align-items: start;
-  justify-items: center;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  margin-top: 14px;
 }
 
 .editor-grid .editor-page {
   direction: ltr;
-  aspect-ratio: 1387/1962;
-  min-height: 0;
-  overflow: auto;
-  scrollbar-width: none;
-  overflow-anchor: none;
+  display: grid;
+  place-items: center;
   width: 100%;
+  height: 100%;
   min-width: 0;
-  /*
-   * The paper takes the available width between the sticky bars
-   * (up to a readable cap) instead of shrinking to a height-derived
-   * formula: on wide windows it now fills the middle area fully,
-   * and the page scrolls under the sticky top bar / action bar when
-   * it is taller than the viewport, so no element ever disappears.
-   * Width-based sizing is also stable while typing — the on-screen
-   * keyboard floats over the lower page (see the viewport meta)
-   * without resizing the paper, and the browser pans the focused
-   * field into the visible area.
-   */
-  max-width: min(1200px, 100%);
+  min-height: 0;
+  padding: 14px;
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 .sheet-frame {
   width: 100%;
@@ -1250,8 +1281,24 @@ input[dir='auto'] {
     padding: 0;
   }
 
+  /* The fixed editor workspace is a screen-only layout; printing lays the
+     page out normally again. */
+  .app-editor,
+  .main-editor {
+    height: auto;
+    min-height: 0;
+    overflow: visible;
+  }
+
+  .main-editor {
+    display: block;
+  }
+
   .editor {
     display: block;
+    flex: none;
+    height: auto;
+    min-height: 0;
     margin: 0;
     padding: 0;
   }

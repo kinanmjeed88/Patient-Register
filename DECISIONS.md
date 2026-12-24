@@ -1,3 +1,22 @@
+## Echo editor: whole sheet fitted in a fixed workspace; no pinch zoom (decided)
+
+- The editor is now a fixed-height workspace (`.app-editor` /
+  `.main-editor`): the top bar and the single action bar are solid
+  in-flow rows and the sheet viewport below them clips instead of
+  scrolling, so the sheet can never slide under a translucent sticky
+  bar or appear to float over it.
+- `EditableSheet` fits the entire A4 sheet into its viewport by BOTH
+  dimensions (`min(viewportWidth, viewportHeight * 1387/1962)`),
+  observed on the viewport element so sizing has no feedback loop.
+  `useSheetZoom` (the two-finger 1x-4x sheet zoom) is removed: the
+  sheet always sits at its fit size and needs no manual zooming.
+  Keyboard behaviour is unchanged (layout viewport overlays the
+  keyboard, so the fit size is stable while typing).
+- `assets/echo_studio` regenerated with
+  `tool/build_echo_studio_assets.sh`; upstream tests updated
+  (fit-by-both-dimensions, no-pinch-zoom, fixed editor layout) and
+  the full upstream verify passes (384 tests).
+
 ## Echo editor: single action bar; paper fills the available width (decided)
 
 - The editor rendered the same ActionBar twice (top and bottom) so

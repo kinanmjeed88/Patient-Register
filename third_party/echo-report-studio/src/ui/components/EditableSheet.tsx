@@ -1,5 +1,4 @@
 import { TEXT_INPUT_GUARD, usePatientName } from '@/ui/hooks/usePatientName';
-import { useSheetZoom } from '@/ui/hooks/useSheetZoom';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { EchoReport } from '@/core/report';
 import type { ClinicProfile } from '@/core/clinic';
@@ -20,6 +19,7 @@ import {
   ENTRY_SIZE_PT,
   RESIZE,
   SECTION_HEADINGS,
+  TEMPLATE_HEIGHT,
   TEMPLATE_WIDTH,
   printPixels,
 } from '@/core/template/geometry';
@@ -176,24 +176,34 @@ export function EditableSheet(props: EditableSheetProps): JSX.Element {
   const frameRef = useRef<HTMLDivElement>(null);
   const reportTitleRef = useRef<HTMLSpanElement | null>(null);
   const conclusionTitleRef = useRef<HTMLSpanElement | null>(null);
-  useSheetZoom(frameRef, report.id);
-  // Scale the whole authoring surface, not individual controls. The wrapper
-  // reserves only the displayed A4 area, including in RTL layouts.
+  // Fit the WHOLE A4 sheet inside the editor viewport (the area between the
+  // top bar and the action bar): never wider than the viewport, and never
+  // taller than it either. On tall/narrow screens the width decides; on
+  // wide/short ones the height does. There is deliberately no pinch zoom —
+  // the sheet always stays at this fit size, so it can never slide under or
+  // over the bars. The viewport (`.editor-page`) has a definite height from
+  // the fixed editor layout, and observing IT (not the frame) avoids a
+  // feedback loop: the frame size follows the viewport, never the reverse.
   useLayoutEffect(() => {
     const frame = frameRef.current;
-    if (!frame || typeof ResizeObserver === 'undefined') return;
+    const viewport = frame?.parentElement;
+    if (!frame || !viewport || typeof ResizeObserver === 'undefined') return;
     // Match the printed line lengths while retaining a native 16px editing font.
     const paperWidth = (TEMPLATE_WIDTH * EDITOR_FONT_PX) / printPixels(ENTRY_SIZE_PT);
-    const fit = (width: number) => {
+    const fit = (width: number, height: number) => {
       if (width <= 0) return;
+      const fitWidth = height > 0 ? Math.min(width, (height * TEMPLATE_WIDTH) / TEMPLATE_HEIGHT) : width;
+      if (fitWidth <= 0) return;
+      frame.style.width = `${fitWidth}px`;
       frame.style.setProperty('--paper-width', `${paperWidth}px`);
-      frame.style.setProperty('--paper-scale', String(width / paperWidth));
+      frame.style.setProperty('--paper-scale', String(fitWidth / paperWidth));
     };
-    fit(frame.getBoundingClientRect().width);
+    const bounds = viewport.getBoundingClientRect();
+    fit(bounds.width, bounds.height);
     const observer = new ResizeObserver((entries) => {
-      for (const entry of entries) fit(entry.contentRect.width);
+      for (const entry of entries) fit(entry.contentRect.width, entry.contentRect.height);
     });
-    observer.observe(frame);
+    observer.observe(viewport);
     return () => observer.disconnect();
   }, []);
   const pageRef = useRef<HTMLDivElement | null>(null);
