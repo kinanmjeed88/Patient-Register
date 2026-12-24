@@ -16,6 +16,7 @@ import 'package:clinic_app/features/echo_import/data/echo_record_mapper.dart';
 import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
+import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -43,8 +44,9 @@ class _EchoStudioImportScreenState
   InAppWebViewController? _webViewController;
 
   // Resolved once: the interceptor's virtual host on most platforms, the
-  // loopback server URL on Windows (see EchoStudioLocalServer).
-  final Future<Uri> _documentUri = EchoStudioLocalServer.documentUri();
+  // loopback server URL on Windows (see EchoStudioLocalServer), plus the
+  // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
+  final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
   @override
   void initState() {
@@ -311,19 +313,22 @@ class _EchoStudioImportScreenState
           ),
         ),
         Expanded(
-          child: FutureBuilder<Uri>(
-            future: _documentUri,
+          child: FutureBuilder<EchoWebViewLaunch>(
+            future: _launch,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
+                debugPrint('Echo Studio launch failed: ${snapshot.error}');
                 return Center(child: Text(echoStudioLoadFailure));
               }
-              final documentUri = snapshot.data;
-              if (documentUri == null) {
+              final launch = snapshot.data;
+              if (launch == null) {
                 return const Center(child: CircularProgressIndicator());
               }
+              final documentUri = launch.documentUri;
               final localServer = EchoStudioLocalServer.useLocalServer;
               return InAppWebView(
                 key: ValueKey(patient.id),
+                webViewEnvironment: launch.webViewEnvironment,
                 initialUrlRequest: URLRequest(
                   url: WebUri(documentUri.toString()),
                 ),

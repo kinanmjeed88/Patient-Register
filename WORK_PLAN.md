@@ -1,3 +1,24 @@
+# خطة إصلاح — شاشة الإيكو البيضاء على ويندوز (المتابعة بعد التدقيق)
+
+## التشخيص (قبل التعديل)
+
+| البند | النتيجة | الدليل |
+|-------|---------|--------|
+| شاشة بيضاء في تقارير الإيكو على ويندوز فقط، والهاتف يعمل طبيعيًا | **السبب المرجّح المؤكد بالكود والوثائق**: شاشتا الإيكو على ويندوز تنشئان `InAppWebView` دون تمرير `webViewEnvironment` إطلاقًا. عندها يستخدم `flutter_inappwebview_windows` (نفس نسخة beta.3 في المستودع) بيئة WebView2 افتراضية بمجلد بيانات افتراضي بجانب الـEXE (`{Executable}.WebView2/EBWebView`). وثائق Microsoft للحزمة الرسمية تنص على أن إنشاء WebView2 يفشل إذا لم يكن لمجلد الـEXE صلاحية إنشاء المجلد — وهو حال التثبيت في مجلدات محمية — فيبقى سطح الـWebView أبيض دون خطأ ظاهر في Dart. وثائق الحزمة نفسها تشترط إنشاء `WebViewEnvironment` بمجلد مخصص قبل إنشاء الـWebView على ويندوز | `echo_studio_standalone_screen.dart` و`echo_studio_import_screen.dart` (لا `webViewEnvironment`)؛ كود الحزمة beta.3: `createOrGetDefaultWebViewEnvironment` يمرر `nullptr` لمجلد البيانات؛ Microsoft Learn: "WebView2 creation fails if the compiled code is running in a directory in which the process does not have permission to create a new directory" |
+| جلب ملفات الإيكو على ويندوز عبر loopback | **سليم هيكليًا لكن ينقصه CORS**: الخادم المحلي يخدم المستند والأصول بلا ترويسات `Access-Control-Allow-*`؛ سكربت الوحدة (`type=module crossorigin`) يُطلب بنمط CORS، وأي رفض/غياب ترويسة يوقف تنفيذ React بصمت (شاشة بيضاء) | `echo_studio_local_server.dart` (لا ACAO)؛ `index.html` المدمج (`script type="module" crossorigin`) |
+| أندرويد | **لا يتغير**: مسار الهاتف يعمل (WebViewAssetLoader + اعتراض) ويبقى كما هو حرفيًا | — |
+
+## خطة الإصلاح
+
+1. **بيئة WebView2 صريحة على ويندوز**: ملف جديد `echo_webview_environment.dart` يتحقق من توفر WebView2 Runtime (`getAvailableVersion`)، وينشئ مجلد بيانات قابلًا للكتابة تحت Application Support (`EBWebView`)، ويبني `WebViewEnvironment` واحدًا يُعاد استخدامه، مع تسجيل أي فشل بدل الصمت. يُمرَّر هذا الـEnvironment إلى `InAppWebView` في الشاشتين (المستقلة وشاشة استيراد الإيكو لمريض) عبر `FutureBuilder` واحد يجمع العنوان المحلي والبيئة قبل إنشاء الـWebView؛ أي فشل يظهر رسالة تحميل فاشلة عربية بدل بياض صامت. أندرويد يتلقى `null` كما اليوم.
+2. **ترويسات CORS على الخادم المحلي**: انعكاس أصل الطلب فقط إذا كان loopback (`127.0.0.1`/`localhost`) مع `Vary: Origin`، ودعم `OPTIONS`، وتطبيقها على الردود الناجحة وأردود الخطأ حتى لا تُحجب أخطاء الأصول بصمت.
+3. **تبعية مباشرة**: إضافة `path_provider` (مستخدمة فعليًا لتحديد مجلد الدعم) إلى `pubspec.yaml`.
+4. **الاختبارات**: ترويسات CORS وOPTIONS في اختبار الخادم الحالي (raw sockets)؛ بقية اختبارات الخادم كما هي؛ التأكد أن أندرويد لا يتأثر (لا تغيير في مساره).
+5. **التوثيق والتحقق**: تحديث DECISIONS/CHANGELOG وأقسام الإيكو في AUDIT_REPORT إن لزم ← CI والبناء (APK + ويندوز) حتى النجاح على آخر SHA ← PR إلى `searchidf` ودمج ← تقرير عربي صريح بالروابط. ملاحظة صدق: لا يمكن تشغيل بناء ويندوز فعليًا في بيئة الفحص هذه؛ الإثبات = كود الحزمة/وثائق Microsoft + اختبارات الخادم + بناء ويندوز ناجح في CI.
+
+معيار الاكتمال: CI والبناء أخضران على آخر كود، ومسار ويندوز يمرر بيئة صالحة بمجلد قابل للكتابة مع ترويسات CORS، ومسار أندرويد دون تغيير.
+
+---
 # خطة عمل — تدقيق شامل (Audit) وإصلاح نتائجه
 
 ## نتائج الفحص الأولي (قبل أي تعديل)

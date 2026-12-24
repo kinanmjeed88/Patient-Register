@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
+import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
 
 /// A standalone, offline-first Echo Studio entry point. It deliberately has no
 /// patient-register, authentication, or Supabase dependencies.
@@ -31,27 +32,31 @@ class _EchoStudioStandaloneScreenState
   double _progress = 0;
 
   // Resolved once: the interceptor's virtual host on most platforms, the
-  // loopback server URL on Windows (see EchoStudioLocalServer).
-  final Future<Uri> _documentUri = EchoStudioLocalServer.documentUri();
+  // loopback server URL on Windows (see EchoStudioLocalServer), plus the
+  // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
+  final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
   Widget _body() {
     if (kIsWeb) return Center(child: Text(echoStudioRequiresNative));
 
     final localServer = EchoStudioLocalServer.useLocalServer;
-    return FutureBuilder<Uri>(
-      future: _documentUri,
+    return FutureBuilder<EchoWebViewLaunch>(
+      future: _launch,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
+          debugPrint('Echo Studio launch failed: ${snapshot.error}');
           return Center(child: Text(echoStudioLoadFailure));
         }
-        final documentUri = snapshot.data;
-        if (documentUri == null) {
+        final launch = snapshot.data;
+        if (launch == null) {
           return const Center(child: CircularProgressIndicator());
         }
+        final documentUri = launch.documentUri;
         return Stack(
           children: [
             Positioned.fill(
               child: InAppWebView(
+                webViewEnvironment: launch.webViewEnvironment,
                 initialUrlRequest: URLRequest(
                   url: WebUri(documentUri.toString()),
                 ),

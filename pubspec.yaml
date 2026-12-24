@@ -30,6 +30,9 @@ dependencies:
   # Lets the user pick the optional clinic-sheet image (PNG/JPEG) from
   # Settings on Android and Windows.
   file_picker: ^10.3.10
+  # Writable app-support directory for the Windows WebView2 user data
+  # folder (Echo screens); see echo_webview_environment.dart.
+  path_provider: ^2.1.5
 
 dev_dependencies:
   flutter_test:

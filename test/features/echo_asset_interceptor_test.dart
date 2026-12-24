@@ -61,16 +61,21 @@ void main() {
     // HttpClient (every request returns 400), but real sockets still work.
     Future<({int status, Map<String, String> headers, String body})> request(
       String method,
-      String path,
-    ) async {
+      String path, {
+      Map<String, String> requestHeaders = const {},
+    }) async {
       final socket = await Socket.connect(
         InternetAddress.loopbackIPv4,
         port,
         timeout: const Duration(seconds: 10),
       );
+      final headerLines = requestHeaders.entries
+          .map((entry) => '${entry.key}: ${entry.value}')
+          .join('\r\n');
       socket.write(
         '$method $path HTTP/1.1\r\n'
         'Host: 127.0.0.1\r\n'
+        '${headerLines.isEmpty ? '' : '$headerLines\r\n'}'
         'Connection: close\r\n\r\n',
       );
       await socket.flush();
@@ -123,6 +128,43 @@ void main() {
       final response = await request('GET', '/%2e%2e/pubspec.yaml');
       expect(response.status, isNot(200));
       expect(response.body, isNot(contains('clinic_app')));
+    });
+
+    test('loopback Origin gets CORS headers; OPTIONS succeeds', () async {
+      final origin = 'http://127.0.0.1:$port';
+      final response = await request(
+        'GET',
+        '/index.html',
+        requestHeaders: {'Origin': origin},
+      );
+      expect(response.status, 200);
+      expect(response.headers['access-control-allow-origin'], origin);
+      expect(response.headers['vary'], contains('Origin'));
+
+      final preflight = await request(
+        'OPTIONS',
+        '/index.html',
+        requestHeaders: {'Origin': origin},
+      );
+      expect(preflight.status, 204);
+      expect(preflight.headers['access-control-allow-origin'], origin);
+      expect(
+        preflight.headers['access-control-allow-methods'],
+        contains('GET'),
+      );
+    });
+
+    test('non-loopback Origin gets no CORS grant', () async {
+      final response = await request(
+        'GET',
+        '/index.html',
+        requestHeaders: {'Origin': 'https://example.com'},
+      );
+      expect(response.status, 200);
+      expect(
+        response.headers.containsKey('access-control-allow-origin'),
+        isFalse,
+      );
     });
 
     test('missing files are 404 and HEAD has no body', () async {
