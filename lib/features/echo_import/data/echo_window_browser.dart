@@ -17,13 +17,13 @@ import 'package:clinic_app/features/echo_import/data/echo_webview_environment.da
 /// normally. Android keeps the embedded WebView unchanged.
 class EchoWindowBrowser extends InAppBrowser {
   EchoWindowBrowser({
-    required WebViewEnvironment? webViewEnvironment,
+    required super.webViewEnvironment,
     this.onCreated,
     this.onLoadStopUrl,
     this.onExitBrowser,
     this.onMainFrameError,
     this.onConsoleError,
-  }) : super(webViewEnvironment: webViewEnvironment);
+  });
 
   /// Called once the browser (and its controller) exists; used to
   /// register the patient-register JavaScript handlers.
