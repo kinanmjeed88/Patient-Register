@@ -14,9 +14,13 @@ def workflow_command_text(value: str) -> str:
 
 def main(path: Path) -> int:
     raw_lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+    groups: dict[object, str] = {}
     names: dict[object, str] = {}
-    failures: list[dict] = []
+    test_groups: dict[object, list[object]] = {}
+    errors: list[dict] = []
+    failed_results: dict[object, str] = {}
     plain_lines: list[str] = []
+
     for raw in raw_lines:
         try:
             event = json.loads(raw)
@@ -26,34 +30,58 @@ def main(path: Path) -> int:
         if not isinstance(event, dict):
             plain_lines.append(raw)
             continue
-        if event.get("type") == "testStart":
+        event_type = event.get("type")
+        if event_type == "group":
+            group = event.get("group") or {}
+            groups[group.get("id")] = str(group.get("name") or "")
+        elif event_type == "testStart":
             test = event.get("test") or {}
-            group = test.get("group") or []
-            names[event.get("testID")] = " / ".join(
-                [*group, test.get("name", "test")]
-            )
-        elif event.get("type") == "testPushName":
-            test_id = event.get("testID")
-            if test_id not in names and event.get("name"):
-                names[test_id] = event["name"]
-        elif event.get("type") == "error" and event.get("isFailure"):
-            failures.append(event)
+            test_id = test.get("id", event.get("testID"))
+            names[test_id] = str(test.get("name") or "test")
+            test_groups[test_id] = list(test.get("groupIDs") or [])
+        elif event_type == "error":
+            # Non-TestFailure errors also fail a test, but have isFailure=false.
+            errors.append(event)
+        elif event_type == "testDone" and event.get("result") in {
+            "failure",
+            "error",
+        }:
+            failed_results[event.get("testID")] = event["result"]
 
-    for event in failures[:8]:
+    for test_id, group_ids in test_groups.items():
+        parts = [groups.get(group_id, "") for group_id in group_ids]
+        parts.append(names.get(test_id, "test"))
+        names[test_id] = " / ".join(part for part in parts if part)
+
+    error_test_ids = {event.get("testID") for event in errors}
+    for event in errors[:8]:
         test_id = event.get("testID")
         name = names.get(test_id, f"test {test_id}")
         message = str(event.get("error") or "unknown test failure")
         if event.get("stackTrace"):
             message += "\n" + str(event["stackTrace"])
-        message = workflow_command_text(message)
-        print(f"::error::TEST {name}: {message[:6000]}")
-    if not failures:
-        # A compiler error or a suite-level failure can exit before the JSON
-        # reporter emits an error event. Preserve the useful raw output too.
+        print(
+            "::error::"
+            + workflow_command_text(f"TEST {name}: {message}"[:6000])
+        )
+    for test_id, result in failed_results.items():
+        if test_id not in error_test_ids:
+            name = names.get(test_id, f"test {test_id}")
+            print(
+                "::error::"
+                + workflow_command_text(f"TEST {name}: result={result}")
+            )
+
+    if not errors and not failed_results:
+        # A compiler error or an interrupted runner can exit before the JSON
+        # reporter emits an error event. Preserve useful raw output as well.
         details = "\n".join((plain_lines or raw_lines)[-80:])[-5000:]
         print(
-            "::error::FLUTTER TEST OUTPUT: "
-            + workflow_command_text(details or "no output was captured")
+            "::error::"
+            + workflow_command_text(
+                "FLUTTER TEST OUTPUT: "
+                + (details or "no output was captured")
+            )
         )
     return 0
 
