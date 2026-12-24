@@ -109,7 +109,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('secondary@example.com'), findsOneWidget);
-    await tester.scrollUntilVisible(find.byTooltip(accountActions).first, 200);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -300),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
@@ -140,7 +143,10 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.scrollUntilVisible(find.byTooltip(accountActions).first, 200);
+    await tester.drag(
+      find.byType(SingleChildScrollView),
+      const Offset(0, -300),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
