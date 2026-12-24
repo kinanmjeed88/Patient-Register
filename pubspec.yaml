@@ -44,6 +44,7 @@ flutter:
   assets:
     - assets/google_fonts/
     - assets/echo_studio/
+    - assets/echo_studio/assets/
   fonts:
     - family: Cairo
       fonts:

@@ -188,7 +188,7 @@ window.flutter_inappwebview = window.flutter_inappwebview || {
           return;
         }
         bytes = relativePath == 'index.html'
-            ? _withBridgeShim(assetBytes)
+            ? await _prepareIndexHtml(assetBytes)
             : assetBytes;
         contentType = EchoStudioAssetInterceptor.contentTypeFor(relativePath);
         cacheControl = relativePath == 'index.html'
@@ -239,15 +239,41 @@ window.flutter_inappwebview = window.flutter_inappwebview || {
         'setTimeout(function(){clearInterval(__prTimer);},30000);}catch(e){}\n';
   }
 
-  /// Prepares the served entry page: strips `crossorigin`
-  /// attributes (the module script is same-origin, so it needs no
-  /// CORS grant — removing the attribute removes that whole failure
-  /// class) and inserts the bridge shim script tag just before the
-  /// Echo app's module script so the shim exists before the app
-  /// runs. Falls back to the end of `<head>` when the module tag
-  /// shape ever changes.
-  static Uint8List _withBridgeShim(Uint8List indexBytes) {
+  /// Prepares the served entry page:
+  /// - strips `crossorigin` attributes (the module script is
+  ///   same-origin, so it needs no CORS grant — removing the
+  ///   attribute removes that whole failure class);
+  /// - inlines the main JS bundle into the page as a module script
+  ///   and relaxes CSP with `'unsafe-inline'` for it, so the app
+  ///   cannot die from a failed subresource fetch before it ever
+  ///   renders (dynamic chunks still load from this server, with
+  ///   the root-path fallback in [_loadAsset]);
+  /// - inserts the bridge shim script tag just before the app's
+  ///   module script so the shim exists before the app runs.
+  /// Falls back to the external script tag / end of `<head>` when
+  /// the module tag shape ever changes.
+  static Future<Uint8List> _prepareIndexHtml(Uint8List indexBytes) async {
     var html = utf8.decode(indexBytes).replaceAll(' crossorigin', '');
+    html = html.replaceAll(
+      "script-src 'self'",
+      "script-src 'self' 'unsafe-inline'",
+    );
+    final moduleTag = RegExp(
+      r'<script type="module" src="([^"]+)"></script>',
+    ).firstMatch(html);
+    if (moduleTag != null) {
+      var src = moduleTag.group(1)!;
+      if (src.startsWith('./')) src = src.substring(2);
+      if (src.startsWith('/')) src = src.substring(1);
+      final bundle = await _loadAsset(src);
+      if (bundle != null) {
+        final js = utf8.decode(bundle).replaceAll('</script', '<\\/script');
+        final inlined = '<script type="module">\n$js\n</script>';
+        html = html.substring(0, moduleTag.start) +
+            inlined +
+            html.substring(moduleTag.end);
+      }
+    }
     const tag = '<script src="/$_bridgeShimFile"></script>';
     final moduleAt = html.indexOf('<script');
     final String injected;
@@ -369,16 +395,31 @@ window.flutter_inappwebview = window.flutter_inappwebview || {
   static Future<Uint8List?> _loadAsset(String relativePath) async {
     final cached = _cache[relativePath];
     if (cached != null) return cached;
-    try {
-      final data = await rootBundle.load('assets/echo_studio/$relativePath');
-      final bytes =
-          data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-      _cache[relativePath] = bytes;
-      return bytes;
-    } on Object catch (error) {
-      debugPrint('Echo Studio local asset missing ($relativePath): $error');
+
+    Future<Uint8List?> tryLoad(String assetPath) async {
+      try {
+        final data = await rootBundle.load(assetPath);
+        return data.buffer
+            .asUint8List(data.offsetInBytes, data.lengthInBytes);
+      } on Object {
+        return null;
+      }
+    }
+
+    // The inlined bundle resolves its dynamic chunk imports against
+    // the page URL, so chunks can be requested at the root
+    // (`/web-*.js`) instead of under `assets/`; fall back to the
+    // bundled assets subfolder in that case.
+    final bytes = await tryLoad('assets/echo_studio/$relativePath') ??
+        (relativePath.startsWith('assets/')
+            ? null
+            : await tryLoad('assets/echo_studio/assets/$relativePath'));
+    if (bytes == null) {
+      debugPrint('Echo Studio local asset missing ($relativePath)');
       return null;
     }
+    _cache[relativePath] = bytes;
+    return bytes;
   }
 
   /// The Origin to echo back, but only for this app's own loopback

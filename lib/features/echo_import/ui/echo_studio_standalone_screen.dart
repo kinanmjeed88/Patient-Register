@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
@@ -66,24 +67,80 @@ class _EchoStudioStandaloneScreenState
     });
   }
 
+  /// Document-start collector: records page errors, unhandled
+  /// rejections and console.error calls into `window.__prErrors`
+  /// for the probe below (the plugin's own console forwarding is
+  /// unreliable on Windows).
+  static const String _errorCollectorJs =
+      'window.__prErrors=[];'
+      'window.addEventListener("error",function(e){try{'
+      'window.__prErrors.push("ERR "+(e.filename||"")+":"+(e.lineno||"")+" "+e.message);'
+      '}catch(_){}});'
+      'window.addEventListener("unhandledrejection",function(e){try{'
+      'window.__prErrors.push("REJ "+String((e.reason&&e.reason.message)||e.reason));'
+      '}catch(_){}});'
+      'try{var __ce=console.error.bind(console);'
+      'console.error=function(){try{window.__prErrors.push("CERR "+'
+      'Array.prototype.map.call(arguments,function(a){'
+      'return String((a&&a.message)||a);}).join(" "));}catch(_){}'
+      'return __ce.apply(null,arguments);};}catch(_){}';
+
+  /// One-shot page inventory as a JSON string: root child count,
+  /// script count, collected errors, resource entries
+  /// (name + transfer size + response status), user agent and
+  /// secure-context flag.
+  static const String _rootProbeJs =
+      '(function(){var root=document.getElementById("root");var res=[];'
+      'try{res=performance.getEntriesByType("resource").map(function(e){'
+      'return e.name.split("/").pop()+" t"+Math.round(e.transferSize)+'
+      '" s"+(e.responseStatus||0);}).slice(0,12);}catch(_){}'
+      'return JSON.stringify({root:root?root.childElementCount:-1,'
+      'scripts:document.scripts.length,'
+      'errs:(window.__prErrors||[]).slice(0,6),res:res,'
+      'ua:navigator.userAgent.slice(0,60),secure:window.isSecureContext});})()';
+
+  void _installErrorCollector(InAppWebViewController controller) {
+    unawaited(controller.addUserScript(
+      userScript: UserScript(
+        source: _errorCollectorJs,
+        injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+      ),
+    ));
+  }
+
   /// After load, checks the Echo app actually mounted its UI. An
-  /// empty #root means the bundle never rendered; that, plus the
-  /// captured console/resource errors, is shown in the banner.
+  /// empty #root means the bundle never rendered; the banner then
+  /// carries everything the page can tell us (see [_rootProbeJs]).
   void _probeRoot(InAppWebViewController controller) {
     _rootProbeTimer?.cancel();
     _rootProbeTimer = Timer(const Duration(milliseconds: 1500), () async {
       if (!mounted) return;
-      Object? count;
+      Object? raw;
       try {
-        count = await controller.evaluateJavascript(
-          source: 'document.getElementById("root") '
-              '? document.getElementById("root").childElementCount : -1',
-        );
+        raw = await controller.evaluateJavascript(source: _rootProbeJs);
       } on Object {
         return;
       }
       if (!mounted) return;
-      if (count == 0) _noteDiagnostic(echoDiagnosticsEmptyRoot);
+      if (raw is! String) {
+        _noteDiagnostic(echoDiagnosticsEmptyRoot);
+        return;
+      }
+      try {
+        final info = jsonDecode(raw) as Map<String, dynamic>;
+        if ((info['root'] as num?) != 0) return;
+        final errs = (info['errs'] as List?)?.join('\n') ?? '';
+        final res = (info['res'] as List?)?.join('\n') ?? '';
+        _noteDiagnostic(
+          '$echoDiagnosticsEmptyRoot\n'
+          'root=${info['root']} scripts=${info['scripts']} '
+          'secure=${info['secure']}\nua=${info['ua']}\n'
+          '${errs.isEmpty ? '' : 'errs:\n$errs\n'}'
+          '${res.isEmpty ? '' : 'res:\n$res'}',
+        );
+      } on Object {
+        _noteDiagnostic(echoDiagnosticsEmptyRoot);
+      }
     });
   }
 
@@ -177,6 +234,7 @@ class _EchoStudioStandaloneScreenState
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
             },
+            onWebViewCreated: _installErrorCollector,
             onLoadStop: (controller, _) => _probeRoot(controller),
             onConsoleMessage: (_, message) {
               debugPrint(

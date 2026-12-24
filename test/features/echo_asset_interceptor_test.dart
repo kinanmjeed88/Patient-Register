@@ -135,6 +135,15 @@ void main() {
       expect(response.body, contains('<svg'));
     });
 
+    test('dynamic chunks resolve at the root via the assets fallback',
+        () async {
+      // The inlined bundle imports './web-*.js' relative to the page
+      // URL, so chunks arrive at the root instead of under assets/.
+      final response = await request('GET', '/web-qBvwhF_Y.js');
+      expect(response.status, 200);
+      expect(response.headers['content-type'], contains('javascript'));
+    });
+
     test('extensionless SPA routes fall back to the entry page', () async {
       final response = await request('GET', '/reports/123');
       expect(response.status, 200);
@@ -197,6 +206,10 @@ void main() {
       // Same-origin module fetch needs no CORS: the attribute (and
       // its whole failure class) is stripped from the served page.
       expect(response.body, isNot(contains('crossorigin')));
+      // The main bundle is inlined (into the page, not fetched), so
+      // the served document carries it and its CSP allows it.
+      expect(response.body.length, greaterThan(200000));
+      expect(response.body, contains("'unsafe-inline'"));
     });
 
     test('serves the bridge shim script', () async {
