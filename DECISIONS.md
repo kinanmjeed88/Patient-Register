@@ -1,3 +1,20 @@
+## Echo on Windows: native window (InAppBrowser) instead of the embedded WebView (decided)
+
+- Supersedes the embedded-WebView attempts above: the user still saw a
+  blank white screen on Windows after the explicit WebView2
+  environment. The embedded Windows WebView renders through a WinRT
+  composition texture that can fail silently on some machines (known
+  plugin defect; upstream fix direction is an HWND controller).
+- On Windows both Echo entry points now open the bundled studio in
+  an `InAppBrowser` native window (regular HWND controller, same
+  explicit environment and loopback server), auto-opened with a
+  reopen button behind it; the patient-report JS handlers and the
+  patient-context seeding are registered on the window controller.
+  Android keeps the embedded WebView untouched.
+- The loopback server now prefers a fixed port (53117, ephemeral
+  fallback) so the Echo origin — and its IndexedDB archive — is
+  stable across launches instead of a fresh origin every time.
+
 ## Sheet: review box hidden when empty; sections inset from the left edge (decided)
 
 - The review-after pill now prints only when a review was actually

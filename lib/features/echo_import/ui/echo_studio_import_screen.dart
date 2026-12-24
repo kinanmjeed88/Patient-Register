@@ -17,6 +17,7 @@ import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
+import 'package:clinic_app/features/echo_import/data/echo_window_browser.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -47,6 +48,95 @@ class _EchoStudioImportScreenState
   // loopback server URL on Windows (see EchoStudioLocalServer), plus the
   // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
   final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
+
+  // Windows opens Echo in a native window instead of the embedded
+  // WebView (its composition surface can render blank); see
+  // EchoWindowBrowser. One browser per patient: its callbacks capture
+  // the patient whose context must be seeded into the page.
+  EchoWindowBrowser? _browser;
+  String? _browserPatientId;
+  bool _browserIsOpen = false;
+  String? _autoOpenPatientId;
+  EchoWebViewLaunch? _lastLaunch;
+
+  @override
+  void dispose() {
+    _browser?.dispose();
+    super.dispose();
+  }
+
+  void _scheduleAutoOpen(EchoWebViewLaunch launch, PatientDetails patient) {
+    _lastLaunch = launch;
+    if (_autoOpenPatientId == patient.id) return;
+    _autoOpenPatientId = patient.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openEchoWindow(patient));
+    });
+  }
+
+  Future<void> _openEchoWindow(PatientDetails patient) async {
+    final launch = _lastLaunch;
+    if (launch == null) return;
+    if (_browser != null && _browserPatientId != patient.id) {
+      _browser!.dispose();
+      _browser = null;
+      _browserIsOpen = false;
+    }
+    _browser ??= EchoWindowBrowser(
+      webViewEnvironment: launch.webViewEnvironment,
+      onCreated: (controller) {
+        _webViewController = controller;
+        controller?.addJavaScriptHandler(
+          handlerName: 'echoReportFound',
+          callback: _onReportFound,
+        );
+        controller?.addJavaScriptHandler(
+          handlerName: 'echoReportSaved',
+          callback: _onReportSaved,
+        );
+      },
+      onLoadStopUrl: (controller) {
+        if (controller != null) _sendPatientContext(controller, patient);
+      },
+      onExitBrowser: () {
+        if (mounted) setState(() => _browserIsOpen = false);
+      },
+      onMainFrameError: (description) =>
+          _showMessage('$echoStudioLoadFailure: $description'),
+      onConsoleError: (message) => _showMessage('Echo Studio: $message'),
+    );
+    _browserPatientId = patient.id;
+    try {
+      await _browser!.openEchoWindow(launch);
+      if (mounted) setState(() => _browserIsOpen = true);
+    } catch (error, stackTrace) {
+      debugPrint('Echo window open failed: $error\n$stackTrace');
+      if (mounted) setState(() => _browserIsOpen = false);
+    }
+  }
+
+  Widget _windowsPlaceholder(PatientDetails patient) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.medical_services_outlined, size: 48),
+            const SizedBox(height: 12),
+            Text(echoWindowsOpensInWindow, textAlign: TextAlign.center),
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed:
+                  _browserIsOpen ? null : () => _openEchoWindow(patient),
+              icon: const Icon(Icons.open_in_new),
+              label: Text(echoOpenWindow),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
 
   @override
   void initState() {
@@ -292,6 +382,7 @@ class _EchoStudioImportScreenState
                       _selectedPatientId = null;
                       _patientSeedSent = false;
                       _webViewController = null;
+                      _browserIsOpen = false;
                     }),
                     icon: const Icon(Icons.person_search_outlined),
                   ),
@@ -326,6 +417,10 @@ class _EchoStudioImportScreenState
               }
               final documentUri = launch.documentUri;
               final localServer = EchoStudioLocalServer.useLocalServer;
+              if (localServer) {
+                _scheduleAutoOpen(launch, patient);
+                return _windowsPlaceholder(patient);
+              }
               return InAppWebView(
                 key: ValueKey(patient.id),
                 webViewEnvironment: launch.webViewEnvironment,

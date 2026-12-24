@@ -136,6 +136,12 @@ String get echoStudioStartFailure => tr(
     );
 String get echoStudioLoadFailure =>
     tr('تعذّر تحميل تقرير الإيكو', 'Could not load Echo Studio');
+String get echoWindowsOpensInWindow => tr(
+      'تفتح تقارير الإيكو في نافذة منفصلة على ويندوز',
+      'Echo reports open in a separate window on Windows',
+    );
+String get echoOpenWindow =>
+    tr('فتح تقارير الإيكو', 'Open Echo reports');
 String get echoStudioRequiresNative => tr(
       'استوديو الإيكو المدمج متاح داخل تطبيق Android وWindows.',
       'The embedded Echo Studio is available in the Android and Windows apps.',

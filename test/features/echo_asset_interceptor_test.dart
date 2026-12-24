@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
+import 'package:clinic_app/features/echo_import/data/echo_window_browser.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -47,6 +48,13 @@ void main() {
 
     expect(response, isNotNull);
     expect(response!.statusCode, 404);
+  });
+
+  test('Echo window settings enable scripts and hide the URL bar', () {
+    final settings = EchoWindowBrowser.buildSettings();
+    expect(settings.webViewSettings.javaScriptEnabled, isTrue);
+    expect(settings.webViewSettings.allowFileAccess, isFalse);
+    expect(settings.browserSettings.hideUrlBar, isTrue);
   });
 
   group('EchoStudioLocalServer (Windows loopback serving)', () {
