@@ -8,6 +8,8 @@ import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
 
 /// Appointment details (spec section 8): time, duration, status, patient
@@ -36,6 +38,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
     String next,
     String label,
   ) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final proceed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -69,6 +72,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -114,6 +118,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
       ),
       data: (details) {
         if (details == null) return EmptyBox(text: notFound);
+        final canManage = ref.watch(accountRoleProvider).isAdmin;
 
         final actions = details.status == 'scheduled'
             ? _scheduledActions
@@ -141,7 +146,8 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               child: Chip(label: Text(statusLabel(details.status))),
             ),
             const SizedBox(height: 12),
-            if (!details.isClosed &&
+            if (canManage &&
+                !details.isClosed &&
                 details.appointmentTime.isAfter(DateTime.now())) ...[
               OutlinedButton.icon(
                 onPressed: () => context.push(
@@ -153,12 +159,14 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               ),
               const SizedBox(height: 8),
             ],
-            OutlinedButton.icon(
-              onPressed: () => _delete(context, ref),
-              icon: const Icon(Icons.delete_outline),
-              label: Text(deleteAppointment),
-            ),
-            const SizedBox(height: 8),
+            if (canManage) ...[
+              OutlinedButton.icon(
+                onPressed: () => _delete(context, ref),
+                icon: const Icon(Icons.delete_outline),
+                label: Text(deleteAppointment),
+              ),
+              const SizedBox(height: 8),
+            ],
             Card(
               margin: EdgeInsets.zero,
               child: ListTile(
@@ -180,7 +188,12 @@ class AppointmentDetailsScreen extends ConsumerWidget {
               ),
             ],
             const SizedBox(height: 20),
-            if (details.isClosed)
+            if (!canManage)
+              Text(
+                readOnlyLabel,
+                style: Theme.of(context).textTheme.bodySmall,
+              )
+            else if (details.isClosed)
               Text(
                 closedAppointment,
                 style: Theme.of(context).textTheme.bodySmall,

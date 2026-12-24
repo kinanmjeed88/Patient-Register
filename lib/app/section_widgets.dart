@@ -70,12 +70,14 @@ class VitalNumberRow extends StatelessWidget {
     required this.trailing,
     required this.fields,
     this.divider = '',
+    this.readOnly = false,
   });
 
   final String label;
   final String trailing;
   final List<TextEditingController> fields;
   final String divider;
+  final bool readOnly;
 
   @override
   Widget build(BuildContext context) {
@@ -92,6 +94,7 @@ class VitalNumberRow extends StatelessWidget {
                 width: 70,
                 child: TextField(
                   controller: fields[i],
+                  readOnly: readOnly,
                   keyboardType:
                       const TextInputType.numberWithOptions(decimal: true),
                   textAlign: TextAlign.center,

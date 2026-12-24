@@ -11,7 +11,9 @@ import 'package:clinic_app/features/appointments/data/appointments_repository.da
 import 'package:clinic_app/features/appointments/ui/appointment_details_screen.dart';
 import 'package:clinic_app/features/appointments/ui/appointment_form_screen.dart';
 import 'package:clinic_app/features/appointments/ui/appointments_list_screen.dart';
+import 'package:clinic_app/features/auth/ui/account_management_screen.dart';
 import 'package:clinic_app/features/auth/ui/login_screen.dart';
+import 'package:clinic_app/features/auth/ui/password_screens.dart';
 import 'package:clinic_app/features/dashboard/ui/dashboard_screen.dart';
 import 'package:clinic_app/features/echo_import/ui/echo_studio_import_screen.dart';
 import 'package:clinic_app/features/echo_import/ui/echo_studio_standalone_screen.dart';
@@ -29,15 +31,33 @@ import 'package:clinic_app/app/clinic_shell.dart';
 /// Re-evaluates go_router redirects whenever the Supabase session changes.
 class AuthSessionNotifier extends ChangeNotifier {
   AuthSessionNotifier(SupabaseClient client) {
-    _subscription =
-        client.auth.onAuthStateChange.listen((_) => notifyListeners());
+    passwordRecovery = ClinicSupabase.passwordRecoveryPending;
+    _subscription = client.auth.onAuthStateChange.listen((event) {
+      if (event.event == AuthChangeEvent.passwordRecovery) {
+        passwordRecovery = true;
+      }
+      notifyListeners();
+    });
+    _recoverySubscription = ClinicSupabase.recoveryEvents.listen((recovery) {
+      passwordRecovery = recovery;
+      notifyListeners();
+    });
   }
 
   StreamSubscription<AuthState>? _subscription;
+  StreamSubscription<bool>? _recoverySubscription;
+  bool passwordRecovery = false;
+
+  void markPasswordRecoveryHandled() {
+    passwordRecovery = false;
+    ClinicSupabase.markPasswordRecoveryHandled();
+    notifyListeners();
+  }
 
   @override
   void dispose() {
     _subscription?.cancel();
+    _recoverySubscription?.cancel();
     super.dispose();
   }
 }
@@ -45,21 +65,54 @@ class AuthSessionNotifier extends ChangeNotifier {
 /// Builds the app router: session-driven redirect (login <-> shell) with
 /// three tabs: home, patients, appointments (spec section 8).
 GoRouter buildRouter(SupabaseClient client) {
+  final authNotifier = AuthSessionNotifier(client);
   return GoRouter(
-    initialLocation: '/login',
-    refreshListenable: AuthSessionNotifier(client),
+    initialLocation: ClinicSupabase.passwordRecoveryPending
+        ? '/reset-password'
+        : '/login',
+    refreshListenable: authNotifier,
     redirect: (context, state) {
       final signedIn = client.auth.currentSession != null;
-      final onLogin = state.matchedLocation == '/login';
-      final onStandaloneEcho = state.matchedLocation == '/echo-studio';
-      if (!signedIn && !onLogin && !onStandaloneEcho) return '/login';
-      if (signedIn && onLogin) return '/';
+      final location = state.matchedLocation;
+      final onLogin = location == '/login';
+      final onForgotPassword = location == '/forgot-password';
+      final onResetPassword = location == '/reset-password';
+      final onStandaloneEcho = location == '/echo-studio';
+
+      // A recovery link establishes a session, but must not be treated as a
+      // normal sign-in that sends the user straight to the dashboard.
+      if (authNotifier.passwordRecovery && !onResetPassword) {
+        return '/reset-password';
+      }
+      if (!signedIn &&
+          !onLogin &&
+          !onForgotPassword &&
+          !onResetPassword &&
+          !onStandaloneEcho) {
+        return '/login';
+      }
+      if (signedIn && onLogin && !authNotifier.passwordRecovery) return '/';
+      if (signedIn && onForgotPassword && !authNotifier.passwordRecovery) {
+        return '/';
+      }
       return null;
     },
     routes: [
       GoRoute(
         path: '/login',
         builder: (context, state) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/forgot-password',
+        builder: (context, state) => const ForgotPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/reset-password',
+        builder: (context, state) => const ResetPasswordScreen(),
+      ),
+      GoRoute(
+        path: '/change-password',
+        builder: (context, state) => const ChangePasswordScreen(),
       ),
       GoRoute(
         path: '/echo-studio',
@@ -69,6 +122,10 @@ GoRouter buildRouter(SupabaseClient client) {
         builder: (context, state, child) =>
             ClinicShell(location: state.matchedLocation, child: child),
         routes: [
+          GoRoute(
+            path: '/accounts',
+            builder: (context, state) => const AccountManagementScreen(),
+          ),
           GoRoute(
             path: '/',
             builder: (context, state) => const DashboardScreen(),

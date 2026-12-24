@@ -13,6 +13,8 @@ import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/settings.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
@@ -133,6 +135,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    if (!ref.read(accountRoleProvider).isAdmin) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -168,6 +171,7 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canManage = ref.watch(accountRoleProvider).isAdmin;
     final patient = ref.watch(patientDetailsProvider(patientId)).valueOrNull;
     final reviewText = prescription.reviewAfter?.trim() ?? '';
     final review = reviewText.isEmpty ? null : reviewText;
@@ -233,21 +237,23 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
           icon: const Icon(Icons.print_outlined),
           label: Text(printSheetLabel),
         ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => context.push(
-            '/patients/$patientId/prescriptions/${prescription.id}/edit',
-            extra: prescription,
+        if (canManage) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => context.push(
+              '/patients/$patientId/prescriptions/${prescription.id}/edit',
+              extra: prescription,
+            ),
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(editAction),
           ),
-          icon: const Icon(Icons.edit_outlined),
-          label: Text(editAction),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton.icon(
-          onPressed: () => _delete(context, ref),
-          icon: const Icon(Icons.delete_outline),
-          label: Text(deletePrescription),
-        ),
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            onPressed: () => _delete(context, ref),
+            icon: const Icon(Icons.delete_outline),
+            label: Text(deletePrescription),
+          ),
+        ],
         const SizedBox(height: 8),
         if (patient == null)
           const SectionLoading()

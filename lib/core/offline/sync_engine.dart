@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:clinic_app/core/errors.dart'
-    show isLikelyNetworkError, mapErrorToArabic;
+    show AuthOperationException, isLikelyNetworkError, mapErrorToArabic;
 import 'package:clinic_app/core/offline/offline_store.dart';
 
 /// Handles one queued operation by replaying it against the remote store.
@@ -27,7 +27,9 @@ class SyncEngine {
     required this.handlers,
     Duration? autoFlushInterval,
     void Function(SyncStatus status)? onStatus,
-  }) : _onStatus = onStatus {
+    Future<bool> Function(PendingOp op)? canHandle,
+  }) : _onStatus = onStatus,
+        canHandle = canHandle {
     if (autoFlushInterval != null) {
       _timer = Timer.periodic(autoFlushInterval, (_) {
         if (_pending > 0 && !_flushing) {
@@ -39,6 +41,7 @@ class SyncEngine {
 
   final OfflineStore store;
   final Map<String, PendingOpHandler> handlers;
+  final Future<bool> Function(PendingOp op)? canHandle;
   final void Function(SyncStatus status)? _onStatus;
 
   Timer? _timer;
@@ -90,13 +93,20 @@ class SyncEngine {
       final ops = await store.pendingOps();
       for (final op in ops) {
         if (op.blocked) continue; // needs an explicit retry/discard
-        final handler = handlers[op.kind];
-        if (handler == null) {
-          // Unknown kind must never block the queue forever.
-          await store.removeOp(op.id);
-          continue;
-        }
         try {
+          // Authorize before looking up/dropping a handler. Otherwise an
+          // unknown operation from a lower-privileged user could be silently
+          // discarded instead of being kept as a blocked, visible failure.
+          if (canHandle != null && !await canHandle!(op)) {
+            throw const AuthOperationException('not_admin');
+          }
+          final handler = handlers[op.kind];
+          if (handler == null) {
+            // Unknown kind must never block the queue forever for an
+            // authorized administrator. Unauthorized ops were blocked above.
+            await store.removeOp(op.id);
+            continue;
+          }
           await handler(op);
           await store.removeOp(op.id);
           _online = true;

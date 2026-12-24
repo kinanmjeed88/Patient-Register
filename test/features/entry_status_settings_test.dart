@@ -19,6 +19,8 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/fake_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/appointments/ui/status_appointments_screen.dart';
 import 'package:clinic_app/features/patients/data/fake_patients_repository.dart';
 import 'package:clinic_app/features/patients/data/offline_patients_repository.dart';
@@ -286,6 +288,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             sheetImagePickerProvider.overrideWithValue(() async => png),
             sheetImageProvider.overrideWith((ref) => null),
             sheetImageScaleProvider.overrideWith((ref) => 1.0),
@@ -374,6 +379,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             recordsRepositoryProvider
                 .overrideWithValue(FakeRecordsRepository()),
             suggestionsRepositoryProvider
@@ -428,6 +436,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             recordsRepositoryProvider.overrideWithValue(fake),
             suggestionsRepositoryProvider.overrideWithValue(suggestions),
           ],
@@ -528,6 +539,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             appointmentsRepositoryProvider.overrideWithValue(fake),
           ],
           child: const MaterialApp(
@@ -584,6 +598,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             recordsRepositoryProvider.overrideWithValue(records),
             prescriptionsRepositoryProvider.overrideWithValue(prescriptions),
             suggestionsRepositoryProvider
@@ -654,6 +671,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             recordsRepositoryProvider.overrideWithValue(records),
             prescriptionsRepositoryProvider
                 .overrideWithValue(FakePrescriptionsRepository()),
@@ -737,6 +757,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             patientsRepositoryProvider.overrideWithValue(patients),
             vitalsRepositoryProvider.overrideWithValue(vitals),
           ],
@@ -886,6 +909,9 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
             recordsRepositoryProvider.overrideWithValue(records),
             prescriptionsRepositoryProvider.overrideWithValue(fake),
             suggestionsRepositoryProvider

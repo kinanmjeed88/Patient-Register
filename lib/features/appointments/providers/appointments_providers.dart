@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 /// The app-wide appointments repository: offline-first decorator over
 /// Supabase. Widget tests override it with `FakeAppointmentsRepository`.
@@ -61,6 +62,7 @@ final statusAppointmentsProvider = FutureProvider.autoDispose
 /// Best-effort system roll (scheduled/confirmed of elapsed days -> no_show).
 /// Failures are never fatal for the UI: it retries on the next screen load.
 final autoCloseOverdueProvider = FutureProvider<void>((ref) async {
+  if (!ref.read(accountRoleProvider).isAdmin) return;
   try {
     await ref.read(appointmentsRepositoryProvider).closeOverdue();
   } catch (_) {

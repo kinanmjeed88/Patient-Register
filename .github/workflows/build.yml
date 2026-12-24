@@ -40,6 +40,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.1
           cache: true
 
       - name: Set up JDK 17
@@ -50,6 +51,9 @@ jobs:
 
       - name: Generate android platform scaffold
         run: flutter create --org com.clinic --project-name clinic_app --platforms=android .
+
+      - name: Register Supabase auth deep link
+        run: python3 tool/configure_auth_deep_links.py --android-root android
 
       # Replace the template's default Flutter icon before anything builds:
       # launcher icons (legacy PNGs + adaptive icon) live in the repo under
@@ -314,6 +318,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.1
           cache: true
 
       - name: Enable windows desktop
@@ -323,6 +328,12 @@ jobs:
       - name: Generate windows platform scaffold
         shell: bash
         run: flutter create --org com.clinic --project-name clinic_app --platforms=windows .
+
+      - name: Register Supabase auth deep link on Windows
+        shell: bash
+        run: |
+          if command -v python >/dev/null 2>&1; then PY=python; else PY="py -3"; fi
+          $PY tool/configure_auth_deep_links.py --windows-root windows
 
       # windows/ is regenerated every build, so install the clinic icon over
       # the template's app_icon.ico; Runner.rc already references that path,

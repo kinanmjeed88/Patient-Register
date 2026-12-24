@@ -12,6 +12,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Test auth deep-link scaffolds
+        run: python3 -m unittest discover -s tool -p 'test_*.py' -v
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
@@ -31,6 +34,7 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: 3.44.1
           cache: true
 
       - name: Flutter version

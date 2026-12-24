@@ -53,6 +53,34 @@ String get showPassword => tr('إظهار كلمة المرور', 'Show password
 String get hidePassword => tr('إخفاء كلمة المرور', 'Hide password');
 String get emailRequired => tr('أدخل البريد الإلكتروني', 'Email is required');
 String get passwordRequired => tr('أدخل كلمة المرور', 'Password is required');
+String get forgotPasswordAction => tr('نسيت كلمة المرور؟', 'Forgot password?');
+String get changePasswordTitle => tr('تغيير كلمة المرور', 'Change password');
+String get currentPasswordLabel => tr('كلمة المرور الحالية', 'Current password');
+String get newPasswordLabel => tr('كلمة المرور الجديدة', 'New password');
+String get confirmPasswordLabel => tr('تأكيد كلمة المرور الجديدة', 'Confirm new password');
+String get changePasswordAction => tr('تغيير كلمة المرور', 'Change password');
+String get reauthenticationCodeLabel => tr('رمز إعادة التحقق', 'Reauthentication code');
+String get sendReauthenticationCodeAction => tr('إرسال رمز جديد', 'Send a new code');
+String get resetPasswordTitle => tr('استعادة كلمة المرور', 'Reset password');
+String get sendResetLinkAction => tr('إرسال رابط الاستعادة', 'Send reset link');
+String get resetPasswordHint => tr(
+      'أدخل بريدك الإلكتروني وسنرسل لك رابطاً لتعيين كلمة مرور جديدة.',
+      'Enter your email and we will send a link to choose a new password.',
+    );
+String get accountsTitle => tr('إدارة الحسابات', 'Account management');
+String get addSecondaryAccount => tr('إضافة حساب ثانوي', 'Add secondary account');
+String get createAccountAction => tr('إنشاء الحساب', 'Create account');
+String get secondaryRoleLabel => tr('الدور: حساب ثانوي', 'Role: secondary account');
+String get secondaryPermissionsHint => tr(
+      'يمكن للحساب الثانوي الاطلاع، وإضافة المرضى والقياسات الحيوية والمواعيد الجديدة فقط. لا يمكنه التعديل أو الحذف أو إدارة بقية الميزات.',
+      'The secondary account can view data and add new patients, vital measurements and appointments only. It cannot edit, delete or manage other features.',
+    );
+String get readOnlyLabel => tr('للاطلاع فقط', 'Read only');
+String get recordViewTitle => tr('تفاصيل السجل الطبي', 'Medical record details');
+String get passwordRecoveryInvalid => tr(
+      'رابط الاستعادة غير صالح أو منتهي. اطلب رابطاً جديداً.',
+      'This reset link is invalid or expired. Request a new one.',
+    );
 
 // Dashboard
 String get dashboardTab => tr('لوحة التحكم', 'Dashboard');

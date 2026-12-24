@@ -129,6 +129,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           )
                         : Text(signInAction),
                   ),
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => context.push('/forgot-password'),
+                    child: Text(forgotPasswordAction),
+                  ),
                 ],
               ),
             ),

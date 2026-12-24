@@ -7,6 +7,8 @@ import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
+import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/prescriptions/data/prescriptions_repository.dart';
 import 'package:clinic_app/features/prescriptions/providers/prescriptions_providers.dart';
 import 'package:clinic_app/features/records/data/records_repository.dart';
@@ -161,6 +163,10 @@ class _PrescriptionFormScreenState
   }
 
   Future<void> _save() async {
+    if (!ref.read(accountRoleProvider).isAdmin) {
+      setState(() => _error = errNoPermission);
+      return;
+    }
     setState(() => _error = null);
     if (_record == null) {
       setState(() => _error = selectRecordHint);
@@ -300,6 +306,9 @@ class _PrescriptionFormScreenState
   Widget build(BuildContext context) {
     if (_loading) {
       return const SectionLoading();
+    }
+    if (!ref.watch(accountRoleProvider).isAdmin) {
+      return Center(child: Text(errNoPermission));
     }
 
     return Align(

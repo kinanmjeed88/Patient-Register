@@ -10,7 +10,7 @@
 ## إعداد Supabase (مرة واحدة)
 
 1. أنشئ مشروعاً جديداً في [supabase.com](https://supabase.com).
-2. **عطّل التسجيل العام**: Authentication → Sign In / Providers → Email → **Allow new users to sign up = Off**. حسابات الدخول تُنشأ يدوياً من لوحة Supabase (Authentication → Users → Add user)، وكلها بنفس الصلاحيات دون أدوار.
+2. **عطّل التسجيل العام**: Authentication → Sign In / Providers → Email → **Allow new users to sign up = Off**. الحسابات الثانوية تُنشأ من admin داخل التطبيق عبر Edge Function خادم فقط؛ لا تستخدم service role في التطبيق.
 3. افتح **SQL Editor** وأنشئ ملفاً جديداً، ثم الصق محتوى [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql) كاملاً وشغّله.
    > **ملاحظة مهمة:** اسم الملف `0001_init.sql` لا يطابق صيغة الـ timestamp التي يتوقعها supabase CLI (`YYYYMMDDHHMMSS_name.sql`)، لذلك لا يلتقطه `supabase db push` تلقائياً. اشغّله يدوياً عبر SQL Editor كما هو (سُجّل في DECISIONS.md).
 4. (اختياري، للتطوير فقط) اشغّل [`supabase/seed.sql`](supabase/seed.sql) — بيانات تجريبية بهواتف وهمية. **لا يُشغَّل على قاعدة الإنتاج.**
@@ -45,6 +45,8 @@ flutter run --dart-define-from-file=env.json
   `flutter create --platforms=android,windows,web --org com.clinic --project-name clinic_app .`
   (اسم الحزمة `clinic_app`، واسم العرض في أندرويد «العيادة»، و applicationId مؤقت:
   `com.clinic.clinic_app`). بعد إنشاء Windows شغّل `./tool/configure_windows_webview_build.sh` لإضافة تعريف توافق MSVC المطلوب لإصدار `flutter_inappwebview_windows` الحالي.
+  ولتسجيل رابط استعادة كلمة المرور في scaffold المحلي: `python3 tool/configure_auth_deep_links.py --android-root android --windows-root windows`.
+  أضف `clinicapp://reset-password` إلى Additional Redirect URLs وURI Allow List في Supabase Auth عند نقل التطبيق إلى بيئة أخرى؛ أُضيف العنوان إلى المشروع الحي في 2026-12-24. على Windows يُسجَّل البروتوكول عبر مثبت `clinic_app-windows-setup.exe` (مجلد Release المنسوب وحده لا يسجّل protocols).
 
 ## استوديو الإيكو المدمج (Android وWindows، دون اتصال)
 
@@ -56,9 +58,9 @@ flutter run --dart-define-from-file=env.json
 
 ## الأمان
 
-- التطبيق يستخدم **anon key** فقط. ممنوع استخدام مفتاح خدمة الدور (service role) في التطبيق أو المستودع أو السجلات.
-- RLS مفعّل على كل الجداول: `authenticated` يقرأ ويُضيف ويُعدّل فقط، **ولا يوجد DELETE** إطلاقاً (الإزالة = تعطيل المريض أو إلغاء الموعد).
-- التسجيل العام معطّل؛ الحسابات تُنشأ يدوياً.
+- التطبيق يستخدم **anon key** فقط. ممنوع استخدام مفتاح خدمة الدور (service role) في التطبيق أو المستودع أو السجلات؛ يبقى داخل Edge Function خادم فقط.
+- بعد تطبيق `supabase/migrations/0008_account_roles.sql`: القراءة للـ`admin` و`secondary`، والتعديل/Hard delete للـ`admin` فقط، والـ`secondary` ينشئ المرضى والمواعيد والقياسات الحيوية الجديدة فقط. الدور المفقود أو غير المعروف يتم رفضه (fail-closed) ولا يقرأ البيانات.
+- التسجيل العام معطّل؛ إنشاء الحساب الثانوي يتم عبر الدالة الخادم `create-secondary-user` بعد التحقق من كون المستدعي admin.
 
 ## روابط سريعة
 
