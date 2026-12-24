@@ -109,7 +109,7 @@ describe('App', () => {
 
     // The buttons stay pressable — pressing them early explains what is missing.
     const prints = await screen.findAllByRole('button', { name: 'Print' });
-    expect(prints).toHaveLength(2);
+    expect(prints).toHaveLength(1);
     for (const button of prints) expect(button).toBeEnabled();
     await userEvent.click(prints[0]!);
     expect(await screen.findByRole('alertdialog')).toHaveTextContent('Enter the patient name and age first.');
@@ -134,7 +134,7 @@ describe('App', () => {
     expect(print).toHaveBeenCalledOnce();
   });
 
-  it('keeps print and export on one always-visible row, twice on the page', async () => {
+  it('keeps print and export on one always-visible row', async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText('No reports yet')).toBeInTheDocument());
     await userEvent.click(
@@ -143,7 +143,7 @@ describe('App', () => {
     await screen.findByLabelText('Patient name', { selector: '.sheet-cell' });
 
     const toolbars = screen.getAllByRole('toolbar');
-    expect(toolbars).toHaveLength(2);
+    expect(toolbars).toHaveLength(1);
     for (const toolbar of toolbars) {
       // One line: every action button lives in the same row element.
       expect(within(toolbar).getByRole('button', { name: 'Print' })).toBeInTheDocument();

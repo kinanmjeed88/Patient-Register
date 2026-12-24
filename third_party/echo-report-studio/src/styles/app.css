@@ -683,9 +683,10 @@ textarea {
 
 /*
  * ---- persistent action bar (single line, always visible) ----------
- * Rendered twice by the editor: once at the top of the page and once after the
- * last card. Both copies stick directly under the top bar, so save and export
- * are one click away no matter where the page is scrolled to.
+ * Rendered once at the top of the editor and sticky directly under
+ * the top bar, so back / save-state / export image / print stay one
+ * click away no matter where the page is scrolled to. (A duplicate
+ * bar after the sheet was removed: it only repeated these actions.)
  */
 .action-bar {
   position: sticky;
@@ -790,20 +791,19 @@ textarea {
   scrollbar-width: none;
   overflow-anchor: none;
   width: 100%;
-  max-width: 900px;
   min-width: 0;
   /*
-   * Fit the paper to the LARGE viewport height (`100lvh`): it is the full
-   * height with browser chrome shown, and — unlike `100svh`, which follows
-   * the shrunken small viewport — it never changes when the on-screen
-   * keyboard opens. The paper therefore keeps exactly the same size while
-   * typing; the keyboard simply floats over the lower part of the page and
-   * the browser pans the focused field into the visible area.
+   * The paper takes the available width between the sticky bars
+   * (up to a readable cap) instead of shrinking to a height-derived
+   * formula: on wide windows it now fills the middle area fully,
+   * and the page scrolls under the sticky top bar / action bar when
+   * it is taller than the viewport, so no element ever disappears.
+   * Width-based sizing is also stable while typing — the on-screen
+   * keyboard floats over the lower page (see the viewport meta)
+   * without resizing the paper, and the browser pans the focused
+   * field into the visible area.
    */
-  max-width: min(
-    900px,
-    calc((100lvh - var(--shell-top) - var(--actions-h) - 44px - var(--safe-bottom)) * 210 / 297)
-  );
+  max-width: min(1200px, 100%);
 }
 .sheet-frame {
   width: 100%;
