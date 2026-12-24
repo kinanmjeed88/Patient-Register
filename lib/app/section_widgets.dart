@@ -58,3 +58,56 @@ class SectionError extends StatelessWidget {
     );
   }
 }
+
+/// One vital-sign entry row as on the printed sheet: `Label: [n] [/ n]
+/// unit`, always LTR and exactly one line tall. Shared by the patient
+/// form (create/edit) and the patient-file vitals section so both edit
+/// the numbers the same way.
+class VitalNumberRow extends StatelessWidget {
+  const VitalNumberRow({
+    super.key,
+    required this.label,
+    required this.trailing,
+    required this.fields,
+    this.divider = '',
+  });
+
+  final String label;
+  final String trailing;
+  final List<TextEditingController> fields;
+  final String divider;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 6),
+      child: Directionality(
+        textDirection: TextDirection.ltr,
+        child: Row(
+          children: [
+            Text('$label:'),
+            const SizedBox(width: 8),
+            for (var i = 0; i < fields.length; i++) ...[
+              SizedBox(
+                width: 70,
+                child: TextField(
+                  controller: fields[i],
+                  keyboardType:
+                      const TextInputType.numberWithOptions(decimal: true),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              if (divider.isNotEmpty && i < fields.length - 1)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: Text(divider),
+                ),
+            ],
+            const SizedBox(width: 6),
+            Text(trailing),
+          ],
+        ),
+      ),
+    );
+  }
+}

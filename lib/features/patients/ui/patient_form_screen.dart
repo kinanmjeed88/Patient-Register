@@ -4,18 +4,22 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/age.dart';
+import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/phone.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
+import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
+import 'package:clinic_app/features/prescriptions/ui/clinic_sheet_lines.dart';
 
 /// Add/edit patient form (spec section 8). `patientId == null` creates a new
 /// patient; otherwise the record is loaded and edited.
 ///
-/// Personal information contains only the four user-defined fields (name —
-/// required, age, phone — required, address). Legacy clinical columns of an
-/// edited patient are preserved untouched.
+/// Personal information contains the four user-defined fields (name —
+/// required, age, phone — required, address) with the vital-sign numbers
+/// directly underneath them, one line each and no separate vitals title.
+/// Legacy clinical columns of an edited patient are preserved untouched.
 class PatientFormScreen extends ConsumerStatefulWidget {
   const PatientFormScreen({super.key, this.patientId});
 
@@ -31,6 +35,12 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   final _phone = TextEditingController();
   final _ageText = TextEditingController();
   final _address = TextEditingController();
+  final _sys = TextEditingController();
+  final _dia = TextEditingController();
+  final _pr = TextEditingController();
+  final _spo2 = TextEditingController();
+  final _temp = TextEditingController();
+  String _seededVitalsSignature = '';
 
   PatientDetails? _loaded;
   bool _saving = false;
@@ -54,7 +64,35 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
     _phone.dispose();
     _ageText.dispose();
     _address.dispose();
+    _sys.dispose();
+    _dia.dispose();
+    _pr.dispose();
+    _spo2.dispose();
+    _temp.dispose();
     super.dispose();
+  }
+
+  String get _vitalsSignature =>
+      [_sys.text, _dia.text, _pr.text, _spo2.text, _temp.text].join('|');
+
+  bool get _hasAnyVitals => [
+        _sys.text,
+        _dia.text,
+        _pr.text,
+        _spo2.text,
+        _temp.text,
+      ].any((text) => text.trim().isNotEmpty);
+
+  Future<void> _saveVitals(String patientId) async {
+    await ref.read(vitalsRepositoryProvider).save(VitalsDraft(
+          patientId: patientId,
+          bpSys: int.tryParse(_sys.text.trim()),
+          bpDia: int.tryParse(_dia.text.trim()),
+          pr: int.tryParse(_pr.text.trim()),
+          spo2: int.tryParse(_spo2.text.trim()),
+          temperature: double.tryParse(_temp.text.trim()),
+        ));
+    ref.invalidate(patientVitalsProvider(patientId));
   }
 
   Future<void> _seed() async {
@@ -69,6 +107,11 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         });
         return;
       }
+      final vitals = await ref
+          .read(vitalsRepositoryProvider)
+          .fetchForPatient(widget.patientId!)
+          .catchError((_) => null);
+      if (!mounted) return;
       setState(() {
         _loaded = details;
         _fullName.text = details.fullName;
@@ -76,6 +119,16 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         final age = yearsBetween(details.dateOfBirth);
         _ageText.text = age == null ? '' : age.toString();
         _address.text = details.address ?? '';
+        final fresh =
+            (vitals == null || !vitals.isFresh(DateTime.now().toUtc()))
+                ? null
+                : vitals;
+        _sys.text = fresh?.bpSys?.toString() ?? '';
+        _dia.text = fresh?.bpDia?.toString() ?? '';
+        _pr.text = fresh?.pr?.toString() ?? '';
+        _spo2.text = fresh?.spo2?.toString() ?? '';
+        _temp.text = fresh == null ? '' : formatTemp(fresh.temperature);
+        _seededVitalsSignature = _vitalsSignature;
         _seeding = false;
       });
     } catch (e) {
@@ -129,7 +182,7 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         }
       }
 
-      await repository.save(PatientDraft(
+      final savedPatient = await repository.save(PatientDraft(
         id: widget.patientId,
         fullName: _fullName.text,
         phone: phone,
@@ -144,6 +197,16 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
         illnessDuration: _loaded?.illnessDuration,
         notes: _loaded?.notes,
       ));
+
+      // Vitals typed under the personal information save with the
+      // patient: on create when anything was entered, and on edit only
+      // when the numbers changed (so editing the name alone does not
+      // refresh the measurement time).
+      if (_isEdit
+          ? _vitalsSignature != _seededVitalsSignature
+          : _hasAnyVitals) {
+        await _saveVitals(savedPatient.id);
+      }
 
       ref.read(patientsListVersionProvider.notifier).state += 1;
       ref.invalidate(patientDetailsProvider);
@@ -216,6 +279,30 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
               TextFormField(
                 controller: _address,
                 decoration: InputDecoration(labelText: addressLabel),
+              ),
+              const SizedBox(height: 12),
+              // Vitals directly under the personal information, one line
+              // per point and with no separate vitals heading.
+              VitalNumberRow(
+                label: '$sheetBpLabel ($sheetBpUnit)',
+                trailing: sheetBpUnit,
+                fields: [_sys, _dia],
+                divider: '/',
+              ),
+              VitalNumberRow(
+                label: '$sheetPrLabel ($sheetPrUnit)',
+                trailing: sheetPrUnit,
+                fields: [_pr],
+              ),
+              VitalNumberRow(
+                label: '$sheetSpo2Label ($sheetSpo2Unit)',
+                trailing: sheetSpo2Unit,
+                fields: [_spo2],
+              ),
+              VitalNumberRow(
+                label: '$sheetTempLabel ($sheetTempUnit)',
+                trailing: sheetTempUnit,
+                fields: [_temp],
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),

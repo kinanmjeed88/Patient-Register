@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:clinic_app/core/arabic_keyboard.dart';
@@ -65,10 +66,14 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
   TextEditingValue? _programmaticValue;
   int _queryVersion = 0;
 
+  /// Keyboard/hover highlight inside the open suggestion menu (-1 = none).
+  int _highlightedIndex = -1;
+
   @override
   void initState() {
     super.initState();
     _lastObservedText = widget.controller.text;
+    _focus.onKeyEvent = _onKeyEvent;
     _focus.addListener(_onFocusChanged);
     widget.controller.addListener(_onTextChanged);
   }
@@ -185,7 +190,10 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
           .read(suggestionsRepositoryProvider)
           .suggest(widget.scope, prefix);
       if (!mounted || !_focus.hasFocus || version != _queryVersion) return;
-      setState(() => _options = values);
+      setState(() {
+        _options = values;
+        _highlightedIndex = -1;
+      });
       if (values.isEmpty) {
         _removeOverlay();
       } else {
@@ -227,41 +235,53 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
               verticalDirection: VerticalDirection.up,
               mainAxisSize: MainAxisSize.min,
               children: [
-                for (final option in _options)
-                  InkWell(
-                    key: ValueKey('suggestion-${widget.scope}-$option'),
-                    // Never steal focus from the field on press: a mouse
-                    // press on Windows used to blur the field, remove
-                    // this overlay (180ms timer), and lose the tap
-                    // before pointer-up fired onTap.
-                    canRequestFocus: false,
-                    // Select on press, not release, so a deliberate
-                    // mouse click always lands.
-                    onTapDown: (_) => _select(option),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(
-                            color: Theme.of(context).colorScheme.outlineVariant,
+                for (var i = 0; i < _options.length; i++)
+                  MouseRegion(
+                    onEnter: (_) => _highlightOption(i),
+                    cursor: SystemMouseCursors.click,
+                    child: InkWell(
+                      key: ValueKey('suggestion-${widget.scope}-${_options[i]}'),
+                      // Never steal focus from the field on press: a mouse
+                      // press on Windows used to blur the field, remove
+                      // this overlay (180ms timer), and lose the tap
+                      // before pointer-up fired onTap.
+                      canRequestFocus: false,
+                      // Select on press, not release, so a deliberate
+                      // mouse click always lands.
+                      onTapDown: (_) => _select(_options[i]),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
+                        decoration: BoxDecoration(
+                          color: i == _highlightedIndex
+                              ? Theme.of(context)
+                                  .colorScheme
+                                  .primaryContainer
+                              : null,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .outlineVariant,
+                            ),
                           ),
                         ),
-                      ),
                       child: Builder(
                         builder: (context) {
-                          final direction = _directionForSuggestion(option);
+                          final direction =
+                              _directionForSuggestion(_options[i]);
                           return Text(
-                            option,
+                            _options[i],
                             textDirection: direction,
                             textAlign: direction == TextDirection.ltr
                                 ? TextAlign.left
                                 : TextAlign.right,
                           );
                         },
+                        ),
                       ),
                     ),
                   ),
@@ -303,11 +323,52 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
 
   void _clearOptions() {
     if (mounted && _options.isNotEmpty) {
-      setState(() => _options = const []);
+      setState(() {
+        _options = const [];
+        _highlightedIndex = -1;
+      });
     } else {
       _options = const [];
+      _highlightedIndex = -1;
     }
     _removeOverlay();
+  }
+
+  void _highlightOption(int index) {
+    if (index == _highlightedIndex || index < 0 || index >= _options.length) {
+      return;
+    }
+    if (mounted) setState(() => _highlightedIndex = index);
+    _overlay?.markNeedsBuild();
+  }
+
+  /// Arrow keys move the highlight and Enter accepts it while the menu
+  /// is open; everything else falls through to normal text editing.
+  /// Attached to the field's own [FocusNode] so it runs before the
+  /// editable text claims the key for cursor movement.
+  KeyEventResult _onKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent || _options.isEmpty || _overlay == null) {
+      return KeyEventResult.ignored;
+    }
+    final key = event.logicalKey;
+    final length = _options.length;
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _highlightOption(
+          _highlightedIndex < 0 ? 0 : (_highlightedIndex + 1) % length);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _highlightOption(_highlightedIndex < 0
+          ? length - 1
+          : (_highlightedIndex - 1 + length) % length);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      _select(_options[_highlightedIndex >= 0 ? _highlightedIndex : 0]);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   void _removeOverlay() {

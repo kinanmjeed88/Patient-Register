@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -256,6 +257,144 @@ void main() {
     await tester.enterText(find.byType(TextFormField), 'قث');
     await tester.pump();
     expect(controller.text, 'Re');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('arrow keys move the highlight and Enter selects',
+      (tester) async {
+    const scope = SuggestionScopes.drugName;
+    final repository = FakeSuggestionsRepository();
+    await repository.record(scope, ['Panadol 500 mg', 'Paracetamol 500 mg']);
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SuggestionField(
+                  controller: controller,
+                  scope: scope,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'Pa');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    expect(
+        find.byKey(const ValueKey('suggestion-$scope-Panadol 500 mg')),
+        findsOneWidget);
+    expect(
+        find.byKey(const ValueKey('suggestion-$scope-Paracetamol 500 mg')),
+        findsOneWidget);
+
+    // Down, down, up lands back on the first option; Enter accepts it.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    expect(controller.text, 'Panadol 500 mg');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('Arabic-layout typing still finds English suggestions',
+      (tester) async {
+    const scope = SuggestionScopes.drugName;
+    final repository = FakeSuggestionsRepository();
+    await repository.record(scope, ['Panadol 500 mg']);
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SuggestionField(
+                  controller: controller,
+                  scope: scope,
+                  textDirection: TextDirection.ltr,
+                  convertArabicKeyboard: true,
+                  capitalizeFirst: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // "pan" typed on an Arabic keyboard (ح=P, ش=A, ى=N) converts to Pan,
+    // which then matches the saved English drug name.
+    await tester.enterText(find.byType(TextFormField), 'حشى');
+    await tester.pump();
+    expect(controller.text, 'Pan');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    final option = find.byKey(const ValueKey('suggestion-$scope-Panadol 500 mg'));
+    expect(option, findsOneWidget);
+
+    await tester.tap(option);
+    await tester.pump();
+    expect(controller.text, 'Panadol 500 mg');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('single-line fields keep long text in full', (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider
+              .overrideWithValue(FakeSuggestionsRepository()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SuggestionField(
+              controller: controller,
+              scope: SuggestionScopes.chiefComplaint,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    expect(
+      tester.widget<SuggestionField>(find.byType(SuggestionField)).maxLines,
+      1,
+    );
+    final longText = 'chest pain ${'x' * 300}';
+    await tester.enterText(find.byType(TextFormField), longText);
+    await tester.pump();
+    expect(controller.text, longText);
+    expect(controller.text.length, longText.length);
 
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
