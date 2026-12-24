@@ -5,7 +5,12 @@ import type { ClinicProfile } from '@/core/clinic';
 import { DEFAULT_CLINIC_PROFILE } from '@/core/clinic';
 import { narrativeRichText, type NarrativeKey } from '@/core/narrative';
 import type { RichText } from '@/core/richText';
-import { RichTextEditor } from '@/ui/components/RichTextEditor';
+import {
+  NarrativeFormattingBar,
+  RichTextEditor,
+  type NarrativeEditorSession,
+  type RichTextEditorHandle,
+} from '@/ui/components/RichTextEditor';
 import { paintTemplate } from '@/core/template/paint';
 import { templateLayout } from '@/core/template/layout';
 import {
@@ -18,7 +23,6 @@ import {
 import {
   ENTRY_SIZE_PT,
   RESIZE,
-  SECTION_HEADINGS,
   TEMPLATE_HEIGHT,
   TEMPLATE_WIDTH,
   printPixels,
@@ -31,29 +35,6 @@ const EDITOR_FONT_PX = 16;
 export interface BoxHeights {
   readonly report: number;
   readonly conclusion: number;
-}
-
-/**
- * Invisible anchor over a printed section heading ("Report" / "Conclusion").
- *
- * The floating editing bar aligns itself with this band, so it always sits at
- * the level of the heading of the box being typed in — exactly where the eye
- * reads the section — instead of wherever the box's top edge happens to be.
- */
-function headingAnchorBox(key: 'report' | 'conclusion'): {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-} {
-  const heading = SECTION_HEADINGS[key];
-  const size = printPixels(heading.baseSizePt);
-  return {
-    x: heading.x - 8,
-    y: heading.baseline - size * 1.25,
-    width: 520,
-    height: size * 1.7,
-  };
 }
 
 /** Sets the CSS custom properties every cell and text box is sized from. */
@@ -174,8 +155,51 @@ export function EditableSheet(props: EditableSheetProps): JSX.Element {
 
   const nameProps = usePatientName(report.patient.name);
   const frameRef = useRef<HTMLDivElement>(null);
-  const reportTitleRef = useRef<HTMLSpanElement | null>(null);
-  const conclusionTitleRef = useRef<HTMLSpanElement | null>(null);
+  // ONE editing bar for the two narrative boxes (see NarrativeFormattingBar).
+  // The sheet owns the session and `activeBox` is the single source of truth
+  // for «the bar is open»: the boxes only report that they are being edited, so
+  // nothing the clinician does while typing, selecting or pressing a button of
+  // the bar can take the bar away between two presses.
+  const sessionBoxes = useRef(new Set<RichTextEditorHandle>());
+  const [activeBox, setActiveBox] = useState<RichTextEditorHandle | null>(null);
+  const [pasteBoxOpen, setPasteBoxOpen] = useState(false);
+  const session = useMemo<NarrativeEditorSession>(
+    () => ({
+      active: activeBox,
+      pasteBoxOpen,
+      owns: (handle) => handle !== null && sessionBoxes.current.has(handle),
+      begin: (handle) => {
+        sessionBoxes.current.add(handle);
+        if (activeBox !== handle) setPasteBoxOpen(false);
+        setActiveBox(handle);
+      },
+      end: (handle) => {
+        // The box is taken off the page: the bar goes with it, unless the other
+        // box took the editing over in the meantime.
+        sessionBoxes.current.delete(handle);
+        if (activeBox === handle) {
+          setActiveBox(null);
+          setPasteBoxOpen(false);
+        }
+      },
+      leave: (handle) => {
+        // The keyboard focus left the box for something else on the page. The
+        // bar closes — unless the box took the focus back in the meantime, or
+        // the other box is the one being edited now.
+        if (handle.active() || activeBox !== handle) return;
+        setActiveBox(null);
+        setPasteBoxOpen(false);
+      },
+      dismiss: () => {
+        setActiveBox(null);
+        setPasteBoxOpen(false);
+      },
+      setPasteBoxOpen,
+    }),
+    // `activeBox` and `pasteBoxOpen` are read while the sheet renders; every
+    // change of either of them re-renders the bar with the new answer.
+    [activeBox, pasteBoxOpen],
+  );
   // Fit the WHOLE A4 sheet inside the editor viewport (the area between the
   // top bar and the action bar): never wider than the viewport, and never
   // taller than it either. On tall/narrow screens the width decides; on
@@ -346,26 +370,12 @@ export function EditableSheet(props: EditableSheetProps): JSX.Element {
           );
         })}
 
-        {/* Title-level anchors for the floating editing bars. */}
-        <span
-          ref={reportTitleRef}
-          className="sheet-title-anchor"
-          aria-hidden="true"
-          style={textStyle(headingAnchorBox('report'))}
-        />
-        <span
-          ref={conclusionTitleRef}
-          className="sheet-title-anchor"
-          aria-hidden="true"
-          style={textStyle(headingAnchorBox('conclusion'))}
-        />
-
         <RichTextEditor
           className="sheet-text"
           style={textStyle(hotspots.boxes.report)}
           value={narrativeRichText(report, 'report')}
           language={language}
-          titleAnchorRef={reportTitleRef}
+          session={session}
           wordAssist={wordAssist}
           ariaLabel={language === 'ar' ? 'التقرير' : 'Report'}
           placeholder={language === 'ar' ? 'اكتب التقرير هنا…' : 'Type the report here…'}
@@ -377,7 +387,7 @@ export function EditableSheet(props: EditableSheetProps): JSX.Element {
           style={textStyle(hotspots.boxes.conclusion)}
           value={narrativeRichText(report, 'conclusion')}
           language={language}
-          titleAnchorRef={conclusionTitleRef}
+          session={session}
           wordAssist={wordAssist}
           ariaLabel={language === 'ar' ? 'الاستنتاج' : 'Conclusion'}
           placeholder={language === 'ar' ? 'الاستنتاج…' : 'Conclusion…'}
@@ -418,6 +428,11 @@ export function EditableSheet(props: EditableSheetProps): JSX.Element {
             ))
           : null}
       </div>
+
+      {/* The editing bar of the two narrative boxes. It is rendered OUTSIDE the
+          paper on purpose: the sheet is CSS-scaled to fit the window, and a bar
+          inside it would be scaled — and blurred — along with the text. */}
+      <NarrativeFormattingBar session={session} language={language} />
     </div>
   );
 }

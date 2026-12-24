@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
+import 'package:clinic_app/features/echo_import/data/echo_studio_platform_mark.dart';
 
 /// Serves the bundled Echo Studio files from a loopback-only HTTP server.
 ///
@@ -240,6 +241,11 @@ window.flutter_inappwebview = window.flutter_inappwebview || {
   }
 
   /// Prepares the served entry page:
+  /// - marks it as served by the WINDOWS program
+  ///   (`data-patient-register-platform="windows"` on `<html>`), which is what
+  ///   makes the Echo app show every control in a side rail beside the sheet —
+  ///   the Windows WebView reports the same `browser` platform kind as a plain
+  ///   browser, so this mark is the only thing it can go by;
   /// - strips `crossorigin` attributes (the module script is
   ///   same-origin, so it needs no CORS grant — removing the
   ///   attribute removes that whole failure class);
@@ -253,7 +259,10 @@ window.flutter_inappwebview = window.flutter_inappwebview || {
   /// Falls back to the external script tag / end of `<head>` when
   /// the module tag shape ever changes.
   static Future<Uint8List> _prepareIndexHtml(Uint8List indexBytes) async {
-    var html = utf8.decode(indexBytes).replaceAll(' crossorigin', '');
+    var html = markPatientRegisterPlatform(
+      utf8.decode(indexBytes).replaceAll(' crossorigin', ''),
+      platform: patientRegisterPlatformWindows,
+    );
     html = html.replaceAll(
       "script-src 'self'",
       "script-src 'self' 'unsafe-inline'",

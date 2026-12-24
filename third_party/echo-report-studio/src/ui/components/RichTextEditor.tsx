@@ -1,275 +1,815 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   PLAIN_FORMAT,
   applyFormatAction,
   normaliseLineStarts,
+  formatAt,
+  rangeWithoutLineBreaks,
   rangeFormat,
+  wordRangeAround,
   type FormatAction,
   type RichText,
   type TextFormat,
 } from '@/core/richText';
+import { SUGGESTION_MIN_PREFIX, committedWords, type WordSuggestion } from '@/core/lexicon';
 import {
-  SUGGESTION_MIN_PREFIX,
-  committedWords,
-  countDelta,
-  partialWordBefore,
-  type WordSuggestion,
-} from '@/core/lexicon';
-import {
+  domShowsRichText,
   insertPlainText,
   readRichText,
   richTextToHtml,
   selectionOffsets,
+  setEditorHtml,
   setSelectionOffsets,
 } from '@/ui/richTextDom';
 import { copySelection, cutSelection, readClipboardText } from '@/ui/clipboard';
 import type { WordAssist } from '@/ui/hooks/useLexicon';
 import { t, type Language } from '@/ui/i18n';
 
-/** Clipboard actions offered next to the formatting buttons. */
-export type EditAction = 'cut' | 'copy' | 'paste';
-
 export interface RichTextEditorProps {
   readonly value: RichText;
-  readonly language: Language;
+  readonly language: 'en' | 'ar';
   readonly placeholder: string;
   readonly ariaLabel: string;
   readonly className?: string;
+  /** Inline style of the editable element (the sheet positions its boxes with it). */
   readonly style?: React.CSSProperties;
-  /** Section title the editing bar is aligned with (defaults to the box top). */
-  readonly titleAnchorRef?: RefObject<HTMLElement | null>;
-  /** Learned-word suggestions; omit to keep the editor without word assistance. */
+  /** Optional learned-word assistance while typing. */
   readonly wordAssist?: WordAssist;
   readonly onChange: (next: RichText) => void;
-}
-
-/** Identity of a rich value: two equal signatures mean "the DOM is already right". */
-function signatureOf(rich: RichText): string {
-  const spans = rich.spans
-    .map(
-      (span) =>
-        `${span.start}-${span.end}:${span.format.bold ? 'b' : ''}${span.format.underline ? 'u' : ''}${span.format.scale}`,
-    )
-    .join('|');
-  return `${rich.text}\u0000${spans}`;
+  /**
+   * The editing session this box belongs to.
+   *
+   * The sheet shares ONE editing bar between its Report and its Conclusion
+   * box. With a session the box owns no bar of its own: it only tells the
+   * session that it is being edited, and the owner of the session renders the
+   * single bar (`NarrativeFormattingBar`).
+   */
+  readonly session?: NarrativeEditorSession;
 }
 
 /**
- * The rich-text narrative editor (Report and Conclusion only).
+ * The editing session shared by the narrative boxes of one sheet.
  *
- * It is a `contentEditable` surface rather than a `textarea` because a textarea
- * can only show one font size: enlarged words would then be laid out by the
- * browser at body size and drift away from the caret. The DOM is written only
- * when the value changes *outside* the editor (report switch, restore), so
- * typing and IME composition are never interrupted; every input is read back
- * into the string + spans model the rest of the app uses.
- *
- * While the clinician writes, two assistants run over the same flow: every new
- * line is opened with a capital letter, and frequent previously-used words are
- * offered after three typed letters (learned on this device, ranked by use).
+ * The session — and never the box — owns the editing bar. A box announces that
+ * it is being edited (`begin`) and the owner of the session renders ONE bar
+ * for the box named by `active`. The bar therefore has one single lifetime: it
+ * opens when a box is focused and closes when the clinician closes it (✕) or
+ * when the editing really leaves both boxes. Nothing that happens WHILE it is
+ * open — typing, selecting, pressing one of its buttons, the window losing the
+ * focus for an instant — can close it, because none of those changes `active`.
  */
+export interface NarrativeEditorSession {
+  /** The box being edited; `null` while no box has the editing bar. */
+  readonly active: RichTextEditorHandle | null;
+  /** `true` while the paste box of the active box is showing. */
+  readonly pasteBoxOpen: boolean;
+  /** `true` when `handle` is one of the boxes of this session. */
+  owns(handle: RichTextEditorHandle | null): boolean;
+  /** A box took the keyboard focus: from now on it is the box being edited. */
+  begin(handle: RichTextEditorHandle): void;
+  /** A box is taken off the page: the session forgets it. */
+  end(handle: RichTextEditorHandle): void;
+  /** The keyboard focus left `handle` for something else on the page. */
+  leave(handle: RichTextEditorHandle): void;
+  /** The clinician closed the bar (✕). */
+  dismiss(): void;
+  setPasteBoxOpen(open: boolean): void;
+}
+
+/**
+ * The editing bar shared by the Report and the Conclusion box.
+ *
+ * The owner of the session renders this element; it renders nothing while no
+ * box is being edited. Because the session — and not the box — decides whether
+ * it exists, the bar is one and the same element before and after every press
+ * on bold, underline, enlarge or shrink.
+ */
+export function NarrativeFormattingBar({
+  session,
+  language,
+}: {
+  readonly session: NarrativeEditorSession;
+  readonly language: Language;
+}): JSX.Element | null {
+  const active = session.active;
+  if (!active) return null;
+  return (
+    <div className="narrative-formatting-bar">
+      {/* The handle is refreshed on every render of the box, so each call goes
+          through it instead of capturing the function of an older render. */}
+      <FormatToolbar
+        anchor={active.element}
+        format={active.format}
+        language={language}
+        suggestions={active.suggestions}
+        onAction={(action) => active.formatAction(action)}
+        onEditAction={(action) => active.editAction(action)}
+        onSuggestion={(word) => active.acceptSuggestion(word)}
+        onDismiss={() => active.dismiss()}
+      />
+      {session.pasteBoxOpen ? (
+        <PasteBox
+          language={language}
+          onPasteText={(text) => {
+            session.setPasteBoxOpen(false);
+            active.restoreSelection();
+            insertPlainText(text);
+            active.refocus();
+          }}
+          onClose={() => {
+            session.setPasteBoxOpen(false);
+            active.refocus();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * A narrative box, as the shared editing bar sees it.
+ *
+ * `active()` is true while the box holds the keyboard focus OR the editing bar
+ * / the paste box of this very box is in use — a press on the bar is part of
+ * the same editing and must never count as «the box was left».
+ */
+export interface RichTextEditorHandle {
+  /** The editable element itself (also the anchor the bar is placed against). */
+  element: HTMLElement | null;
+  /** The formatting of the current selection, so the bar can mark its buttons. */
+  format: TextFormat;
+  /** Learned words offered for the fragment being typed. */
+  suggestions: readonly WordSuggestion[];
+  /** `true` while this box is being edited (focused, or its bar is in use). */
+  active(): boolean;
+  formatAction(action: FormatAction): void;
+  editAction(action: EditAction): void;
+  acceptSuggestion(word: string): void;
+  /** Closes the editing bar of this box (✕). */
+  dismiss(): void;
+  /** Gives the box the keyboard focus back, caret included. */
+  refocus(): void;
+  /** Puts the remembered selection back into the box if the browser lost it. */
+  restoreSelection(): void;
+  /** Opens the paste box of this box (used when the clipboard cannot be read). */
+  openPasteBox(): void;
+}
+
 export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
-  const { value, language, placeholder, ariaLabel, className, style, titleAnchorRef, wordAssist, onChange } =
-    props;
+  const { value, language, placeholder, ariaLabel, className, style, wordAssist, onChange, session } = props;
   const editorRef = useRef<HTMLDivElement | null>(null);
-  const lastSignature = useRef<string | null>(null);
-  const composingRef = useRef(false);
-  const learnedWords = useRef<string[]>([]);
-  const [focused, setFocused] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const [pasteAssist, setPasteAssist] = useState(false);
-  const [selection, setSelection] = useState({ start: 0, end: 0 });
   const [format, setFormat] = useState<TextFormat>(PLAIN_FORMAT);
   const [suggestions, setSuggestions] = useState<readonly WordSuggestion[]>([]);
+  // A box used by itself, outside the sheet, has no session and therefore owns
+  // its own bar. These three flags are that bar's entire state.
+  const [ownFocused, setOwnFocused] = useState(false);
+  const [ownDismissed, setOwnDismissed] = useState(false);
+  const [ownPasteBox, setOwnPasteBox] = useState(false);
+  /** The editable element and everything the editing bar may ask of this box. */
+  const handle = useRef<RichTextEditorHandle | null>(null);
+  /** `true` while the editing bar of THIS box is on screen (kept current below). */
+  const barVisibleRef = useRef(false);
+  /** `true` while the paste box of THIS box is showing (kept current below). */
+  const pasteBoxOpenRef = useRef(false);
+  /** Runs a clipboard action (the handle calls the latest implementation). */
+  const editActionRef = useRef<(action: EditAction) => void>(() => undefined);
+  /** Latest props, for the stable handle the editing bar talks to. */
+  const latest = useRef({ value, language, placeholder, ariaLabel, onChange, wordAssist, session });
+  latest.current = { value, language, placeholder, ariaLabel, onChange, wordAssist, session };
+  /** The current selection as character offsets — kept even when the browser drops it. */
+  const selectionRef = useRef({ start: 0, end: 0 });
+  /** `true` once a selection or a caret of the clinician's own was noted here. */
+  const selectionKnown = useRef(false);
+  /** Caret to put back once the browser has rendered a change. */
+  const restoreCaret = useRef<{ start: number; end: number } | null>(null);
+  /** Selection to paste over once the clipboard has answered. */
+  const pasteSelection = useRef<{ start: number; end: number } | null>(null);
+  /** `true` while a composition (IME) is running: the DOM is left alone then. */
+  const composing = useRef(false);
+  /** `true` once the caret was placed in this box on first focus. */
+  const placedCaret = useRef(false);
+  /** `true` while a mouse/finger press in the box is making a selection. */
+  const pressing = useRef(false);
 
+  const valueText = value.text;
+  const valueSpans = value.spans;
+
+  /** `true` when the browser's caret is inside this box right now. */
+  const editorContainsCaret = (): boolean => {
+    const editor = editorRef.current;
+    const selection = window.getSelection();
+    if (!editor || !selection || selection.rangeCount === 0) return false;
+    const range = selection.getRangeAt(0);
+    return editor.contains(range.startContainer) && editor.contains(range.endContainer);
+  };
+
+  /**
+   * `true` while this box is really being edited.
+   *
+   * The box has the keyboard focus — or the bar of THIS box is in use, because
+   * a press on a button of the bar, on a suggested word or in the paste box is
+   * part of the same editing. The bar of the other box of the same sheet never
+   * counts here: both boxes live in one document, so «some bar was pressed»
+   * would otherwise keep a box being edited that was left long ago.
+   */
+  const beingEdited = useCallback((): boolean => {
+    const editor = editorRef.current;
+    if (!editor) return false;
+    if (document.activeElement === editor) return true;
+    return barVisibleRef.current && isEditingChrome(document.activeElement);
+  }, []);
+
+  /**
+   * Takes note of a selection the clinician made.
+   *
+   * With `trust` — a caret placed by the person (the browser's
+   * `selectionchange`) — the selection is taken exactly as the browser reports
+   * it, wherever it is in the box, so a selection from the very first character
+   * is never mistaken for «no selection». Without it, a caret at the very start
+   * that the engine put there by itself (first focus, a press on a button of the
+   * bar) never replaces the caret the box remembers.
+   */
+  const noteSelection = (trust: boolean): { start: number; end: number } => {
+    const editor = editorRef.current;
+    const remembered = selectionRef.current;
+    if (!editor) return remembered;
+    const live = selectionOffsets(editor);
+    if (!live) return remembered;
+    const length = editor.textContent?.length ?? 0;
+    if (
+      !trust &&
+      !selectionKnown.current &&
+      live.start === 0 &&
+      live.end === 0 &&
+      length > 0 &&
+      !pasteBoxOpenRef.current
+    ) {
+      return remembered;
+    }
+    const next = { start: Math.min(live.start, length), end: Math.min(live.end, length) };
+    selectionRef.current = next;
+    if (trust) selectionKnown.current = true;
+    return next;
+  };
+  const noteSelectionRef = useRef(noteSelection);
+  noteSelectionRef.current = noteSelection;
+  /** Stable form of `noteSelection`, for the callbacks below. */
+  const noteSelectionStable = useCallback((trust: boolean) => noteSelectionRef.current(trust), []);
+
+  /**
+   * The selection a command (bold, Enter, cut…) acts on: one the clinician has
+   * just made is believed exactly as it is, otherwise the remembered caret
+   * outranks the reset to the start some engines make by themselves.
+   */
+  const selectionForCommand = useCallback(
+    (trust: boolean): { start: number; end: number } => noteSelectionStable(trust),
+    [noteSelectionStable],
+  );
+
+  /** The selection right now — the browser's only while the box is being edited. */
+  const selectionNow = useCallback(
+    (): { start: number; end: number } => noteSelectionStable(beingEdited()),
+    [beingEdited, noteSelectionStable],
+  );
+
+  /** Replaces the content of the box with the model, caret included. */
   const writeDom = useCallback((rich: RichText, caret?: { start: number; end: number }) => {
     const editor = editorRef.current;
     if (!editor) return;
-    editor.innerHTML = richTextToHtml(rich);
-    // A trailing line break leaves the caret nowhere to rest on the new line;
-    // an empty text node after the last <br> is its anchor.
-    if (rich.text.endsWith('\n')) editor.appendChild(document.createTextNode(''));
-    lastSignature.current = signatureOf(rich);
-    if (caret) setSelectionOffsets(editor, caret.start, caret.end);
+    // The box's content is written with the NATIVE `innerHTML` (see
+    // `setEditorHtml`): React's own `innerHTML` setter would delete the React
+    // tree of the page. The write is synchronous, so the caret is back before
+    // the next press.
+    setEditorHtml(editor, richTextToHtml(rich));
+    if (caret) {
+      const start = Math.min(caret.start, rich.text.length);
+      const end = Math.min(caret.end, rich.text.length);
+      setSelectionOffsets(editor, start, end);
+      selectionRef.current = { start, end };
+    }
   }, []);
 
-  // Paint on mount and whenever the value changes from the outside.
+  /**
+   * Writes the model into the box WITHOUT disturbing the caret unless it has
+   * to. Rewriting the DOM on every change made some engines drop the selection,
+   * so the press after «bold» found nothing selected and the caret jumped to
+   * the start of the box.
+   */
+  const renderDom = useCallback(
+    (rich: RichText, caret: { start: number; end: number }) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const fixed = {
+        start: Math.min(caret.start, rich.text.length),
+        end: Math.min(caret.end, rich.text.length),
+      };
+      if (!domShowsRichText(editor, rich)) {
+        writeDom(rich, fixed);
+        return;
+      }
+      selectionRef.current = fixed;
+      if (document.activeElement === editor && !editorContainsCaret())
+        setSelectionOffsets(editor, fixed.start, fixed.end);
+      // The line the caret is on is kept in view (Enter near the bottom of a
+      // scrolled box must not leave the caret below its visible edge).
+      if (document.activeElement === editor) revealCaret(editor);
+    },
+    [writeDom],
+  );
+
+  /** Recomputes the word suggestions for the fragment under the caret. */
+  const refreshSuggestions = useCallback(() => {
+    const assist = latest.current.wordAssist;
+    const editor = editorRef.current;
+    if (!assist || !editor) {
+      setSuggestions((current) => (current.length === 0 ? current : []));
+      return;
+    }
+    const caret = selectionNow();
+    const text = editor.textContent ?? '';
+    const offset = Math.min(caret.end, text.length);
+    const fragment = text.slice(0, offset).split(/\s+/).pop() ?? '';
+    const prefix = fragment.slice(-24);
+    setSuggestions((current) => {
+      const next = prefix.length >= SUGGESTION_MIN_PREFIX ? assist.suggest(prefix) : [];
+      if (next.length === 0 && current.length === 0) return current;
+      return next;
+    });
+  }, [selectionNow]);
+  const refreshSuggestionsRef = useRef(refreshSuggestions);
+  refreshSuggestionsRef.current = refreshSuggestions;
+
+  /** Reads the live DOM back into the model after the browser changed it. */ /** Reads the live DOM back into the model after the browser changed it. */
+  const sync = useCallback((): RichText => {
+    const editor = editorRef.current;
+    if (!editor) return latest.current.value;
+    // The caret is taken FIRST: moving a range normalises it, and the DOM is
+    // about to be rewritten when the text or its styling changed.
+    const caret = selectionNow();
+    const read = readRichText(editor);
+    const capitalised = normaliseLineStarts(read);
+    const previous = latest.current.value;
+    const changed = !richTextsSame(capitalised, previous);
+    const length = capitalised.text.length;
+    const caretOut = { start: Math.min(caret.start, length), end: Math.min(caret.end, length) };
+    selectionRef.current = caretOut;
+    if (changed) renderDom(capitalised, caretOut);
+    setFormat(rangeFormat(capitalised, caretOut.start, caretOut.end));
+    refreshSuggestions();
+    if (changed) latest.current.onChange(capitalised);
+    return capitalised;
+  }, [refreshSuggestions, renderDom, selectionNow]);
+
+  /** The model, after taking in whatever the browser changed since the last time. */
+  const currentModel = useCallback((): RichText => {
+    const editor = editorRef.current;
+    if (!editor || domShowsRichText(editor, latest.current.value)) return latest.current.value;
+    return sync();
+  }, [sync]);
+
+  /**
+   * Runs one toolbar action on the remembered selection.
+   *
+   * The caret is put back and the DOM is written straight away (not only in
+   * the effect): bold, then enlarge, then shrink on the same selection
+   * therefore always find the same selection and the same caret, however
+   * quickly the buttons are pressed.
+   */
+  const apply = useCallback(
+    (action: FormatAction) => {
+      const editor = editorRef.current;
+      if (!editor) return;
+      const base = currentModel();
+      const offsets = selectionForCommand(false);
+      // The selection the clinician made, taken literally. (A caret with
+      // nothing selected still formats the word it sits in, see below.)
+      const span =
+        offsets.end > offsets.start
+          ? rangeWithoutLineBreaks(base.text, offsets.start, offsets.end)
+          : wordRangeAround(base.text, offsets.start, offsets.end);
+      const next = applyFormatAction(base, span.start, span.end, action);
+      const caret = span.end > span.start ? span : wordRangeAround(next.text, offsets.start, offsets.end);
+      selectionRef.current = caret;
+      if (next !== base) {
+        latest.current.onChange(next);
+        renderDom(next, caret);
+      } else {
+        // Nothing to change (an empty selection between words): the caret is
+        // put back exactly where it was all the same.
+        const length = base.text.length;
+        setSelectionOffsets(editor, Math.min(offsets.start, length), Math.min(offsets.end, length));
+      }
+      setFormat(rangeFormat(next, caret.start, caret.end));
+      refreshSuggestions();
+    },
+    [currentModel, refreshSuggestions, renderDom, selectionForCommand],
+  );
+
+  /** Gives the box the keyboard focus back. */
+  const refocus = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    // The caret is put back by the caller, AFTER it has read what is selected
+    // (see `formatAction`): some engines keep a backwards range around when
+    // the box is focused, and that must never replace the real selection.
+    if (document.activeElement !== editor) editor.focus({ preventScroll: true });
+  }, []);
+
+  /** Puts the remembered selection back into the box, if the browser lost it. */
+  const restoreSelection = useCallback(() => {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const length = editor.textContent?.length ?? 0;
+    const { start, end } = selectionRef.current;
+    const wanted = { start: Math.min(start, length), end: Math.min(end, length) };
+    const live = editorContainsCaret() ? selectionOffsets(editor) : null;
+    if (!live || live.start !== wanted.start || live.end !== wanted.end)
+      setSelectionOffsets(editor, wanted.start, wanted.end);
+  }, []);
+
+  /** Replaces the selection by `insert` (the empty string deletes it). */
+  const replaceSelection = useCallback(
+    (insert: string) => {
+      const base = currentModel();
+      const offsets = selectionForCommand(false);
+      const length = base.text.length;
+      const from = Math.min(Math.min(offsets.start, offsets.end), length);
+      const to = Math.min(Math.max(offsets.start, offsets.end), length);
+      const text = base.text.slice(0, from) + insert + base.text.slice(to);
+      const shift = insert.length - (to - from);
+      const inserted =
+        insert === ''
+          ? []
+          : [{ start: from, end: from + insert.length, format: formatAt(base, Math.max(0, from - 1)) }];
+      const spans = base.spans
+        .flatMap((span) => {
+          if (span.end <= from) return [span];
+          if (span.start >= to) return [{ ...span, start: span.start + shift, end: span.end + shift }];
+          const head = span.start < from ? [{ ...span, end: from }] : [];
+          const tail = span.end > to ? [{ ...span, start: span.start + shift, end: span.end + shift }] : [];
+          return [...head, ...tail];
+        })
+        .concat(inserted);
+      const caretAfter = from + insert.length;
+      const next: RichText = { text, spans };
+      selectionRef.current = { start: caretAfter, end: caretAfter };
+      restoreCaret.current = { start: caretAfter, end: caretAfter };
+      latest.current.onChange(next);
+      renderDom(next, { start: caretAfter, end: caretAfter });
+      setFormat(rangeFormat(next, caretAfter, caretAfter));
+      refreshSuggestions();
+    },
+    [currentModel, refreshSuggestions, renderDom, selectionForCommand],
+  );
+
+  /** Opens the paste box of this box — the session's, or its own. */
+  const showPasteBox = useCallback(() => {
+    const activeSession = latest.current.session;
+    if (activeSession) activeSession.setPasteBoxOpen(true);
+    else setOwnPasteBox(true);
+  }, []);
+
+  const runEdit = useCallback(
+    (action: EditAction) => {
+      const current = selectionForCommand(false);
+      pasteSelection.current = current;
+      if (action === 'copy' || action === 'cut') {
+        refocus();
+        void (async () => {
+          const editor = editorRef.current;
+          const offsets = pasteSelection.current ?? current;
+          if (editor && offsets.end > offsets.start) setSelectionOffsets(editor, offsets.start, offsets.end);
+          if (action === 'copy') {
+            await copySelection();
+            return;
+          }
+          const done = await cutSelection(() => replaceSelection(''));
+          if (done) refocus();
+        })();
+        return;
+      }
+      void (async () => {
+        const text = await readClipboardText();
+        if (text === null) {
+          showPasteBox();
+          return;
+        }
+        const editor = editorRef.current;
+        if (!editor) return;
+        refocus();
+        const offsets = pasteSelection.current ?? current;
+        const length = editor.textContent?.length ?? 0;
+        setSelectionOffsets(editor, Math.min(offsets.start, length), Math.min(offsets.end, length));
+        insertPlainText(text);
+        sync();
+      })();
+    },
+    [refocus, replaceSelection, selectionForCommand, showPasteBox, sync],
+  );
+
+  const acceptSuggestion = useCallback(
+    (word: string) => {
+      const editor = editorRef.current;
+      const assist = latest.current.wordAssist;
+      if (!editor || !assist) return;
+      const offsets = selectionForCommand(false);
+      const text = editor.textContent ?? '';
+      const caret = Math.min(offsets.end, text.length);
+      const before = text.slice(0, caret);
+      const match = /[^\s]*$/.exec(before);
+      const fragmentStart = caret - (match?.[0].length ?? 0);
+      const after = text.slice(caret);
+      const tail = /^\s/.test(after) ? '' : ' ';
+      const replacement = word + tail;
+      const nextText = text.slice(0, fragmentStart) + replacement + after;
+      const styled = readRichText(editor);
+      const base = styled.text === text ? styled : latest.current.value;
+      // Text outside the replaced fragment keeps its emphasis.
+      const shift = replacement.length - (caret - fragmentStart);
+      const spans = base.spans.flatMap((span) => {
+        if (span.end <= fragmentStart) return [span];
+        if (span.start >= caret) return [{ ...span, start: span.start + shift, end: span.end + shift }];
+        const head = span.start < fragmentStart ? [{ ...span, end: fragmentStart }] : [];
+        const tailPart =
+          span.end > caret ? [{ ...span, start: span.start + shift, end: span.end + shift }] : [];
+        return [...head, ...tailPart];
+      });
+      const next: RichText = { text: nextText, spans };
+      const caretAfter = fragmentStart + replacement.length;
+      selectionRef.current = { start: caretAfter, end: caretAfter };
+      restoreCaret.current = { start: caretAfter, end: caretAfter };
+      assist.record(committedWords(nextText));
+      latest.current.onChange(next);
+      renderDom(next, { start: caretAfter, end: caretAfter });
+      setSuggestions([]);
+      refocus();
+    },
+    [refocus, renderDom, selectionForCommand],
+  );
+
+  // First paint and external updates (a restored report, a cleared box).
   useLayoutEffect(() => {
     const editor = editorRef.current;
     if (!editor) return;
-    if (signatureOf(value) === lastSignature.current) return;
-    const caret = selectionOffsets(editor);
-    writeDom(value, caret ?? undefined);
-  }, [value, writeDom]);
+    const { start, end } = selectionRef.current;
+    const length = valueText.length;
+    renderDom(
+      { text: valueText, spans: valueSpans },
+      { start: Math.min(start, length), end: Math.min(end, length) },
+    );
+    setFormat(rangeFormat({ text: valueText, spans: valueSpans }, start, end));
+  }, [renderDom, valueText, valueSpans]);
 
-  // Suggestions follow the caret: the fragment left of it is the prefix.
-  const refreshSuggestions = useCallback(
-    (rich: RichText, caret: number): void => {
-      if (!wordAssist) return;
-      const { word } = partialWordBefore(rich.text, caret);
-      setSuggestions(word.length >= SUGGESTION_MIN_PREFIX ? wordAssist.suggest(word) : []);
-    },
-    [wordAssist],
-  );
-
-  // Track the caret so the toolbar reflects the style under it.
-  useEffect(() => {
-    const read = (): void => {
-      const editor = editorRef.current;
-      if (!editor) return;
-      const offsets = selectionOffsets(editor);
-      if (!offsets) return;
-      setSelection(offsets);
-      const current = readRichText(editor);
-      setFormat(rangeFormat(current, offsets.start, offsets.end));
-      refreshSuggestions(current, offsets.end);
+  // The handle the editing bar talks to: ONE object for the whole life of the
+  // box, with its fields refreshed on every render. A bar that was mounted ten
+  // renders ago therefore always calls the current implementation.
+  if (handle.current === null) {
+    handle.current = {
+      element: null,
+      format: PLAIN_FORMAT,
+      suggestions: [],
+      active: () => false,
+      restoreSelection: () => undefined,
+      formatAction: () => undefined,
+      editAction: () => undefined,
+      acceptSuggestion: () => undefined,
+      dismiss: () => undefined,
+      refocus: () => undefined,
+      openPasteBox: () => undefined,
     };
-    document.addEventListener('selectionchange', read);
-    return () => document.removeEventListener('selectionchange', read);
-  }, [refreshSuggestions, value]);
+  }
+  const current = handle.current;
+  current.element = editorRef.current;
+  current.format = format;
+  current.suggestions = suggestions;
+  current.openPasteBox = () => {
+    pasteSelection.current = selectionNow();
+    showPasteBox();
+  };
+  current.formatAction = (action) => {
+    // The box keeps the keyboard focus — a button of the bar never takes it.
+    // What is selected is noted first, then the box is focused, then formatted.
+    selectionForCommand(false);
+    refocus();
+    apply(action);
+  };
+  editActionRef.current = runEdit;
+  current.editAction = (action) => editActionRef.current(action);
+  current.acceptSuggestion = acceptSuggestion;
+  current.dismiss = () => {
+    const editor = editorRef.current;
+    if (editor && document.activeElement === editor) editor.blur();
+    const activeSession = latest.current.session;
+    if (activeSession) activeSession.dismiss();
+    else {
+      setOwnDismissed(true);
+      setOwnPasteBox(false);
+    }
+  };
+  current.refocus = refocus;
+  current.restoreSelection = restoreSelection;
+  current.active = beingEdited;
 
-  const sync = useCallback((): void => {
+  // ------------------------------------------------------------ the bar
+  // With a session the box owns no bar of its own: the session shows the bar of
+  // whichever of its boxes is being edited, and this is that box. Used by
+  // itself, the box shows its own bar while it is focused and not dismissed.
+  const ownBarVisible = !session && ownFocused && !ownDismissed;
+  const isSessionBox = !!session && session.active === current;
+  const barVisible = isSessionBox || ownBarVisible;
+  const pasteBoxOpen = isSessionBox ? session.pasteBoxOpen : ownBarVisible && ownPasteBox;
+  // Readable from the stable callbacks above, which must never capture the
+  // answer of an older render.
+  barVisibleRef.current = barVisible;
+  pasteBoxOpenRef.current = pasteBoxOpen;
+
+  const closePasteBox = (): void => {
+    const activeSession = latest.current.session;
+    if (activeSession) activeSession.setPasteBoxOpen(false);
+    else setOwnPasteBox(false);
+    refocus();
+  };
+  const onPasteText = (text: string): void => {
     const editor = editorRef.current;
     if (!editor) return;
-    let next = readRichText(editor);
-    // Every new line opens with a capital letter. The transform is
-    // length-preserving, so the caret can stay exactly where it was; it is
-    // skipped mid-composition so an IME candidate window is never disturbed.
-    if (!composingRef.current) {
-      const normalised = normaliseLineStarts(next);
-      if (normalised !== next) {
-        const caret = selectionOffsets(editor);
-        writeDom(normalised, caret ?? undefined);
-        next = normalised;
-      }
+    closePasteBox();
+    const offsets = pasteSelection.current ?? selectionRef.current;
+    const length = editor.textContent?.length ?? 0;
+    setSelectionOffsets(editor, Math.min(offsets.start, length), Math.min(offsets.end, length));
+    insertPlainText(text);
+    sync();
+  };
+
+  // A box that is taken off the page (another report was opened, the editor was
+  // left) must never leave the session pointing at a handle nobody renders.
+  useEffect(() => {
+    const own = handle.current;
+    return () => {
+      const activeSession = latest.current.session;
+      if (own && activeSession?.owns(own)) activeSession.end(own);
+    };
+  }, []);
+
+  // Follow the caret and the selection while this box is being edited.
+  useEffect(() => {
+    if (!barVisible) return;
+    const editor = editorRef.current;
+    const onSelectionChange = (): void => {
+      if (!editor || composing.current || document.activeElement !== editor) return;
+      // A selection made by hand, by the keyboard or by a script in the focused
+      // window is the clinician's own; without window focus it is not.
+      noteSelectionRef.current(pressing.current || windowHasFocus());
+      setFormat(rangeFormat(latest.current.value, selectionRef.current.start, selectionRef.current.end));
+      refreshSuggestionsRef.current();
+    };
+    // A press of the mouse (or a finger) that starts a new selection: from here
+    // on the browser's selection is the clinician's own, start included. (Some
+    // engines announce that selection BEFORE the box reports its new focus, so
+    // the caret noted at «first focus» must not outrank it.)
+    const onPressDown = (): void => {
+      selectionKnown.current = true;
+      pressing.current = true;
+      window.setTimeout(() => {
+        pressing.current = false;
+      }, PRESS_SELECTION_MS);
+    };
+    document.addEventListener('selectionchange', onSelectionChange);
+    editor?.addEventListener('pointerdown', onPressDown);
+    editor?.addEventListener('mousedown', onPressDown);
+    return () => {
+      document.removeEventListener('selectionchange', onSelectionChange);
+      editor?.removeEventListener('pointerdown', onPressDown);
+      editor?.removeEventListener('mousedown', onPressDown);
+    };
+  }, [barVisible]);
+
+  // Caret left in an element after Enter / deletion is moved into text.
+  useLayoutEffect(() => {
+    const pending = restoreCaret.current;
+    if (!pending) return;
+    restoreCaret.current = null;
+    const editor = editorRef.current;
+    if (!editor || document.activeElement !== editor) return;
+    if (!editorContainsCaret()) return;
+    const selection = window.getSelection()!;
+    const range = selection.getRangeAt(0);
+    if (range.startContainer.nodeType === Node.TEXT_NODE && range.startContainer === range.endContainer)
+      return;
+    const fixed = document.createRange();
+    fixed.setStart(range.startContainer, 0);
+    fixed.collapse(true);
+    selection.removeAllRanges();
+    selection.addRange(fixed);
+    const live = selectionOffsets(editor);
+    if (live) selectionRef.current = live;
+  });
+
+  const onFocus = (): void => {
+    const own = handle.current!;
+    const activeSession = latest.current.session;
+    if (activeSession) activeSession.begin(own);
+    else {
+      setOwnDismissed(false);
+      setOwnFocused(true);
     }
-    lastSignature.current = signatureOf(next);
-    onChange(next);
-    const caret = selectionOffsets(editor);
-    refreshSuggestions(next, caret ? caret.end : next.text.length);
-    if (wordAssist) {
-      // Learning counts each *completed* word exactly once: the fragment still
-      // being typed is not committed until a separator closes it.
-      const learned = committedWords(next.text);
-      const delta = countDelta(learnedWords.current, learned);
-      learnedWords.current = learned;
-      if (delta.length > 0) wordAssist.record(delta);
+    // Some engines (and the test DOM) open a freshly focused editable box with
+    // the caret at its very start. That is never where the clinician left it:
+    // the caret goes back to where it was — at the end of the text the first
+    // time the box is focused — before anything is typed or pressed.
+    const editor = editorRef.current;
+    if (!editor) return;
+    const length = editor.textContent?.length ?? 0;
+    const remembered = selectionRef.current;
+    const atStart = remembered.start === 0 && remembered.end === 0 && length > 0;
+    if (atStart && !placedCaret.current) {
+      selectionRef.current = { start: length, end: length };
+      setSelectionOffsets(editor, length, length);
+    } else if (selectionKnown.current) {
+      // The clinician left a selection here: it comes back exactly as it was
+      // (some engines open the box with the caret at its start instead).
+      setSelectionOffsets(editor, Math.min(remembered.start, length), Math.min(remembered.end, length));
+    } else if (remembered.end > 0 && !editorContainsCaret()) {
+      setSelectionOffsets(editor, Math.min(remembered.start, length), Math.min(remembered.end, length));
     }
-  }, [onChange, refreshSuggestions, wordAssist, writeDom]);
+    if (length > 0) placedCaret.current = true;
+  };
 
-  const apply = useCallback(
-    (action: FormatAction): void => {
+  const onBlur = (event: React.FocusEvent<HTMLDivElement>): void => {
+    // The focus moved onto the editing bar or the paste box of this box: the
+    // editing goes on and nothing is closed.
+    if (barVisibleRef.current && isEditingChrome(event.relatedTarget)) return;
+    // The whole window lost the focus (a system dialog, another program): the
+    // editing of the clinician is untouched, so nothing is closed either.
+    if (!windowHasFocus()) return;
+    // `relatedTarget` is not reliable on every engine — a press on a button of
+    // the bar, or one of the engine's own editing commands, can blur the box and
+    // give it back within the same instant. The box therefore decides a moment
+    // later, once the focus has settled, instead of closing its bar on a
+    // flicker: that is what used to make the bar vanish between two presses.
+    window.setTimeout(() => {
       const editor = editorRef.current;
-      if (!editor) return;
-      const offsets = selectionOffsets(editor) ?? { start: selection.start, end: selection.end };
-      // The DOM is the freshest copy of the value: two buttons pressed in quick
-      // succession must stack their styles, not each undo the other.
-      const current = readRichText(editor);
-      const next = applyFormatAction(current, offsets.start, offsets.end, action);
-      if (signatureOf(next) === signatureOf(current)) return;
-      // Keep the caret where it was: focusing after the rewrite would collapse
-      // the selection to the start of the box in some engines.
-      if (document.activeElement !== editor) editor.focus();
-      writeDom(next, offsets);
-      setFormat(rangeFormat(next, offsets.start, offsets.end));
-      onChange(next);
-    },
-    [onChange, selection.end, selection.start, writeDom],
-  );
-
-  /** Cut / copy / paste, sharing the caret-preserving discipline of `apply`. */
-  const runEdit = useCallback(
-    (action: EditAction): void => {
-      const editor = editorRef.current;
-      if (!editor) return;
-      if (document.activeElement !== editor) editor.focus();
-      if (action === 'copy') {
-        void copySelection();
-        return;
+      if (editor && document.activeElement === editor) return;
+      if (barVisibleRef.current && isEditingChrome(document.activeElement)) return;
+      if (!windowHasFocus()) return;
+      const activeSession = latest.current.session;
+      if (activeSession) activeSession.leave(handle.current!);
+      else {
+        setOwnFocused(false);
+        setOwnPasteBox(false);
       }
-      if (action === 'cut') {
-        const offsets = selectionOffsets(editor) ?? { start: selection.start, end: selection.end };
-        if (offsets.end <= offsets.start) return;
-        void cutSelection(() => {
-          setSelectionOffsets(editor, offsets.start, offsets.end);
-          insertPlainText('');
-          sync();
-          setSelection({ start: offsets.start, end: offsets.start });
-        });
-        return;
-      }
-      // Paste: plain text only, through the same path as Ctrl+V.
-      void (async () => {
-        const text = await readClipboardText();
-        if (text !== null && text !== '') {
-          insertPlainText(text);
-          sync();
-          return;
-        }
-        // The clipboard read is refused (sandboxed frame, no permission): the
-        // paste box takes over — the browser's own paste event still works.
-        setPasteAssist(true);
-      })();
-    },
-    [selection.end, selection.start, sync],
-  );
+    }, BLUR_SETTLE_MS);
+  };
 
-  /** Accepts a suggestion in place of the partially typed word. */
-  const acceptSuggestion = useCallback(
-    (word: string): void => {
-      const editor = editorRef.current;
-      if (!editor) return;
-      const offsets = selectionOffsets(editor) ?? { start: selection.start, end: selection.end };
-      const current = readRichText(editor);
-      const partial = partialWordBefore(current.text, offsets.end);
-      if (partial.word.length < SUGGESTION_MIN_PREFIX) return;
-      if (document.activeElement !== editor) editor.focus();
-      setSelectionOffsets(editor, partial.start, partial.end);
-      insertPlainText(word);
-      sync();
-    },
-    [selection.end, selection.start, sync],
-  );
+  const onInput = (): void => {
+    if (composing.current) return;
+    // Line breaks the browser made itself (<div>, <p>) become \n in the model;
+    // a caret left in an element is moved into text.
+    restoreCaret.current = selectionRef.current;
+    sync();
+  };
 
-  const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
-    const modifier = event.metaKey || event.ctrlKey;
+  const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
+    if (event.nativeEvent.isComposing) return;
+    const modifier = event.ctrlKey || event.metaKey;
     if (modifier && !event.altKey) {
       const key = event.key.toLowerCase();
-      if (key === 'b') {
+      if (key === 'b' || key === 'u') {
         event.preventDefault();
-        apply('bold');
+        selectionForCommand(false);
+        refocus();
+        apply(key === 'b' ? 'bold' : 'underline');
         return;
       }
-      if (key === 'u') {
+      if (key === 'x' || key === 'c' || key === 'v') {
+        // Handled the same way as the buttons of the bar (one path per shell).
         event.preventDefault();
-        apply('underline');
+        runEdit(key === 'x' ? 'cut' : key === 'c' ? 'copy' : 'paste');
         return;
       }
     }
-    // The surface is `pre-wrap`, so a literal newline is a paragraph break and
-    // the model never has to know about <div>/<br> structures.
-    if (event.key === 'Enter') {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      // One press, one line, on every engine — and the caret in text after it.
       event.preventDefault();
-      insertPlainText('\n');
-      sync();
+      selectionForCommand(false);
+      refocus();
+      replaceSelection('\n');
     }
   };
 
-  const handlePaste = (event: React.ClipboardEvent<HTMLDivElement>): void => {
-    // Plain text only: pasted web markup must never inject foreign styling.
+  const onPaste = (event: React.ClipboardEvent<HTMLDivElement>): void => {
     event.preventDefault();
-    const text = event.clipboardData.getData('text/plain');
-    if (!text) return;
-    insertPlainText(text.replace(/\r\n?/g, '\n'));
+    const text = event.clipboardData?.getData('text/plain') ?? '';
+    if (text === '') return;
+    insertPlainText(text);
     sync();
   };
 
   return (
-    <>
+    <div className="editor-session">
       <div
         ref={editorRef}
-        className={`rich-text-editor${className ? ` ${className}` : ''}`}
+        className={className ? `rich-text-editor ${className}` : 'rich-text-editor'}
         style={style}
         contentEditable
         suppressContentEditableWarning
@@ -277,59 +817,132 @@ export function RichTextEditor(props: RichTextEditorProps): JSX.Element {
         aria-multiline="true"
         aria-label={ariaLabel}
         data-placeholder={placeholder}
-        dir="auto"
-        spellCheck
-        onInput={sync}
-        onKeyDown={handleKeyDown}
-        onPaste={handlePaste}
+        spellCheck={false}
+        autoCorrect="off"
+        autoCapitalize="off"
+        onFocus={onFocus}
+        onBlur={onBlur}
+        onInput={onInput}
+        onKeyDown={onKeyDown}
+        onPaste={onPaste}
         onCompositionStart={() => {
-          composingRef.current = true;
+          composing.current = true;
         }}
         onCompositionEnd={() => {
-          composingRef.current = false;
+          composing.current = false;
           sync();
         }}
-        onFocus={() => {
-          setDismissed(false);
-          setFocused(true);
-        }}
-        onBlur={() => setFocused(false)}
       />
-      {focused && !dismissed ? (
+      {ownBarVisible ? (
         <FormatToolbar
           anchor={editorRef.current}
-          titleAnchorRef={titleAnchorRef}
           format={format}
           language={language}
           suggestions={suggestions}
-          onAction={apply}
+          onAction={(action) => handle.current!.formatAction(action)}
           onEditAction={runEdit}
           onSuggestion={acceptSuggestion}
-          onDismiss={() => editorRef.current?.blur()}
+          onDismiss={() => handle.current!.dismiss()}
         />
       ) : null}
-      {pasteAssist ? (
-        <PasteBox
-          language={language}
-          onPasteText={(text) => {
-            setPasteAssist(false);
-            const editor = editorRef.current;
-            if (!editor) return;
-            if (document.activeElement !== editor) editor.focus();
-            // The caret left the editor with the focus — put it back where the
-            // paste belongs before inserting.
-            setSelectionOffsets(editor, selection.start, selection.end);
-            insertPlainText(text);
-            sync();
-          }}
-          onClose={() => {
-            setPasteAssist(false);
-            editorRef.current?.focus();
-          }}
-        />
+      {ownBarVisible && pasteBoxOpen ? (
+        <PasteBox language={language} onPasteText={onPasteText} onClose={closePasteBox} />
       ) : null}
-    </>
+    </div>
   );
+}
+
+/** Clipboard actions offered next to the formatting buttons. */
+export type EditAction = 'cut' | 'copy' | 'paste';
+
+/**
+ * Scrolls the box (never the page) just enough to show the caret's line.
+ *
+ * `scrollHeight`/`clientHeight` are 0 wherever nothing is laid out (tests,
+ * hidden boxes): then there is nothing to do.
+ */
+function revealCaret(editor: HTMLElement): void {
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return;
+  const range = selection.getRangeAt(0);
+  if (!editor.contains(range.startContainer)) return;
+  if (editor.scrollHeight <= editor.clientHeight) return;
+  const box = editor.getBoundingClientRect();
+  let caret: { top: number; bottom: number };
+  if (typeof range.getClientRects === 'function') {
+    const rects = range.getClientRects();
+    const rect = rects.length > 0 ? rects[rects.length - 1]! : range.getBoundingClientRect();
+    caret = { top: rect.top, bottom: rect.bottom };
+  } else {
+    caret = range.getBoundingClientRect();
+  }
+  if (caret.bottom === 0 && caret.top === 0) return;
+  const margin = 4;
+  if (caret.bottom > box.bottom - margin) editor.scrollTop += caret.bottom - box.bottom + margin + 6;
+  else if (caret.top < box.top + margin) editor.scrollTop -= box.top - caret.top + margin + 6;
+}
+
+/** Time during which the browser's selection is taken as made by the clinician. */
+const PRESS_SELECTION_MS = 400;
+
+/**
+ * `false` while the window itself does not have the keyboard focus.
+ *
+ * A system dialog or another program taking the focus fires the focus-out of
+ * the box and resets its selection: neither is something the clinician did,
+ * so the editing session stays open and the remembered selection is kept.
+ */
+function windowHasFocus(): boolean {
+  return typeof document.hasFocus !== 'function' || document.hasFocus();
+}
+
+/**
+ * How long a box waits before it believes that the keyboard focus has really
+ * left it. A press on a button of the bar, and the engines' own editing
+ * commands, blur the box and give it back within the same instant; deciding at
+ * once is what made the bar disappear between two presses of «bold».
+ */
+const BLUR_SETTLE_MS = 120;
+
+/**
+ * The attribute that marks the floating editing bar.
+ *
+ * The bar is rendered in a portal on `document.body`, because the sheet is
+ * CSS-scaled to fit the window and a bar inside it would be scaled — and
+ * blurred — with it. So «inside the box» is not enough to tell whether the
+ * focus left the editing: a press on the bar is still inside the session of
+ * the box that shows it.
+ */
+export const EDITING_BAR_ATTRIBUTE = 'data-editing-bar';
+
+/**
+ * `true` when `target` belongs to the editing chrome — the formatting bar, the
+ * word suggestions, the paste box — rather than to the page around it.
+ */
+export function isEditingChrome(target: EventTarget | null): boolean {
+  if (!(target instanceof Element)) return false;
+  return (
+    target.closest(`[${EDITING_BAR_ATTRIBUTE}]`) !== null ||
+    target.closest('.notice-overlay.paste-box-overlay') !== null
+  );
+}
+
+/** True when two rich values hold the same text and the same character styling. */
+function richTextsSame(a: RichText, b: RichText): boolean {
+  if (a.text !== b.text || a.spans.length !== b.spans.length) return false;
+  return a.spans.every((span, index) => {
+    const other = b.spans[index];
+    return (
+      !!other &&
+      other.start === span.start &&
+      other.end === span.end &&
+      formatsSame(span.format, other.format)
+    );
+  });
+}
+
+function formatsSame(a: TextFormat, b: TextFormat): boolean {
+  return a.bold === b.bold && a.underline === b.underline && a.scale === b.scale;
 }
 
 interface PasteBoxProps {
@@ -353,7 +966,7 @@ function PasteBox({ language, onPasteText, onClose }: PasteBoxProps): JSX.Elemen
 
   return (
     <div
-      className="notice-overlay"
+      className="notice-overlay paste-box-overlay"
       role="dialog"
       aria-modal="true"
       aria-label={t('formatPaste', language)}
@@ -388,13 +1001,12 @@ function PasteBox({ language, onPasteText, onClose }: PasteBoxProps): JSX.Elemen
 }
 
 export interface FormatToolbarProps {
+  /** The box being edited: the bar is placed beside it. */
   readonly anchor: HTMLElement | null;
   readonly format: TextFormat;
   readonly language: Language;
   readonly onAction: (action: FormatAction) => void;
   readonly onEditAction?: (action: EditAction) => void;
-  /** The section title the bar aligns with; `anchor`'s top edge is the fallback. */
-  readonly titleAnchorRef?: RefObject<HTMLElement | null>;
   readonly suggestions?: readonly WordSuggestion[];
   readonly onSuggestion?: (word: string) => void;
   readonly onDismiss?: () => void;
@@ -450,7 +1062,6 @@ function visibleViewport(): { top: number; right: number; bottom: number; left: 
  */
 export function FormatToolbar({
   anchor,
-  titleAnchorRef,
   format,
   language,
   onAction,
@@ -472,9 +1083,9 @@ export function FormatToolbar({
       const stack = stackRef.current;
       const width = stack?.offsetWidth || TOOLBAR_ESTIMATE.width;
       const height = stack?.offsetHeight || TOOLBAR_ESTIMATE.height;
-      // "Above the titles": the stack's bottom edge rests just above the
-      // heading of the section being typed in ("Report" / "Conclusion").
-      const level = (titleAnchorRef?.current ?? anchor).getBoundingClientRect();
+      // "Above the box": the stack's bottom edge rests just above the box
+      // being typed in ("Report" / "Conclusion").
+      const level = anchor.getBoundingClientRect();
       const visible = visibleViewport();
       const top = Math.max(visible.top + 8, Math.min(level.top - height - 8, visible.bottom - height - 8));
       // Aligned to the editing box's end edge, clamped inside the visible area.
@@ -531,6 +1142,25 @@ export function FormatToolbar({
   };
 
   if (!anchor || typeof document === 'undefined') return null;
+
+  // A press anywhere on the bar (a button, its icon, the suggestions strip, the
+  // empty gap between two buttons) must never move the keyboard focus: the
+  // box being edited keeps its focus, its caret and therefore this bar. A tap
+  // has no «next focus», so a box that did lose focus to the tap takes it back
+  // a moment later.
+  const keepEditorFocus = (event: React.SyntheticEvent): void => {
+    event.preventDefault();
+  };
+  const restoreEditorFocus = (): void => {
+    window.setTimeout(() => {
+      // A tap on a button of the bar can leave the focus nowhere: the box that
+      // is being edited takes it straight back, caret included.
+      const focused = document.activeElement;
+      if (focused instanceof HTMLElement && focused.isContentEditable) return;
+      const editable = anchor instanceof HTMLElement && anchor.isContentEditable ? anchor : null;
+      editable?.focus({ preventScroll: true });
+    }, 0);
+  };
 
   const formatButtons: {
     action: FormatAction;
@@ -629,11 +1259,22 @@ export function FormatToolbar({
     <div
       ref={stackRef}
       className="editor-float-stack"
+      {...{ [EDITING_BAR_ATTRIBUTE]: '' }}
       style={{
         left: position?.left ?? 0,
         top: position?.top ?? 0,
         visibility: position ? 'visible' : 'hidden',
       }}
+      // A press anywhere on the bar (a button, its icon, the suggestions strip,
+      // the gap between two buttons) must never move the keyboard focus: the
+      // box being edited keeps its focus, its caret and therefore this bar.
+      // A tap has no «next focus», so a box that did lose focus to the tap
+      // takes it back a moment later.
+      onPointerDownCapture={keepEditorFocus}
+      onMouseDownCapture={keepEditorFocus}
+      onPointerDown={keepEditorFocus}
+      onMouseDown={keepEditorFocus}
+      onClickCapture={restoreEditorFocus}
     >
       <div
         className="format-toolbar"
@@ -712,7 +1353,10 @@ export function FormatToolbar({
           className="suggestion-bar"
           role="listbox"
           aria-label={t('suggestions', language)}
+          // A word is chosen without taking the keyboard focus away from the
+          // box: the box, its caret and this bar all stay exactly as they are.
           onMouseDown={(event) => event.preventDefault()}
+          onPointerDown={(event) => event.preventDefault()}
         >
           {suggestions.map((suggestion) => (
             <button

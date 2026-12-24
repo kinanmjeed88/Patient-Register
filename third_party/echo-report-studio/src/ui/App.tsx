@@ -1,10 +1,9 @@
 import { useArabicSelection } from '@/ui/hooks/useArabicSelection';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { setNarrativeRichText, setNarrativeText, type NarrativeKey } from '@/core/narrative';
+import { setNarrativeRichText, type NarrativeKey } from '@/core/narrative';
 import type { RichText } from '@/core/richText';
 import { useLexicon } from '@/ui/hooks/useLexicon';
 import { isPatientReady, type PatientInfo } from '@/core/report';
-import { generateConclusionDraft } from '@/core/conclusion';
 import {
   sendReportToPatientRegister,
   normaliseBridgePatientName,
@@ -12,7 +11,7 @@ import {
 } from '@/platform/patientRegisterBridge';
 import { fitNarratives } from '@/core/template/layout';
 import { NARRATIVE_BOXES } from '@/core/template/geometry';
-import { getPlatform } from '@/platform';
+import { getPlatform, readPatientRegisterHost, usesWindowsEditorLayout } from '@/platform';
 import { useStudio } from '@/ui/hooks/useStudio';
 import { useAppUpdate } from '@/ui/hooks/useAppUpdate';
 import { useRuntimeVersion } from '@/ui/hooks/useRuntimeVersion';
@@ -33,6 +32,18 @@ const DEFAULT_BOX_HEIGHTS: BoxHeights = {
 
 export function App(): JSX.Element {
   const platform = useMemo(() => getPlatform(), []);
+  // The side-rail editor (every control in one side column, the sheet in the
+  // rest of the window) is for the WINDOWS program only. The owner of the app
+  // asked for exactly that on 2026-12-24 («التعديل الأخير يخص برنامج الوندوز
+  // فقط الاندرويد يبقى كما هو»): Android keeps the editor it had before the
+  // rail — horizontal top bar plus horizontal action bar above the sheet.
+  // The rule and its reasons live in `usesWindowsEditorLayout`: the Electron
+  // desktop build, or the Patient Register Windows shell, whose loopback
+  // server marks this page with `data-patient-register-platform="windows"`.
+  const windowsEditorLayout = usesWindowsEditorLayout({
+    platformKind: platform.kind,
+    hostMarker: readPatientRegisterHost(),
+  });
   const { state, actions } = useStudio({ platform });
   const language = state.settings.language;
   const rtl = isRtl(language);
@@ -42,9 +53,15 @@ export function App(): JSX.Element {
   const [searchOpen, setSearchOpen] = useState(false);
   const [noticeOpen, setNoticeOpen] = useState(false);
   const [noticeMessage, setNoticeMessage] = useState<string | null>(null);
+  // The question the app is asking («leave without saving?»): answered in the
+  // app's own dialog, never by `window.confirm` (see `ConfirmationDialog`).
+  const [question, setQuestion] = useState<{ message: string; action: () => void } | null>(null);
   const [patientContext, setPatientContext] = useState<PatientRegisterPatientContext | null>(null);
   const handledContext = useRef<string | null>(null);
   const [view, setView] = useState<View>('archive');
+  // The archive's «open this report» action while that very report is the one
+  // already open: switching the key makes the editor effect below run again.
+  const [openRequest, setOpenRequest] = useState<{ id: string } | null>(null);
   const runtimeVersion = useRuntimeVersion(platform);
   const update = useAppUpdate({
     platformKind: platform.kind,
@@ -104,8 +121,11 @@ export function App(): JSX.Element {
   }, [actions, patientContext, state.busy, state.reports]);
 
   useEffect(() => {
-    if (reportId) setView('editor');
-  }, [reportId]);
+    // A report that is open (just opened from the archive, duplicated, created
+    // from the patient's file) is edited in the editor. Clicking the report
+    // that is already open in the archive opens the editor for it too.
+    if (reportId || openRequest) setView('editor');
+  }, [openRequest, reportId]);
 
   const dismissToast = actions.dismissToast;
   const toastId = state.toast?.id;
@@ -152,30 +172,6 @@ export function App(): JSX.Element {
     [patchReport],
   );
 
-  const handleGenerateConclusion = useCallback(() => {
-    if (!report) return;
-    const draft = generateConclusionDraft(report);
-    if (!draft) {
-      setNoticeMessage(
-        language === 'ar'
-          ? 'أدخل قياساً رقمياً واحداً على الأقل أولاً.'
-          : 'Enter at least one numeric measurement first.',
-      );
-      setNoticeOpen(true);
-      return;
-    }
-    if (
-      report.conclusion.trim() &&
-      !window.confirm(
-        language === 'ar'
-          ? 'سيستبدل هذا المسودة نص الخلاصة الحالي. هل تريد المتابعة؟'
-          : 'This draft will replace the current conclusion. Continue?',
-      )
-    )
-      return;
-    patchReport((current) => setNarrativeText(current, 'conclusion', draft));
-  }, [language, patchReport, report]);
-
   const handleSaveToPatient = useCallback(async () => {
     if (!report || !patientContext) return;
     if (
@@ -193,8 +189,8 @@ export function App(): JSX.Element {
     if (!report.conclusion.trim()) {
       setNoticeMessage(
         language === 'ar'
-          ? 'اكتب الخلاصة أو أنشئ مسودة منها قبل إرسالها إلى ملف المريض.'
-          : 'Enter a conclusion or generate a draft before sending it to the patient file.',
+          ? 'اكتب الخلاصة قبل إرسالها إلى ملف المريض.'
+          : 'Enter a conclusion before sending it to the patient file.',
       );
       setNoticeOpen(true);
       return;
@@ -212,23 +208,68 @@ export function App(): JSX.Element {
   const handleOpen = useCallback(
     (id: string) => {
       if (id !== reportId) actions.openReport(id);
+      else setOpenRequest({ id });
       setView('editor');
     },
     [actions, reportId],
   );
 
-  const handleBack = useCallback(() => {
-    if (
-      state.dirty &&
-      !window.confirm(
-        language === 'ar' ? 'توجد تغييرات غير محفوظة. هل تريد الخروج؟' : 'Unsaved changes. Leave anyway?',
-      )
-    ) {
+  // What «New report» and «open a saved report» do with the report that is on
+  // screen — done only once the clinician has said OK to it. Both actions are
+  // reached from the archive and from the Windows side rail, where the report
+  // on screen may still hold unsaved changes: they are never dropped silently.
+  const requestNewReport = useCallback(() => {
+    if (!report) {
+      handleNew();
       return;
     }
+    // A report is on screen: the clinician is asked first — in the app's own
+    // dialog, which looks the same in the Windows program, on Android and in a
+    // browser — and nothing is replaced or dropped until «OK» is pressed.
+    setQuestion({
+      message: state.dirty ? t('confirmLeave', language) : t('confirmNewReport', language),
+      action: () => {
+        if (!state.dirty) {
+          handleNew();
+          return;
+        }
+        // The unsaved report is left behind: the screen changes, and the
+        // clinician is told in words that it was closed without being saved.
+        actions.createReport();
+        actions.dismissToast();
+        actions.notifyToast('info', 'draftClosed');
+      },
+    });
+  }, [actions, handleNew, language, report, state.dirty]);
+
+  const requestOpenReport = useCallback(
+    (id: string) => {
+      if (id === reportId || !state.dirty) {
+        handleOpen(id);
+        return;
+      }
+      setQuestion({ message: t('confirmLeave', language), action: () => handleOpen(id) });
+    },
+    [handleOpen, language, reportId, state.dirty],
+  );
+
+  const leaveEditor = useCallback(() => {
     actions.closeReport();
     setView('archive');
-  }, [actions, language, state.dirty]);
+  }, [actions]);
+
+  const handleBack = useCallback(() => {
+    // Unsaved work is never dropped silently: the clinician is asked first,
+    // in the app (the Windows WebView does not always show `window.confirm`).
+    if (state.dirty) {
+      setQuestion({
+        message: t('confirmLeave', language),
+        action: leaveEditor,
+      });
+      return;
+    }
+    leaveEditor();
+  }, [language, leaveEditor, state.dirty]);
 
   /**
    * Identity gate: printing and exporting need the patient's name and age on
@@ -253,10 +294,27 @@ export function App(): JSX.Element {
     void actions.printReport();
   }, [actions, ensurePatientReady]);
 
+  // One editor action group, two presentations: the vertical labelled stack in
+  // the Windows side rail, or the previous horizontal icon row above the sheet
+  // on Android and in the browser.
+  const editorActions = report ? (
+    <ActionBar
+      variant={windowsEditorLayout ? 'rail' : 'bar'}
+      language={language}
+      dirty={state.dirty}
+      busy={state.busy}
+      imageScale={state.settings.imageScale}
+      onBack={handleBack}
+      onExportImage={handleExportImage}
+      onPrint={handlePrint}
+      onSaveToPatient={patientContext ? handleSaveToPatient : undefined}
+    />
+  ) : null;
+
   // The brand / tools / primary-navigation pieces are shared verbatim by the
-  // normal top bar and by the editor's side rail (see `.editor-rail`): in the
-  // editor every control lives in that one side column so the sheet gets the
-  // full remaining screen.
+  // normal top bar and by the Windows editor's side rail (see `.editor-rail`).
+  // Everywhere else the editor keeps the horizontal top bar, so these pieces
+  // render there exactly as before.
   const brand = (
     <div className="brand">
       <span className="brand-mark" aria-hidden="true">
@@ -300,6 +358,9 @@ export function App(): JSX.Element {
       </button>
     </div>
   );
+  const resumeReport = useCallback(() => {
+    setView('editor');
+  }, []);
   const topNav = (
     <nav className="topnav" aria-label="primary">
       <button
@@ -310,7 +371,7 @@ export function App(): JSX.Element {
         {t('archive', language)}
       </button>
       {report && view !== 'editor' && (
-        <button type="button" className="nav-button" onClick={() => setView('editor')}>
+        <button type="button" className="nav-button" onClick={resumeReport}>
           {language === 'ar' ? 'متابعة التقرير' : 'Resume report'}
         </button>
       )}
@@ -321,24 +382,20 @@ export function App(): JSX.Element {
   );
 
   return (
-    <div className={view === 'editor' ? 'app app-editor' : 'app'}>
-      {view === 'editor' ? (
+    <div
+      className={
+        view === 'editor'
+          ? windowsEditorLayout
+            ? 'app app-editor app-editor-windows'
+            : 'app app-editor'
+          : 'app'
+      }
+    >
+      {view === 'editor' && windowsEditorLayout ? (
         <aside className="editor-rail" aria-label={language === 'ar' ? 'أدوات المحرر' : 'Editor tools'}>
           {brand}
           {headerTools}
-          {report ? (
-            <ActionBar
-              language={language}
-              dirty={state.dirty}
-              busy={state.busy}
-              imageScale={state.settings.imageScale}
-              onBack={handleBack}
-              onExportImage={handleExportImage}
-              onPrint={handlePrint}
-              onGenerateConclusion={handleGenerateConclusion}
-              onSaveToPatient={patientContext ? handleSaveToPatient : undefined}
-            />
-          ) : null}
+          {editorActions}
           {topNav}
         </aside>
       ) : (
@@ -377,13 +434,18 @@ export function App(): JSX.Element {
             query={state.query}
             selectedPatientKey={state.selectedPatientKey}
             onSelectPatient={actions.selectPatient}
-            onOpen={handleOpen}
-            onDelete={(id) => void actions.deleteReport(id)}
+            onOpen={requestOpenReport}
+            onRequestDelete={(id) =>
+              setQuestion({
+                message: t('confirmDelete', language),
+                action: () => void actions.deleteReport(id),
+              })
+            }
             onDuplicate={(id) => {
               actions.duplicateReport(id);
               setView('editor');
             }}
-            onNew={handleNew}
+            onNew={requestNewReport}
           />
         ) : null}
 
@@ -403,8 +465,10 @@ export function App(): JSX.Element {
         ) : null}
 
         {view === 'editor' && report ? (
-          // The sheet area only: every editor control is in the side rail.
+          // Windows: the sheet area only (every control is in the side rail).
+          // Android/browser: the action bar row sits above the sheet, as before.
           <div className="editor">
+            {!windowsEditorLayout ? editorActions : null}
             <div className="editor-grid">
               <div className="editor-page">
                 <EditableSheet
@@ -499,6 +563,20 @@ export function App(): JSX.Element {
         />
       ) : null}
 
+      {question ? (
+        <ConfirmationDialog
+          message={question.message}
+          confirmLabel={t('confirmYes', language)}
+          cancelLabel={t('confirmNo', language)}
+          onConfirm={() => {
+            const { action } = question;
+            setQuestion(null);
+            action();
+          }}
+          onCancel={() => setQuestion(null)}
+        />
+      ) : null}
+
       {state.toast ? (
         <div className={`toast toast-${state.toast.tone}`} role="status" onClick={dismissToast}>
           {renderToast(state.toast.text, language)}
@@ -550,7 +628,67 @@ function NoticeDialog({ message, closeLabel, onClose }: NoticeDialogProps): JSX.
   );
 }
 
+interface ConfirmationDialogProps {
+  readonly message: string;
+  readonly confirmLabel: string;
+  readonly cancelLabel: string;
+  readonly onConfirm: () => void;
+  readonly onCancel: () => void;
+}
+
+/**
+ * The app's own «are you sure?» dialog.
+ *
+ * `window.confirm()` is not reliable in the Windows program: its WebView can be
+ * hosted without a dialog delegate, and then the native box is silently
+ * suppressed and the answer is always «no» — a report could never be left
+ * without saving, nor be deleted. This dialog is part of the page, so it looks
+ * and behaves the same in the Windows program, on Android and in a browser.
+ * The safe answer (Cancel) has the focus; Escape and a tap outside both cancel.
+ */
+function ConfirmationDialog({
+  message,
+  confirmLabel,
+  cancelLabel,
+  onConfirm,
+  onCancel,
+}: ConfirmationDialogProps): JSX.Element {
+  const cancelRef = useRef<HTMLButtonElement | null>(null);
+  useEffect(() => {
+    cancelRef.current?.focus();
+  }, []);
+
+  return (
+    <div
+      className="notice-overlay"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={message}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') onCancel();
+      }}
+      onClick={(event) => {
+        if (event.target === event.currentTarget) onCancel();
+      }}
+    >
+      <section className="notice-dialog">
+        <p className="notice-message">{message}</p>
+        <div className="update-actions">
+          <button ref={cancelRef} type="button" className="button" onClick={onCancel}>
+            {cancelLabel}
+          </button>
+          <button type="button" className="button primary" onClick={onConfirm}>
+            {confirmLabel}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
+
 interface ActionBarProps {
+  /** `rail` = Windows side-rail stack with visible labels; `bar` = Android/browser row. */
+  readonly variant: 'rail' | 'bar';
   readonly language: 'en' | 'ar';
   readonly dirty: boolean;
   readonly busy: boolean;
@@ -558,24 +696,26 @@ interface ActionBarProps {
   readonly onBack: () => void;
   readonly onExportImage: () => void;
   readonly onPrint: () => void;
-  readonly onGenerateConclusion: () => void;
   readonly onSaveToPatient?: () => void;
 }
 
 /**
- * The editor actions that live in the side rail: back, save-state chip, draft
- * conclusion, save-to-patient, export image and print. There is no save
- * button: saving happens automatically the moment export/print is pressed.
- * Both stay pressable at all times; if the patient name and age are missing
- * the press says so instead of exporting.
+ * The editor actions: back, save-state chip, save-to-patient, export image and
+ * print. There is no save button: saving happens automatically
+ * the moment export/print is pressed. Both stay pressable at all times; if the
+ * patient name and age are missing the press says so instead of exporting.
+ * The `rail` variant (Windows) stacks them with visible export/print labels;
+ * the `bar` variant (Android/browser) is the single horizontal row with
+ * icon-only export/print buttons that was there before the Windows rail.
  */
 function ActionBar(props: ActionBarProps): JSX.Element {
-  const { language, dirty, busy, imageScale } = props;
+  const { variant, language, dirty, busy, imageScale } = props;
+  const inRail = variant === 'rail';
   return (
     <div
       className="action-bar"
       role="toolbar"
-      aria-orientation="vertical"
+      aria-orientation={inRail ? 'vertical' : 'horizontal'}
       aria-label={language === 'ar' ? 'إجراءات' : 'Actions'}
     >
       <button type="button" className="button ghost small" onClick={props.onBack}>
@@ -587,9 +727,6 @@ function ActionBar(props: ActionBarProps): JSX.Element {
 
       <div className="spacer" />
 
-      <button type="button" className="button small" onClick={props.onGenerateConclusion} disabled={busy}>
-        {language === 'ar' ? 'حساب Conclusion' : 'Draft conclusion'}
-      </button>
       {props.onSaveToPatient ? (
         <button
           type="button"
@@ -601,7 +738,7 @@ function ActionBar(props: ActionBarProps): JSX.Element {
         </button>
       ) : null}
 
-      {/* Export image: download icon plus a visible label in the side rail. */}
+      {/* Export image: download icon; the label is visible only in the Windows rail. */}
       <button
         type="button"
         className="button small icon-button export-image-button"
@@ -614,7 +751,7 @@ function ActionBar(props: ActionBarProps): JSX.Element {
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v10m0 0 4-4m-4 4-4-4" />
           <path strokeLinecap="round" d="M5 17.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1.5" />
         </svg>
-        <span>{t('exportImage', language)}</span>
+        {inRail ? <span>{t('exportImage', language)}</span> : null}
       </button>
       {/* Print: opens the system print dialog (every installed printer). */}
       <button
@@ -633,21 +770,30 @@ function ActionBar(props: ActionBarProps): JSX.Element {
           />
           <path strokeLinejoin="round" d="M7 14h10v6H7z" />
         </svg>
-        <span>{t('print', language)}</span>
+        {inRail ? <span>{t('print', language)}</span> : null}
       </button>
     </div>
   );
 }
 
 /** Maps a `key: detail` toast code to localised text. */
+/**
+ * The sentence a toast shows, in the language of the interface.
+ *
+ * A toast never carries a translated sentence: `ToastMessage.text` is a stable
+ * code, optionally followed by `: detail` (a file location, a number), so the
+ * message follows the language the clinician is using instead of the one that
+ * happened to be set when the action ran. A detail is shown only where it helps
+ * — after a failure the technical reason stays in the console.
+ */
 function renderToast(text: string, language: 'en' | 'ar'): string {
   if (text.includes('image-text-overflow'))
     return language === 'ar'
       ? 'يتجاوز النص مساحة صفحة A4. اختصر النص أو احذف الأسطر الفارغة قبل التصدير. لم يُحذف أي محتوى.'
       : 'Text exceeds one A4 page. Remove extra lines or shorten the text before exporting. No content was removed.';
-  const [key, ...rest] = text.split(/[:]/);
+  const [code = '', ...rest] = text.split(':');
   const detail = rest.join(':').trim();
-  const map: Record<string, { en: string; ar: string }> = {
+  const sentences: Record<string, { en: string; ar: string }> = {
     saved: { en: 'Report saved', ar: 'تم حفظ التقرير' },
     deleted: { en: 'Report deleted', ar: 'تم حذف التقرير' },
     cancelled: { en: 'Cancelled', ar: 'تم الإلغاء' },
@@ -665,8 +811,12 @@ function renderToast(text: string, language: 'en' | 'ar'): string {
     'delete-failed': { en: 'Delete failed', ar: 'فشل الحذف' },
     'settings-failed': { en: 'Settings not saved', ar: 'لم تُحفظ الإعدادات' },
     'load-failed': { en: 'Could not load data', ar: 'تعذر تحميل البيانات' },
+    draftClosed: { en: t('draftClosed', 'en'), ar: t('draftClosed', 'ar') },
   };
-  const entry = key ? map[key] : undefined;
-  const prefix = entry ? entry[language] : text;
-  return detail ? `${prefix}: ${detail}` : prefix;
+  const sentence = sentences[code];
+  // A code without a sentence (nothing should produce one) is shown as it is,
+  // rather than hidden: a silent failure is worse than an untranslated one.
+  if (!sentence) return text;
+  const failure = code.endsWith('Failed') || code.endsWith('-failed');
+  return detail && !failure ? `${sentence[language]}: ${detail}` : sentence[language];
 }

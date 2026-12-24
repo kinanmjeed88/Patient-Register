@@ -32,6 +32,11 @@ export interface StudioReadyState {
 export interface ToastMessage {
   readonly id: number;
   readonly tone: 'success' | 'error' | 'info';
+  /**
+   * A message code, optionally with a `detail` after a colon — never a
+   * sentence. `App` turns it into the words of the interface (`renderToast`),
+   * so nothing technical ever reaches the screen.
+   */
   readonly text: string;
 }
 
@@ -54,6 +59,8 @@ export interface StudioActions {
   createBackup(): Promise<void>;
   restoreBackup(): Promise<void>;
   dismissToast(): void;
+  /** Shows a message by its code; `App` words it in the language of the interface. */
+  notifyToast(tone: ToastMessage['tone'], code: string): void;
 }
 
 export interface Studio {
@@ -129,7 +136,7 @@ export function useStudio(options: UseStudioOptions): Studio {
         setReports(storedReports);
         setSettings(normaliseSettings(storedSettings));
       } catch (error) {
-        if (!cancelled) notify('error', `load-failed: ${message(error)}`);
+        if (!cancelled) notify('error', failureCode('load-failed', error));
       } finally {
         if (!cancelled) setLoaded(true);
       }
@@ -216,7 +223,7 @@ export function useStudio(options: UseStudioOptions): Studio {
         if (!options?.silent) notify('success', 'saved');
         return true;
       } catch (error) {
-        notify('error', `save-failed: ${message(error)}`);
+        notify('error', failureCode('save-failed', error));
         return false;
       } finally {
         setBusy(false);
@@ -233,7 +240,7 @@ export function useStudio(options: UseStudioOptions): Studio {
         setDraft((current) => (current.report?.id === id ? { report: null, dirty: false } : current));
         notify('success', 'deleted');
       } catch (error) {
-        notify('error', `delete-failed: ${message(error)}`);
+        notify('error', failureCode('delete-failed', error));
       }
     },
     [notify, reportRepository],
@@ -265,7 +272,7 @@ export function useStudio(options: UseStudioOptions): Studio {
         const { clinic, ...flat } = settingsToRecord(next);
         await settingsRepository.setMany({ ...flat, clinic });
       } catch (error) {
-        notify('error', `settings-failed: ${message(error)}`);
+        notify('error', failureCode('settings-failed', error));
       }
     },
     [notify, settings, settingsRepository],
@@ -280,11 +287,18 @@ export function useStudio(options: UseStudioOptions): Studio {
   const ensureSaved = useCallback(
     async (report: EchoReport): Promise<EchoReport> => {
       if (activeReport !== report || !dirty) return report;
-      const saved = await persist(report);
-      setDraft((current) => (current.report === report ? { report: saved, dirty: false } : current));
-      return saved;
+      try {
+        const saved = await persist(report);
+        setDraft((current) => (current.report === report ? { report: saved, dirty: false } : current));
+        return saved;
+      } catch (error) {
+        // Saving before an export or a print: the save itself failed, so the
+        // export / print never started. Say that, in the words of the interface.
+        notify('error', failureCode('save-failed', error));
+        throw error;
+      }
     },
-    [activeReport, dirty, persist],
+    [activeReport, dirty, notify, persist],
   );
 
   const exportImage = useCallback(
@@ -307,9 +321,9 @@ export function useStudio(options: UseStudioOptions): Studio {
           extension === 'png' ? 'image/png' : 'image/jpeg',
           settings.clinic.doctorName,
         );
-        notify('success', `exportSuccess ${result.location}/${fileName}`);
+        notify('success', `exportSuccess: ${result.location}/${fileName}`);
       } catch (error) {
-        notify('error', `exportFailed: ${message(error)}`);
+        notify('error', failureCode('exportFailed', error));
       } finally {
         setBusy(false);
       }
@@ -333,7 +347,7 @@ export function useStudio(options: UseStudioOptions): Studio {
         notify('success', 'saved');
         return true;
       } catch (error) {
-        notify('error', `printFailed: ${message(error)}`);
+        notify('error', failureCode('printFailed', error));
         return false;
       } finally {
         setBusy(false);
@@ -356,9 +370,9 @@ export function useStudio(options: UseStudioOptions): Studio {
       });
       const fileName = backupFileName(now());
       const result = await platform.saveBackup(fileName, bytes);
-      notify('success', `backupSuccess ${result.location}/${fileName}`);
+      notify('success', `backupSuccess: ${result.location}/${fileName}`);
     } catch (error) {
-      notify('error', `backupFailed: ${message(error)}`);
+      notify('error', failureCode('backupFailed', error));
     } finally {
       setBusy(false);
     }
@@ -377,9 +391,9 @@ export function useStudio(options: UseStudioOptions): Studio {
       await settingsRepository.setMany(bundle.manifest.settings.values);
       setSettings(normaliseSettings({ ...settings, ...bundle.manifest.settings.values }));
       await refresh();
-      notify('success', `restoreSuccess (${imported})`);
+      notify('success', `restoreSuccess: ${imported}`);
     } catch (error) {
-      notify('error', `restoreFailed: ${message(error)}`);
+      notify('error', failureCode('restoreFailed', error));
     } finally {
       setBusy(false);
     }
@@ -416,12 +430,22 @@ export function useStudio(options: UseStudioOptions): Studio {
       createBackup,
       restoreBackup,
       dismissToast: () => setToast(null),
+      notifyToast: notify,
     },
   };
 }
 
 function message(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * The toast code of a failed operation: the code alone. The technical reason
+ * (usually English) goes to the console, never to the clinician's screen.
+ */
+function failureCode(code: string, error: unknown): string {
+  console.error(`Echo Studio: ${code} — ${message(error)}`, error);
+  return code;
 }
 
 /** Default bitmap generator used by the app; injected in tests. */

@@ -99,18 +99,39 @@ export function readRichText(root: HTMLElement, inherited: TextFormat = PLAIN_FO
   };
 
   const visit = (node: Node, format: TextFormat): void => {
+    // The browser's own Enter / paste / deletion can leave each line in its
+    // own block element. Such a block starts on a new line — except the
+    // first line, and except the blank line Chrome keeps after a final <br>.
+    let lineOpen = true;
+    let trailingBr = false;
     for (const child of Array.from(node.childNodes)) {
       if (child.nodeType === Node.TEXT_NODE) {
-        append((child as Text).data, format);
+        const data = (child as Text).data;
+        if (data !== '') {
+          append(data, format);
+          lineOpen = true;
+          trailingBr = false;
+        }
         continue;
       }
       if (child.nodeType !== Node.ELEMENT_NODE) continue;
       const element = child as HTMLElement;
       if (element.tagName === 'BR') {
         append('\n', PLAIN_FORMAT);
+        lineOpen = false;
+        trailingBr = true;
+        continue;
+      }
+      if (BLOCK_TAGS.has(element.tagName)) {
+        if (lineOpen && !(trailingBr && element.innerHTML === '')) append('\n', PLAIN_FORMAT);
+        visit(element, formatOfElement(element, format));
+        lineOpen = true;
+        trailingBr = false;
         continue;
       }
       visit(element, formatOfElement(element, format));
+      lineOpen = true;
+      trailingBr = false;
     }
   };
 
@@ -183,11 +204,20 @@ export function setSelectionOffsets(root: HTMLElement, start: number, end: numbe
 function pointAtOffset(root: HTMLElement, offset: number): { node: Node; offset: number } | null {
   let remaining = Math.max(0, offset);
   let last: { node: Node; offset: number } | null = null;
+  // Every text boundary of the box (start, end and the offset after each
+  // `<br>`): used when the offset is past the very last character, so the
+  // caret can still sit at the end of the text instead of the start.
+  const edges: { at: number; node: Node; offset: number }[] = [{ at: 0, node: root, offset: 0 }];
+  let consumed = 0;
 
   const walk = (node: Node): { node: Node; offset: number } | null => {
     if (node.nodeType === Node.TEXT_NODE) {
       const text = node as Text;
+      const before = consumed;
+      consumed += text.data.length;
       if (remaining <= text.data.length) return { node: text, offset: remaining };
+      edges.push({ at: consumed, node: text, offset: text.data.length });
+      void before;
       remaining -= text.data.length;
       last = { node: text, offset: text.data.length };
       return null;
@@ -197,7 +227,10 @@ function pointAtOffset(root: HTMLElement, offset: number): { node: Node; offset:
       if (!parent) return null;
       const index = Array.prototype.indexOf.call(parent.childNodes, node);
       if (remaining === 0) return { node: parent, offset: index };
+      if (remaining === 1) return { node: parent, offset: index + 1 };
       remaining -= 1;
+      consumed += 1;
+      edges.push({ at: consumed, node: parent, offset: index + 1 });
       last = { node: parent, offset: index + 1 };
       return null;
     }
@@ -208,7 +241,99 @@ function pointAtOffset(root: HTMLElement, offset: number): { node: Node; offset:
     return null;
   };
 
-  return walk(root) ?? last;
+  const hit = walk(root);
+  if (hit) return hit;
+  if (offset >= consumed) return { node: root, offset: root.childNodes.length };
+  let best = edges[0]!;
+  for (const edge of edges) if (edge.at <= offset) best = edge;
+  return best ?? last;
+}
+
+/**
+ * The `innerHTML` of a box, protected from React.
+ *
+ * React itself implements `innerHTML = …` (the «innerHTML setter»); assigning
+ * directly calls THAT setter, and the React tree of the page is deleted along
+ * with the content of the box. The native property of the element prototype
+ * changes the DOM only. Assigning `innerHTML` directly therefore crashed the
+ * whole sheet on the first formatting press — the app vanished and came back
+ * blank, which is exactly the bar «disappearing between two presses».
+ */
+const nativeInnerHTML = (() => {
+  const descriptor = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  return descriptor && typeof descriptor.set === 'function' ? descriptor.set : null;
+})();
+
+export function setEditorHtml(root: HTMLElement, html: string): void {
+  if (nativeInnerHTML) {
+    nativeInnerHTML.call(root, html);
+    return;
+  }
+  const range = document.createRange();
+  range.selectNodeContents(root);
+  range.deleteContents();
+  const fragment = range.createContextualFragment(html);
+  root.appendChild(fragment);
+}
+
+/**
+ * Text the browser puts into a `contentEditable` box on its own — Enter,
+ * pasting, deleting across lines — arrives as `<div>` and `<p>` elements,
+ * never as `<br>`. Each of those blocks IS a line of its own.
+ */
+const BLOCK_TAGS = new Set(['DIV', 'P', 'LI', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'PRE']);
+
+/** The rich value with `\n` for every line break (blocks and `<br>` alike). */
+function withVisibleLineBreaks(rich: RichText): RichText {
+  if (!rich.text.includes('\n')) return rich;
+  // A line break cannot carry a style: formatting stops before it and
+  // resumes on the next line.
+  const lines = rich.text.split('\n');
+  const lineStarts: number[] = [];
+  let offset = 0;
+  lines.forEach((line, index) => {
+    lineStarts.push(offset);
+    offset += line.length;
+    if (index < lines.length - 1) offset += 1;
+  });
+  const spans = rich.spans.flatMap((span) => {
+    const pieces: { start: number; end: number; format: (typeof span)['format'] }[] = [];
+    lineStarts.forEach((lineStart, index) => {
+      const lineEnd = lineStart + lines[index]!.length;
+      const start = Math.max(span.start, lineStart);
+      const end = Math.min(span.end, lineEnd);
+      if (end > start) pieces.push({ start, end, format: span.format });
+    });
+    return pieces;
+  });
+  return { text: lines.join('\n'), spans };
+}
+
+/**
+ * True when the box's DOM already shows exactly `rich`.
+ *
+ * Used to decide whether the box has to be rewritten at all. Rewriting throws
+ * the caret away in some engines, so a formatting press that already left the
+ * right DOM behind (the browser's own bold, underline or size) must not be
+ * followed by one.
+ */
+export function domShowsRichText(root: HTMLElement, rich: RichText): boolean {
+  const lineAware = withVisibleLineBreaks(readRichText(root));
+  if (lineAware.text !== rich.text) return false;
+  const wanted = new Map<number, TextFormat>();
+  for (const span of rich.spans) {
+    for (let index = span.start; index < span.end; index += 1) wanted.set(index, span.format);
+  }
+  const shown = new Map<number, TextFormat>();
+  for (const span of lineAware.spans) {
+    for (let index = span.start; index < span.end; index += 1) shown.set(index, span.format);
+  }
+  for (let index = 0; index < rich.text.length; index += 1) {
+    const a = wanted.get(index) ?? PLAIN_FORMAT;
+    const b = shown.get(index) ?? PLAIN_FORMAT;
+    if (a.bold !== b.bold || a.underline !== b.underline || a.scale !== b.scale) return false;
+  }
+  return true;
 }
 
 /**

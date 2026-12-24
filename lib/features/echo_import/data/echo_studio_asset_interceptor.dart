@@ -1,6 +1,10 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart' show FlutterError, debugPrint;
 import 'package:flutter/services.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
+
+import 'package:clinic_app/features/echo_import/data/echo_studio_platform_mark.dart';
 
 /// Supplies the bundled Echo Studio files directly to WebView requests.
 ///
@@ -95,11 +99,25 @@ abstract final class EchoStudioAssetInterceptor {
         data.offsetInBytes,
         data.lengthInBytes,
       );
+      // The entry page is marked as served by the ANDROID program. The Echo
+      // app keeps the editor it had before the Windows side rail for it, and
+      // the mark is what tells it which host it lives in (the Capacitor
+      // runtime alone cannot: the same bundle also runs in a plain browser).
+      final served = relativePath == 'index.html'
+          ? Uint8List.fromList(
+              utf8.encode(
+                markPatientRegisterPlatform(
+                  utf8.decode(bytes),
+                  platform: patientRegisterPlatformAndroid,
+                ),
+              ),
+            )
+          : bytes;
       return _response(
         statusCode: 200,
         reasonPhrase: 'OK',
         contentType: contentTypeFor(relativePath),
-        bytes: method == 'HEAD' ? Uint8List(0) : bytes,
+        bytes: method == 'HEAD' ? Uint8List(0) : served,
         cacheControl: relativePath == 'index.html'
             ? 'no-cache'
             : 'public, max-age=31536000, immutable',
