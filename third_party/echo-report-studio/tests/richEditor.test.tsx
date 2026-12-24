@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { FormatToolbar, RichTextEditor } from '@/ui/components/RichTextEditor';
 import {
   escapeHtml,
@@ -9,6 +9,19 @@ import {
   setSelectionOffsets,
 } from '@/ui/richTextDom';
 import { PLAIN_FORMAT, richTextOf, type RichText } from '@/core/richText';
+
+/**
+ * Gives the box the keyboard focus the way the browser does.
+ *
+ * `fireEvent.focus` only fires the event; it does not move `document.activeElement`,
+ * and the editor deliberately listens to `selectionchange` only while it really
+ * holds the focus — so the tests that type use the real thing.
+ */
+function focusBox(editor: HTMLElement): void {
+  act(() => {
+    editor.focus();
+  });
+}
 
 /** Selects `[start, end)` of the editor's text, the way a mouse drag would. */
 function select(root: HTMLElement, start: number, end: number): void {
@@ -227,7 +240,7 @@ describe('rich text editor', () => {
       />,
     );
     const editor = screen.getByLabelText('Report');
-    fireEvent.focus(editor);
+    focusBox(editor);
     editor.append(document.createTextNode('mild regu'));
     fireEvent.input(editor);
     select(editor, 9, 9);
@@ -238,12 +251,13 @@ describe('rich text editor', () => {
     expect(words.map((option) => option.textContent)).toEqual(['regurgitation', 'regurgitant']);
 
     fireEvent.click(words[0]!);
-    // The suggestion replaces the fragment under the caret; the line-start
-    // capitalisation has already opened the sentence.
-    expect(editor.textContent).toBe('Mild regurgitation');
-    // Learning counts the completed word once, never the fragment being typed.
+    // The suggestion replaces the fragment under the caret and leaves the one
+    // space the next word is typed after; the line-start capitalisation has
+    // already opened the sentence.
+    expect(editor.textContent).toBe('Mild regurgitation ');
+    // Learning sees the completed words once — never the half-typed fragment.
     expect(record).toHaveBeenCalledTimes(1);
-    expect(record).toHaveBeenCalledWith(['mild']);
+    expect(record).toHaveBeenCalledWith(['mild', 'regurgitation']);
     view.unmount();
   });
 
@@ -259,13 +273,28 @@ describe('rich text editor', () => {
     expect(screen.getByRole('button', { name: 'Hide the editing bar' })).toBeInTheDocument();
   });
 
-  it('shows the formatting toolbar only while the box is focused', () => {
+  it('shows the formatting toolbar while the box is focused and closes it once the focus has really left', async () => {
     const { editor } = renderEditor(richTextOf('Severe'));
     expect(screen.queryByRole('toolbar')).toBeNull();
-    fireEvent.focus(editor);
+    focusBox(editor);
     expect(screen.getByRole('toolbar')).toBeInTheDocument();
-    fireEvent.blur(editor);
-    expect(screen.queryByRole('toolbar')).toBeNull();
+    // «The window still has the focus, the clinician clicked somewhere else on
+    // the page» — in a real browser `document.hasFocus()` stays true there.
+    // (jsdom reports the opposite the moment nothing is focused, so the test
+    // says it explicitly instead of pretending the window was left.)
+    const hasFocus = vi.spyOn(document, 'hasFocus').mockReturnValue(true);
+    try {
+      // The box waits a moment before it believes that the focus is gone: a
+      // press on one of the bar's own buttons blurs the box for an instant, and
+      // deciding at once is what used to make the bar disappear between
+      // presses. So the focus is taken away the way the browser does it.
+      act(() => {
+        editor.blur();
+      });
+      await waitFor(() => expect(screen.queryByRole('toolbar')).toBeNull());
+    } finally {
+      hasFocus.mockRestore();
+    }
   });
 
   it('marks the buttons that match the current selection', () => {

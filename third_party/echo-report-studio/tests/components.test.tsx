@@ -48,7 +48,7 @@ function pngFile(width: number, height: number): File {
 
 const noopActions = {
   onOpen: vi.fn(),
-  onDelete: vi.fn(),
+  onRequestDelete: vi.fn(),
   onDuplicate: vi.fn(),
   onNew: vi.fn(),
   onSelectPatient: vi.fn(),
@@ -95,8 +95,12 @@ describe('ArchiveView', () => {
     expect(onOpen).toHaveBeenCalledWith('a');
   });
 
-  it('asks for confirmation before deleting', async () => {
-    const onDelete = vi.fn();
+  it('asks the owner to confirm a deletion instead of using a browser dialog', async () => {
+    // The archive only reports the wish to delete. The question itself is asked
+    // by the app, in its own dialog: a Windows WebView created without a dialog
+    // delegate answers `window.confirm` with «no» silently, and the delete
+    // button would look dead.
+    const onRequestDelete = vi.fn();
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     render(
       <ArchiveView
@@ -105,12 +109,12 @@ describe('ArchiveView', () => {
         query=""
         selectedPatientKey="ahmad ali"
         {...noopActions}
-        onDelete={onDelete}
+        onRequestDelete={onRequestDelete}
       />,
     );
     await userEvent.click(screen.getByTitle('Delete'));
-    expect(confirmSpy).toHaveBeenCalledWith('Delete this report permanently?');
-    expect(onDelete).toHaveBeenCalledWith('a');
+    expect(onRequestDelete).toHaveBeenCalledWith('a');
+    expect(confirmSpy).not.toHaveBeenCalled();
   });
 
   it('shows the empty state with a create action', async () => {

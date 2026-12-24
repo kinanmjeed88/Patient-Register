@@ -26,6 +26,26 @@ void main() {
     expect(utf8.decode(response.data!), contains('<div id="root"></div>'));
   });
 
+  test('marks the entry page as served by the Android program', () async {
+    // The Echo app keeps the editor it had before the Windows side rail for
+    // Android; this mark is how the page knows which host it lives in.
+    final response = await EchoStudioAssetInterceptor.handle(
+      WebResourceRequest(
+        url: WebUri(EchoStudioAssetInterceptor.documentUri.toString()),
+        method: 'GET',
+      ),
+    );
+
+    final html = utf8.decode(response!.data!);
+    expect(html, contains('<html'));
+    expect(html, contains('data-patient-register-platform="android"'));
+    expect(
+      RegExp('data-patient-register-platform').allMatches(html).length,
+      1,
+      reason: 'the served page carries exactly one mark',
+    );
+  });
+
   test('blocks external HTTP requests so the Studio cannot require internet', () async {
     final response = await EchoStudioAssetInterceptor.handle(
       WebResourceRequest(
@@ -139,7 +159,17 @@ void main() {
         () async {
       // The inlined bundle imports './web-*.js' relative to the page
       // URL, so chunks arrive at the root instead of under assets/.
-      final response = await request('GET', '/web-Cv3FRbIL.js');
+      // The chunk name carries a content hash, so it is read from the
+      // bundled folder instead of being written down here.
+      final chunks = Directory('assets/echo_studio')
+          .listSync()
+          .whereType<File>()
+          .map((file) => file.uri.pathSegments.last)
+          .where((name) => name.startsWith('web-') && name.endsWith('.js'))
+          .toList();
+      expect(chunks, isNotEmpty, reason: 'the Echo bundle ships its chunks');
+
+      final response = await request('GET', '/${chunks.first}');
       expect(response.status, 200);
       expect(response.headers['content-type'], contains('javascript'));
     });
@@ -210,6 +240,25 @@ void main() {
       // the served document carries it and its CSP allows it.
       expect(response.body.length, greaterThan(200000));
       expect(response.body, contains("'unsafe-inline'"));
+    });
+
+    test('marks the entry page as served by the Windows program', () async {
+      // The Windows WebView reports the same `browser` platform kind as a
+      // plain browser, so this mark is the only thing that can tell the Echo
+      // app to show every control in a side rail beside the sheet.
+      final response = await request('GET', '/index.html');
+      expect(response.status, 200);
+      expect(response.body, contains('data-patient-register-platform="windows"'));
+      expect(response.body, isNot(contains('data-patient-register-platform="android"')));
+      expect(
+        RegExp('data-patient-register-platform').allMatches(response.body).length,
+        1,
+        reason: 'the served page carries exactly one mark',
+      );
+
+      // The SPA fallback serves the very same prepared page.
+      final fallback = await request('GET', '/reports/123');
+      expect(fallback.body, contains('data-patient-register-platform="windows"'));
     });
 
     test('serves the bridge shim script', () async {

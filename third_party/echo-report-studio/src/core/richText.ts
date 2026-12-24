@@ -60,6 +60,23 @@ export function plainRichText(text = ''): RichText {
   return { text, spans: [] };
 }
 
+/**
+ * The range with any line break taken out of it: formatting never covers a
+ * `\n`, which lives in the model but not on screen.
+ */
+export function rangeWithoutLineBreaks(
+  text: string,
+  start: number,
+  end: number,
+): { start: number; end: number } {
+  const range = clampRange(text, start, end);
+  let from = range.start;
+  let to = range.end;
+  while (from < to && text[from] === '\n') from += 1;
+  while (to > from && text[to - 1] === '\n') to -= 1;
+  return { start: from, end: to };
+}
+
 /** Builds a validated `RichText`; spans outside the text are dropped. */
 export function richTextOf(text: string, spans?: readonly FormatSpan[] | null): RichText {
   return { text, spans: normaliseSpans(spans, text.length) };
@@ -171,7 +188,7 @@ export function formatAt(rich: RichText, index: number): TextFormat {
 
 /** Style shown by the toolbar for a range: the style of its first character. */
 export function rangeFormat(rich: RichText, start: number, end: number): TextFormat {
-  const first = clampRange(rich.text, start, end);
+  const first = rangeWithoutLineBreaks(rich.text, start, end);
   if (first.start === first.end) return formatAt(rich, start);
   return formatAt(rich, first.start);
 }
@@ -206,7 +223,7 @@ export function applyFormat(
   end: number,
   update: (current: TextFormat) => TextFormat,
 ): RichText {
-  const range = clampRange(rich.text, start, end);
+  const range = rangeWithoutLineBreaks(rich.text, start, end);
   if (range.end <= range.start) return rich;
   const formats = characterFormats(rich);
   for (let index = range.start; index < range.end; index += 1) {
@@ -222,7 +239,7 @@ function everyFormat(
   end: number,
   predicate: (format: TextFormat) => boolean,
 ): boolean {
-  const range = clampRange(rich.text, start, end);
+  const range = rangeWithoutLineBreaks(rich.text, start, end);
   if (range.end <= range.start) return false;
   const formats = characterFormats(rich);
   for (let index = range.start; index < range.end; index += 1) {
@@ -232,7 +249,7 @@ function everyFormat(
 }
 
 function maxScale(rich: RichText, start: number, end: number): number {
-  const range = clampRange(rich.text, start, end);
+  const range = rangeWithoutLineBreaks(rich.text, start, end);
   const formats = characterFormats(rich);
   let max = 1;
   for (let index = range.start; index < range.end; index += 1) {

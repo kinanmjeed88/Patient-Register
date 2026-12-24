@@ -6,6 +6,22 @@ import { deleteStudioDatabase } from '@/services/database';
 import { setPlatform } from '@/platform';
 import type { PlatformAdapter } from '@/platform/types';
 
+/**
+ * Marks this page as served by the Patient Register program on WINDOWS.
+ *
+ * The Windows shell serves the Echo page from its loopback server and writes
+ * `<html data-patient-register-platform="windows">` before the app boots; that
+ * mark is the only thing that selects the side-rail editor layout. Android and
+ * a plain browser keep the layout they had, which the tests below check too.
+ */
+function markWindowsHost(): void {
+  document.documentElement.dataset.patientRegisterPlatform = 'windows';
+}
+
+function clearHostMark(): void {
+  delete document.documentElement.dataset.patientRegisterPlatform;
+}
+
 /** Helper: type the patient's name and age straight onto the printed sheet. */
 async function fillPatientIdentity(name: string, age: string): Promise<void> {
   await userEvent.type(screen.getByLabelText('Patient name', { selector: '.sheet-cell' }), name);
@@ -43,6 +59,7 @@ describe('App', () => {
   afterEach(async () => {
     vi.restoreAllMocks();
     setPlatform(null);
+    clearHostMark();
     await deleteStudioDatabase();
   });
 
@@ -134,7 +151,8 @@ describe('App', () => {
     expect(print).toHaveBeenCalledOnce();
   });
 
-  it('keeps every control in the side rail beside the sheet', async () => {
+  it('keeps every control in the side rail beside the sheet in the Windows program', async () => {
+    markWindowsHost();
     render(<App />);
     await waitFor(() => expect(screen.getByText('No reports yet')).toBeInTheDocument());
     await userEvent.click(
@@ -161,6 +179,23 @@ describe('App', () => {
     }
     expect(document.querySelector('.editor .action-bar')).toBeNull();
     expect(document.querySelector('.editor .editor-page')).not.toBeNull();
+  });
+
+  it('keeps the top bar and the action bar above the sheet everywhere else', async () => {
+    // Android and a plain browser keep the editor they had before the Windows
+    // rail — the owner asked for the rail in the Windows program only.
+    render(<App />);
+    await waitFor(() => expect(screen.getByText('No reports yet')).toBeInTheDocument());
+    await userEvent.click(
+      screen.getByRole('navigation', { name: 'primary' }).querySelector('button.primary')!,
+    );
+    await screen.findByLabelText('Patient name', { selector: '.sheet-cell' });
+
+    expect(document.querySelector('.editor-rail')).toBeNull();
+    expect(document.querySelector('.app-editor-windows')).toBeNull();
+    const toolbar = screen.getByRole('toolbar');
+    expect(within(toolbar).getByRole('button', { name: 'Print' })).toBeInTheDocument();
+    expect(within(toolbar).getAllByRole('button', { name: /Export image/ })).toHaveLength(1);
   });
 
   it('opens directly on the editable sheet with its fill-in fields', async () => {
