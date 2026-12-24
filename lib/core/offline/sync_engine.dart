@@ -26,10 +26,9 @@ class SyncEngine {
     required this.store,
     required this.handlers,
     Duration? autoFlushInterval,
-    void Function(SyncStatus status)? onStatus,
-    Future<bool> Function(PendingOp op)? canHandle,
-  }) : _onStatus = onStatus,
-        canHandle = canHandle {
+    this.onStatus,
+    this.canHandle,
+  }) {
     if (autoFlushInterval != null) {
       _timer = Timer.periodic(autoFlushInterval, (_) {
         if (_pending > 0 && !_flushing) {
@@ -42,7 +41,7 @@ class SyncEngine {
   final OfflineStore store;
   final Map<String, PendingOpHandler> handlers;
   final Future<bool> Function(PendingOp op)? canHandle;
-  final void Function(SyncStatus status)? _onStatus;
+  final void Function(SyncStatus status)? onStatus;
 
   Timer? _timer;
   bool _flushing = false;
@@ -179,5 +178,5 @@ class SyncEngine {
     }
   }
 
-  void _notify() => _onStatus?.call(status);
+  void _notify() => onStatus?.call(status);
 }

@@ -55,9 +55,10 @@ class ClinicSupabase {
     // be lost during application startup.
     await Supabase.initialize(
       url: url,
-      // The pinned SDK exposes anonKey; the publishable key has the same
-      // client-side semantics. Do not put a service-role key in this app.
-      anonKey: anonKey,
+      // The environment variable keeps its existing name, while the pinned
+      // SDK's preferred parameter is publishableKey. Never use a service-role
+      // key in this client.
+      publishableKey: anonKey,
       authOptions: const FlutterAuthClientOptions(
         detectSessionInUri: false,
       ),

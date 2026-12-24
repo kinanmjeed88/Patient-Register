@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 /// The app-wide appointments repository: offline-first decorator over

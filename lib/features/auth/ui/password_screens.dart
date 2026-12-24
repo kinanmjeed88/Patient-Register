@@ -27,21 +27,19 @@ class _PasswordField extends StatelessWidget {
     required this.controller,
     required this.label,
     required this.validator,
-    this.obscure = true,
     this.autofillHint,
   });
 
   final TextEditingController controller;
   final String label;
   final String? Function(String?) validator;
-  final bool obscure;
   final String? autofillHint;
 
   @override
   Widget build(BuildContext context) {
     return TextFormField(
       controller: controller,
-      obscureText: obscure,
+      obscureText: true,
       textDirection: TextDirection.ltr,
       autofillHints: autofillHint == null ? const [] : [autofillHint!],
       decoration: InputDecoration(labelText: label),

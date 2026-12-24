@@ -3,8 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/shared_prefs_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
+import 'package:clinic_app/core/offline/sync_authorization.dart';
 import 'package:clinic_app/core/supabase_client.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/appointments/data/offline_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/supabase_appointments_repository.dart';
@@ -27,6 +29,8 @@ import 'package:clinic_app/features/suggestions/data/offline_suggestions_reposit
 import 'package:clinic_app/features/suggestions/data/suggestions_repository.dart';
 import 'package:clinic_app/features/suggestions/data/supabase_suggestions_repository.dart';
 
+export 'sync_authorization.dart' show canSyncForRole;
+
 /// Local cache + pending-write queue (shared_preferences backing).
 final offlineStoreProvider = Provider<OfflineStore>(
   (ref) => SharedPrefsOfflineStore.defaults(),
@@ -36,8 +40,6 @@ final offlineStoreProvider = Provider<OfflineStore>(
 final syncStatusProvider = StateProvider<SyncStatus>(
   (ref) => const SyncStatus(isOnline: true, pendingCount: 0),
 );
-
-export 'sync_authorization.dart' show canSyncForRole;
 
 /// Replays queued writes against Supabase (FIFO) and retries on a timer.
 ///

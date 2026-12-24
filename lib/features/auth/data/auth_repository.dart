@@ -1,5 +1,5 @@
-/// Authentication use-cases behind an interface so tests can inject
-/// [FakeAuthRepository] instead of the Supabase implementation.
+// Authentication use-cases behind an interface so tests can inject
+// [FakeAuthRepository] instead of the Supabase implementation.
 
 /// The role is stored in Supabase's private account_roles table. It is never
 /// accepted from the client as a role-assignment value.
