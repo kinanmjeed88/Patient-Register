@@ -63,6 +63,57 @@ void main() {
     controller.dispose();
   });
 
+  testWidgets('suggestions appear below the field, never above it',
+      (tester) async {
+    const scope = SuggestionScopes.drugNote;
+    const saved = 'Take one tablet';
+    final repository = FakeSuggestionsRepository();
+    await repository.record(scope, [saved]);
+    final controller = TextEditingController();
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider.overrideWithValue(repository),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: SuggestionField(
+                  controller: controller,
+                  scope: scope,
+                  textDirection: TextDirection.ltr,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'Take');
+    await tester.pump(const Duration(milliseconds: 250));
+    await tester.pumpAndSettle();
+    final option =
+        find.byKey(const ValueKey('suggestion-rx.drug_note-$saved'));
+    expect(option, findsOneWidget);
+
+    final fieldBottom =
+        tester.getBottomLeft(find.byType(TextFormField)).dy;
+    final optionTop = tester.getTopLeft(option).dy;
+    expect(
+      optionTop,
+      greaterThanOrEqualTo(fieldBottom - 1),
+      reason: 'the menu hangs below its field',
+    );
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
   testWidgets('a delayed stale lookup cannot replace newer suggestions',
       (tester) async {
     const scope = SuggestionScopes.drugNote;
