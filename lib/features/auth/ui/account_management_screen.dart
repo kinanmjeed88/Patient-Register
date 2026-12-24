@@ -93,8 +93,8 @@ class _AccountManagementScreenState
                 style: Theme.of(context).textTheme.titleLarge,
               ),
               const SizedBox(height: 20),
-              if (_created)
-                Column(
+              _created
+                ? Column(
                   children: [
                     Text(
                       errAccountCreated,

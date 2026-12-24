@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 String? _newPasswordValidator(String? value) {
