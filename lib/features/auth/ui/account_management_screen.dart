@@ -213,13 +213,6 @@ class _SecondaryAccountsPanelState
   @override
   void initState() {
     super.initState();
-    ref.listen<AccountRole>(accountRoleProvider, (previous, next) {
-      if (next.canManageAccounts && previous != AccountRole.admin) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) unawaited(reload());
-        });
-      }
-    });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && ref.read(accountRoleProvider).canManageAccounts) {
         unawaited(reload());
