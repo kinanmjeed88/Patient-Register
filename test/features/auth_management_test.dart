@@ -24,7 +24,7 @@ void main() {
         ),
         accountRoleProvider.overrideWithValue(role),
       ],
-      child: MaterialApp(home: child),
+      child: MaterialApp(home: Scaffold(body: child)),
     );
   }
 
