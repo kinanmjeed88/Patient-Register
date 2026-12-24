@@ -79,8 +79,7 @@ class _EchoStudioImportScreenState
   void _noteDiagnostic(String text) {
     if (!mounted || text.isEmpty) return;
     setState(() {
-      _diagnostic = _diagnostic.isEmpty ? text : '$_diagnostic
-$text';
+      _diagnostic = _diagnostic.isEmpty ? text : '$_diagnostic\n$text';
     });
   }
 
