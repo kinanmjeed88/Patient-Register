@@ -38,6 +38,15 @@ abstract final class EchoWebViewEnvironment {
   /// Resolves the document URI and (on Windows) creates the environment
   /// first, so no WebView is ever built against the default environment.
   static Future<EchoWebViewLaunch> load() async {
+    if (EchoStudioLocalServer.useLocalServer) {
+      // Windows opens Echo in the system browser (see
+      // EchoExternalBrowser): no WebView2 environment is created at
+      // all, so a missing/failing WebView2 runtime can no longer
+      // block or blank the Echo screens.
+      return EchoWebViewLaunch(
+        documentUri: await EchoStudioLocalServer.documentUri(),
+      );
+    }
     final environment = await ensureWindowsEnvironment();
     final documentUri = await EchoStudioLocalServer.documentUri();
     return EchoWebViewLaunch(

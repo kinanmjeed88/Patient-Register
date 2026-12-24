@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -308,6 +309,72 @@ void main() {
     await tester.enterText(find.byType(TextFormField), 'قث');
     await tester.pump();
     expect(controller.text, 'Re');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('convertToArabicKeyboard converts English keys on Windows',
+      (tester) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider
+              .overrideWithValue(FakeSuggestionsRepository()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SuggestionField(
+              controller: controller,
+              scope: SuggestionScopes.drugNote,
+              convertToArabicKeyboard: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Notes are Arabic: f (ب) + b (لا) typed while the layout is
+    // English must land as Arabic on Windows.
+    await tester.enterText(find.byType(TextFormField), 'fb');
+    await tester.pump();
+    expect(controller.text, 'بلا');
+
+    // Already-Arabic text passes through untouched.
+    await tester.enterText(find.byType(TextFormField), 'بعد');
+    await tester.pump();
+    expect(controller.text, 'بعد');
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
+
+  testWidgets('convertToArabicKeyboard is inert off Windows', (tester) async {
+    final controller = TextEditingController();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          suggestionsRepositoryProvider
+              .overrideWithValue(FakeSuggestionsRepository()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: SuggestionField(
+              controller: controller,
+              scope: SuggestionScopes.drugNote,
+              convertToArabicKeyboard: true,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.enterText(find.byType(TextFormField), 'fb');
+    await tester.pump();
+    expect(controller.text, 'fb');
 
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();

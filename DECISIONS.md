@@ -1,3 +1,31 @@
+## Echo on Windows: system browser + loopback bridge shim; prescription note one line and Arabic on Windows (decided)
+
+- Supersedes the native-window decision below: on the user's machine
+  the `InAppBrowser` window showed the page title (the HTML loaded
+  from the loopback server) but the Echo app still never rendered
+  inside WebView2 — the third WebView2 attempt on that device. Both
+  Echo entry points on Windows now open the bundled studio in the
+  system default browser (Edge/Chrome via `rundll32`
+  `url.dll,FileProtocolHandler`, see `EchoExternalBrowser`) — the
+  environment the studio's own BrowserAdapter targets — with the
+  copyable loopback URL shown behind it as a fallback.
+- The patient bridge survives outside a WebView: the loopback server
+  injects a same-origin shim defining
+  `window.flutter_inappwebview.callHandler`, which POSTs to
+  `/__patient_register_bridge`; the import screen registers its
+  handlers there and the patient context rides in the shim, so
+  finding/saving a report from the browser still imports into the
+  patient file. Bridge POSTs require our own loopback Origin
+  (anything else gets 403 and no handler runs). No WebView2
+  environment is created on Windows anymore; `EchoWindowBrowser`
+  is deleted. Android keeps the embedded WebView unchanged.
+- Prescription note: one line like the drug name on every platform
+  (`maxLines: 2` removed). On Windows only, the note field converts
+  English-layout keystrokes to the Arabic letters on the same keys
+  (`convertToArabicKeyboard` in `SuggestionField`, gated to
+  Windows) because notes always hold Arabic text; the drug-name
+  field keeps the opposite conversion everywhere.
+
 ## Prescription details back button; suggestions below the field; English-only record input (decided)
 
 - `PrescriptionDetailsScreen` had no Scaffold/AppBar at all, so there
