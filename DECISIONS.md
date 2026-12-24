@@ -1,3 +1,21 @@
+## Echo editor: single side rail for every control; sheet gets the full screen (decided)
+
+- In the editor the horizontal top bar and action bar are replaced by
+  ONE side rail (`.editor-rail`, inline-start edge: right in Arabic,
+  left in English) holding every control: brand mark, search/settings,
+  back, save-state chip, draft conclusion, save-to-patient, export
+  image and print (now labelled buttons, not icon-only), archive and
+  new report. `ActionBar` renders inside the rail; the sheet column
+  contains only the sheet. The rail scrolls vertically on very short
+  windows so no control is ever hidden.
+- `.app-editor` is a row with no width cap (`.main-editor` drops the
+  1640px cap/margin): the sheet area gets all remaining width/height
+  and the existing fit-to-both-dimensions sizing (PR #38) applies to
+  that larger area. Archive/settings keep the horizontal top bar.
+- `assets/echo_studio` regenerated with
+  `tool/build_echo_studio_assets.sh`; upstream tests guard the rail
+  layout (all controls inside `.editor-rail`, no bar above the sheet).
+
 ## Echo editor: whole sheet fitted in a fixed workspace; no pinch zoom (decided)
 
 - The editor is now a fixed-height workspace (`.app-editor` /

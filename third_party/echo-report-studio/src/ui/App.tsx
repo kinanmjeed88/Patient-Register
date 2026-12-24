@@ -253,67 +253,101 @@ export function App(): JSX.Element {
     void actions.printReport();
   }, [actions, ensurePatientReady]);
 
+  // The brand / tools / primary-navigation pieces are shared verbatim by the
+  // normal top bar and by the editor's side rail (see `.editor-rail`): in the
+  // editor every control lives in that one side column so the sheet gets the
+  // full remaining screen.
+  const brand = (
+    <div className="brand">
+      <span className="brand-mark" aria-hidden="true">
+        <AppMark />
+      </span>
+      <div className="brand-text">
+        <strong>{t('appName', language)}</strong>
+        <span>{t('doctorName', language)}</span>
+      </div>
+    </div>
+  );
+  const headerTools = (
+    <div className="header-tools">
+      <button
+        type="button"
+        className="nav-button icon-button"
+        aria-label={t('search', language)}
+        aria-expanded={searchOpen && view === 'archive'}
+        onClick={() => {
+          const open = !searchOpen || view !== 'archive';
+          setSearchOpen(open);
+          setView('archive');
+          if (!open) actions.setQuery('');
+        }}
+      >
+        <SearchIcon />
+      </button>
+      <button
+        type="button"
+        className={`nav-button icon-button${view === 'settings' ? ' is-active' : ''}`}
+        aria-label={t('settings', language)}
+        onClick={() => setView('settings')}
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
+          <circle cx="12" cy="12" r="3.3" />
+          <path
+            strokeLinejoin="round"
+            d="M9.5 3.5 10 2h4l.5 1.5.6 1.3 1.7.9 2.8-.3 2 3.4-1.8 2.2v2l1.8 2.2-2 3.4-2.8-.3-1.7.9-.6 1.3L14 22h-4l-1.1-2.8-1.7-.9-2.8.3-2-3.4L4.2 13v-2L2.4 8.8l2-3.4 2.8.3 1.7-.9z"
+          />
+        </svg>
+      </button>
+    </div>
+  );
+  const topNav = (
+    <nav className="topnav" aria-label="primary">
+      <button
+        type="button"
+        className={`nav-button${view === 'archive' ? ' is-active' : ''}`}
+        onClick={() => setView('archive')}
+      >
+        {t('archive', language)}
+      </button>
+      {report && view !== 'editor' && (
+        <button type="button" className="nav-button" onClick={() => setView('editor')}>
+          {language === 'ar' ? 'متابعة التقرير' : 'Resume report'}
+        </button>
+      )}
+      <button type="button" className="button primary" onClick={handleNew}>
+        {t('newReport', language)}
+      </button>
+    </nav>
+  );
+
   return (
     <div className={view === 'editor' ? 'app app-editor' : 'app'}>
-      <header className="topbar">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">
-            <AppMark />
-          </span>
-          <div className="brand-text">
-            <strong>{t('appName', language)}</strong>
-            <span>{t('doctorName', language)}</span>
-          </div>
-        </div>
-
-        <div className="header-tools">
-          <button
-            type="button"
-            className="nav-button icon-button"
-            aria-label={t('search', language)}
-            aria-expanded={searchOpen && view === 'archive'}
-            onClick={() => {
-              const open = !searchOpen || view !== 'archive';
-              setSearchOpen(open);
-              setView('archive');
-              if (!open) actions.setQuery('');
-            }}
-          >
-            <SearchIcon />
-          </button>
-          <button
-            type="button"
-            className={`nav-button icon-button${view === 'settings' ? ' is-active' : ''}`}
-            aria-label={t('settings', language)}
-            onClick={() => setView('settings')}
-          >
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true">
-              <circle cx="12" cy="12" r="3.3" />
-              <path
-                strokeLinejoin="round"
-                d="M9.5 3.5 10 2h4l.5 1.5.6 1.3 1.7.9 2.8-.3 2 3.4-1.8 2.2v2l1.8 2.2-2 3.4-2.8-.3-1.7.9-.6 1.3L14 22h-4l-1.1-2.8-1.7-.9-2.8.3-2-3.4L4.2 13v-2L2.4 8.8l2-3.4 2.8.3 1.7-.9z"
-              />
-            </svg>
-          </button>
-        </div>
-        <nav className="topnav" aria-label="primary">
-          <button
-            type="button"
-            className={`nav-button${view === 'archive' ? ' is-active' : ''}`}
-            onClick={() => setView('archive')}
-          >
-            {t('archive', language)}
-          </button>
-          {report && view !== 'editor' && (
-            <button type="button" className="nav-button" onClick={() => setView('editor')}>
-              {language === 'ar' ? 'متابعة التقرير' : 'Resume report'}
-            </button>
-          )}
-          <button type="button" className="button primary" onClick={handleNew}>
-            {t('newReport', language)}
-          </button>
-        </nav>
-      </header>
+      {view === 'editor' ? (
+        <aside className="editor-rail" aria-label={language === 'ar' ? 'أدوات المحرر' : 'Editor tools'}>
+          {brand}
+          {headerTools}
+          {report ? (
+            <ActionBar
+              language={language}
+              dirty={state.dirty}
+              busy={state.busy}
+              imageScale={state.settings.imageScale}
+              onBack={handleBack}
+              onExportImage={handleExportImage}
+              onPrint={handlePrint}
+              onGenerateConclusion={handleGenerateConclusion}
+              onSaveToPatient={patientContext ? handleSaveToPatient : undefined}
+            />
+          ) : null}
+          {topNav}
+        </aside>
+      ) : (
+        <header className="topbar">
+          {brand}
+          {headerTools}
+          {topNav}
+        </header>
+      )}
       {searchOpen && view === 'archive' && (
         <div className="searchbar">
           <SearchIcon />
@@ -369,19 +403,8 @@ export function App(): JSX.Element {
         ) : null}
 
         {view === 'editor' && report ? (
+          // The sheet area only: every editor control is in the side rail.
           <div className="editor">
-            <ActionBar
-              language={language}
-              dirty={state.dirty}
-              busy={state.busy}
-              imageScale={state.settings.imageScale}
-              onBack={handleBack}
-              onExportImage={handleExportImage}
-              onPrint={handlePrint}
-              onGenerateConclusion={handleGenerateConclusion}
-              onSaveToPatient={patientContext ? handleSaveToPatient : undefined}
-            />
-
             <div className="editor-grid">
               <div className="editor-page">
                 <EditableSheet
@@ -540,15 +563,21 @@ interface ActionBarProps {
 }
 
 /**
- * The single row of actions: back, save-state chip, then the two icon buttons —
- * export image and print. There is no save button: saving happens automatically
- * the moment either button is pressed. Both stay pressable at all times; if the
- * patient name and age are missing the press says so instead of exporting.
+ * The editor actions that live in the side rail: back, save-state chip, draft
+ * conclusion, save-to-patient, export image and print. There is no save
+ * button: saving happens automatically the moment export/print is pressed.
+ * Both stay pressable at all times; if the patient name and age are missing
+ * the press says so instead of exporting.
  */
 function ActionBar(props: ActionBarProps): JSX.Element {
   const { language, dirty, busy, imageScale } = props;
   return (
-    <div className="action-bar" role="toolbar" aria-label={language === 'ar' ? 'إجراءات' : 'Actions'}>
+    <div
+      className="action-bar"
+      role="toolbar"
+      aria-orientation="vertical"
+      aria-label={language === 'ar' ? 'إجراءات' : 'Actions'}
+    >
       <button type="button" className="button ghost small" onClick={props.onBack}>
         ← {t('back', language)}
       </button>
@@ -572,7 +601,7 @@ function ActionBar(props: ActionBarProps): JSX.Element {
         </button>
       ) : null}
 
-      {/* Download-arrow icon only: same export, no label. */}
+      {/* Export image: download icon plus a visible label in the side rail. */}
       <button
         type="button"
         className="button small icon-button export-image-button"
@@ -585,8 +614,9 @@ function ActionBar(props: ActionBarProps): JSX.Element {
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 4v10m0 0 4-4m-4 4-4-4" />
           <path strokeLinecap="round" d="M5 17.5V19a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-1.5" />
         </svg>
+        <span>{t('exportImage', language)}</span>
       </button>
-      {/* Printer icon: opens the system print dialog (every installed printer). */}
+      {/* Print: opens the system print dialog (every installed printer). */}
       <button
         type="button"
         className="button primary small icon-button"
@@ -603,6 +633,7 @@ function ActionBar(props: ActionBarProps): JSX.Element {
           />
           <path strokeLinejoin="round" d="M7 14h10v6H7z" />
         </svg>
+        <span>{t('print', language)}</span>
       </button>
     </div>
   );

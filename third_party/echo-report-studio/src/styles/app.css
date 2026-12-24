@@ -159,24 +159,73 @@ textarea {
 }
 
 /*
- * Editor mode is a fixed-height workspace, not a scrolling page: the shell
- * takes exactly the viewport height and clips, so the top bar and the
- * action bar are ordinary layout rows and the sheet area below them gets
- * the remaining height. The paper therefore can never scroll underneath a
- * translucent sticky bar or float over it — it is fitted wholly INSIDE the
- * area between the bars (see EditableSheet). Archive/settings keep the
- * normal scrolling page.
+ * Editor mode is a fixed-height ROW workspace, not a scrolling page: one
+ * side rail (`.editor-rail`) holds every control and the sheet area takes
+ * all remaining width and height. The shell takes exactly the viewport
+ * height and clips, so the paper can never scroll underneath a translucent
+ * sticky bar or float over it — it is fitted wholly inside the sheet area
+ * (see EditableSheet). Archive/settings keep the normal scrolling page
+ * with the horizontal top bar.
  */
 .app-editor {
+  flex-direction: row;
   height: 100%;
   min-height: 0;
   overflow: hidden;
 }
 
-.app-editor .topbar {
-  position: static;
+/*
+ * The side rail: brand mark, search/settings tools, the editor actions and
+ * the primary navigation, stacked in one column at the inline-start edge
+ * (right in RTL, left in LTR). It is the only part of the editor that may
+ * scroll (independent vertical scroll on very short windows) so no button
+ * is ever hidden behind the sheet or clipped by the viewport.
+ */
+.editor-rail {
+  flex: 0 0 clamp(176px, 24vw, 264px);
+  width: clamp(176px, 24vw, 264px);
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: calc(14px + var(--safe-top)) calc(12px + var(--safe-right)) calc(14px + var(--safe-bottom))
+    calc(12px + var(--safe-left));
   background: var(--white);
-  backdrop-filter: none;
+  border-inline-end: 1px solid var(--ink-100);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+}
+
+.editor-rail .brand {
+  justify-content: center;
+}
+
+/* The wordmark would textually crowd the rail; the mark alone identifies
+   the app and leaves the width to the sheet. */
+.editor-rail .brand-text {
+  display: none;
+}
+
+.editor-rail .header-tools {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+}
+
+.editor-rail .topnav {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.editor-rail .topnav .nav-button,
+.editor-rail .topnav .button {
+  width: 100%;
+  height: auto;
+  min-height: 40px;
+  white-space: normal;
 }
 
 .topbar {
@@ -466,12 +515,18 @@ textarea {
   padding: 22px calc(22px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(22px + var(--safe-left));
 }
 
-/* In the editor the main area is the remaining viewport slice: a column
-   that hands its full height to the sheet viewport below the action bar. */
+/* In the editor the main area is the sheet region beside the rail: no
+   width cap and no page padding beyond a small inset, so the sheet gets
+   the full remaining screen. */
 .main-editor {
   display: flex;
   flex-direction: column;
+  flex: 1;
+  min-width: 0;
   min-height: 0;
+  max-width: none;
+  margin: 0;
+  padding: 12px calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
   overflow: hidden;
 }
 
@@ -706,26 +761,25 @@ textarea {
 
 /* ============================================================== editor */
 /*
- * The editor is a fixed-height column inside `.main-editor`: the action
- * bar is its first row and the sheet viewport (`flex: 1`) takes whatever
- * height remains. Nothing scrolls behind the bars, so the sheet can never
- * slide under them or appear to float above them.
+ * The editor body inside `.main-editor` is the sheet region only — every
+ * control lives in the side rail — so it simply fills the remaining slice
+ * of the workspace. Nothing scrolls behind the rail, so the sheet can
+ * never slide under it or appear to float above it.
  */
 .editor {
   display: flex;
-  flex-direction: column;
   flex: 1;
   min-height: 0;
+  min-width: 0;
   width: 100%;
 }
 
 /*
- * ---- action bar (single line, always visible) ----------
- * Rendered once at the top of the editor as a solid layout row (not a
- * sticky/translucent overlay): back / save-state / export image / print
- * stay in place because the editor column itself never scrolls. (A
- * duplicate bar after the sheet was removed: it only repeated these
- * actions.)
+ * ---- editor actions (in the side rail) ----------
+ * Rendered once inside `.editor-rail` as a vertical group (see the
+ * `.editor-rail .action-bar` overrides below): back / save-state /
+ * draft conclusion / save-to-patient / export image / print. A duplicate
+ * bar after the sheet was removed earlier: it only repeated these actions.
  */
 .action-bar {
   flex: 0 0 auto;
@@ -743,6 +797,60 @@ textarea {
   /* One line, always: the row scrolls sideways rather than wrapping. */
   flex-wrap: nowrap;
   white-space: nowrap;
+}
+
+/*
+ * Inside the rail the action group is a full-width vertical stack. It
+ * grows to fill the rail height so its spacer pushes the conclusion /
+ * send / export / print buttons down to just above the primary
+ * navigation, while back and the save-state chip stay at the top.
+ */
+.editor-rail .action-bar {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+  padding: 14px 0 0;
+  margin-top: 2px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--ink-100);
+  border-radius: 0;
+  overflow: visible;
+}
+
+.editor-rail .action-bar .button {
+  width: 100%;
+  height: auto;
+  min-height: 38px;
+  white-space: normal;
+  justify-content: flex-start;
+}
+
+.editor-rail .action-bar .icon-button,
+.editor-rail .action-bar .export-image-button {
+  display: flex;
+  width: 100%;
+  min-width: 0;
+  padding: 0 13px;
+  justify-content: flex-start;
+}
+
+.editor-rail .action-bar .save-state {
+  width: 100%;
+  justify-content: center;
+}
+
+.editor-rail .action-bar .spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 12px;
+}
+
+.editor-rail .action-bar .spacer + * {
+  margin-inline-start: 0;
 }
 
 .action-bar > * {
@@ -811,17 +919,17 @@ textarea {
 
 /* ---- layout ------------------------------------------------------- */
 /*
- * The grid is the flexible middle row of the editor column: it receives
- * exactly the height left between the action bar and the bottom of the
- * viewport. The page area inside it has a definite size (100% × 100%) and
- * clips instead of scrolling; EditableSheet fits the whole A4 sheet into
- * that box (width AND height) and centers it here.
+ * The grid is the whole sheet region beside the rail: it receives all the
+ * width and height left after the rail. The page area inside it has a
+ * definite size (100% × 100%) and clips instead of scrolling;
+ * EditableSheet fits the whole A4 sheet into that box (width AND height)
+ * and centers it here.
  */
 .editor-grid {
   flex: 1;
+  min-width: 0;
   min-height: 0;
   width: 100%;
-  margin-top: 14px;
 }
 
 .editor-grid .editor-page {
@@ -832,7 +940,7 @@ textarea {
   height: 100%;
   min-width: 0;
   min-height: 0;
-  padding: 14px;
+  padding: 10px;
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -1251,11 +1359,41 @@ input[dir='auto'] {
     gap: 4px;
   }
 
-  .action-bar {
-    position: sticky;
-    top: 0;
-    border-radius: 0;
-    margin: -14px -14px 0;
+  /* The editor actions are a rail column now, never a sticky top row. */
+  .editor-rail .action-bar {
+    position: static;
+    margin: 0;
+  }
+
+  .editor-rail {
+    flex-basis: clamp(168px, 34vw, 220px);
+    width: clamp(168px, 34vw, 220px);
+  }
+
+  .main-editor {
+    padding: 10px;
+  }
+}
+
+@media (max-width: 560px) {
+  /* Very narrow screens keep the side rail (buttons wrap inside it) so the
+     sheet still gets the remaining width instead of losing it to rows. */
+  .editor-rail {
+    flex-basis: 132px;
+    width: 132px;
+    gap: 10px;
+    padding: calc(10px + var(--safe-top)) 8px calc(10px + var(--safe-bottom)) 8px;
+  }
+
+  .editor-rail .action-bar .button,
+  .editor-rail .topnav .nav-button,
+  .editor-rail .topnav .button {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+
+  .editor-grid .editor-page {
+    padding: 6px;
   }
 }
 
@@ -1266,6 +1404,7 @@ input[dir='auto'] {
    * removed so the paper copy is identical to the exported sheet.
    */
   .topbar,
+  .editor-rail,
   .searchbar,
   .action-bar,
   .editor-grid,
@@ -1283,6 +1422,10 @@ input[dir='auto'] {
 
   /* The fixed editor workspace is a screen-only layout; printing lays the
      page out normally again. */
+  .app-editor {
+    flex-direction: column;
+  }
+
   .app-editor,
   .main-editor {
     height: auto;
