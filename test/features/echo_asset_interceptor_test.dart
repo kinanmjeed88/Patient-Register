@@ -139,7 +139,7 @@ void main() {
         () async {
       // The inlined bundle imports './web-*.js' relative to the page
       // URL, so chunks arrive at the root instead of under assets/.
-      final response = await request('GET', '/web-D1LtZs5c.js');
+      final response = await request('GET', '/web-Cv3FRbIL.js');
       expect(response.status, 200);
       expect(response.headers['content-type'], contains('javascript'));
     });

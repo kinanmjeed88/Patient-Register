@@ -12,10 +12,10 @@ import { describe, expect, it } from 'vitest';
  * instead FLOAT OVER the page (`overlays-content`).
  *
  * The whole A4 sheet must also fit inside the fixed editor workspace
- * (between the top bar and the action bar) with no pinch zoom and no
- * page scrolling underneath translucent sticky bars: EditableSheet fits
- * the sheet to BOTH dimensions of its viewport, and the editor layout
- * itself never scrolls.
+ * BESIDE the side rail that holds every control, with no pinch zoom and
+ * no page scrolling underneath translucent sticky bars: EditableSheet
+ * fits the sheet to BOTH dimensions of its viewport, and the editor
+ * layout itself never scrolls.
  */
 
 const ROOT = process.cwd();
@@ -30,12 +30,14 @@ describe('keyboard viewport behaviour', () => {
     expect(INDEX_HTML).not.toContain('interactive-widget=resizes-content');
   });
 
-  it('fits the whole paper into the fixed editor viewport, immune to the keyboard', () => {
+  it('fits the whole paper into the fixed editor viewport beside the side rail, immune to the keyboard', () => {
     // The editor is a clipped fixed-height row layout, not a scrolling
-    // page: bars are flow rows and the sheet area clips instead of
-    // scrolling under them.
+    // page: every control sits in the side rail and the sheet area clips
+    // instead of scrolling under anything.
     expect(APP_CSS).toContain('.app-editor');
+    expect(APP_CSS).toContain('.editor-rail');
     expect(APP_CSS).toContain('.main-editor');
+    expect(APP_CSS).toContain('max-width: none');
     expect(APP_CSS).toContain('place-items: center');
     // Fit uses both viewport dimensions against the A4 aspect ratio...
     expect(EDITABLE_SHEET).toContain('entry.contentRect.height');

@@ -134,7 +134,7 @@ describe('App', () => {
     expect(print).toHaveBeenCalledOnce();
   });
 
-  it('keeps print and export on one always-visible row', async () => {
+  it('keeps every control in the side rail beside the sheet', async () => {
     render(<App />);
     await waitFor(() => expect(screen.getByText('No reports yet')).toBeInTheDocument());
     await userEvent.click(
@@ -142,14 +142,25 @@ describe('App', () => {
     );
     await screen.findByLabelText('Patient name', { selector: '.sheet-cell' });
 
+    // One side rail holds BOTH the app navigation and the editor actions;
+    // no action bar sits above the sheet any more.
+    const rail = document.querySelector('.editor-rail')!;
+    expect(rail).not.toBeNull();
+    expect(within(rail as HTMLElement).getByRole('button', { name: 'Archive' })).toBeInTheDocument();
+    expect(within(rail as HTMLElement).getByRole('button', { name: 'Settings' })).toBeInTheDocument();
+    expect(within(rail as HTMLElement).getByRole('button', { name: 'New report' })).toBeInTheDocument();
+    expect(within(rail as HTMLElement).getByRole('button', { name: 'Search' })).toBeInTheDocument();
+
     const toolbars = screen.getAllByRole('toolbar');
     expect(toolbars).toHaveLength(1);
     for (const toolbar of toolbars) {
-      // One line: every action button lives in the same row element.
+      expect(rail).toContainElement(toolbar);
       expect(within(toolbar).getByRole('button', { name: 'Print' })).toBeInTheDocument();
       expect(within(toolbar).getAllByRole('button', { name: /Export image/ })).toHaveLength(1);
       expect(within(toolbar).queryByRole('button', { name: 'Save' })).toBeNull();
     }
+    expect(document.querySelector('.editor .action-bar')).toBeNull();
+    expect(document.querySelector('.editor .editor-page')).not.toBeNull();
   });
 
   it('opens directly on the editable sheet with its fill-in fields', async () => {
