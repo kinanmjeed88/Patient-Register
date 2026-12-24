@@ -5,9 +5,9 @@ import 'dart:typed_data';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-import 'package:clinic_app/features/echo_import/data/echo_external_browser.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
+import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -50,13 +50,11 @@ void main() {
     expect(response!.statusCode, 404);
   });
 
-  test('external browser command opens the loopback page via rundll32', () {
-    final uri = Uri.parse('http://127.0.0.1:53117/index.html');
-    expect(EchoExternalBrowser.commandFor(uri), [
-      'rundll32.exe',
-      'url.dll,FileProtocolHandler',
-      'http://127.0.0.1:53117/index.html',
-    ]);
+  test('Windows environment settings disable GPU compositing', () {
+    final settings =
+        EchoWebViewEnvironment.buildSettings(r'C:\support\EBWebView');
+    expect(settings.userDataFolder, r'C:\support\EBWebView');
+    expect(settings.additionalBrowserArguments, contains('--disable-gpu'));
   });
 
   group('EchoStudioLocalServer (Windows loopback serving)', () {
@@ -196,13 +194,16 @@ void main() {
       expect(shimAt, greaterThanOrEqualTo(0));
       expect(moduleAt, greaterThan(shimAt));
       expect(response.body, contains('<div id="root"></div>'));
+      // Same-origin module fetch needs no CORS: the attribute (and
+      // its whole failure class) is stripped from the served page.
+      expect(response.body, isNot(contains('crossorigin')));
     });
 
     test('serves the bridge shim script', () async {
       final response = await request('GET', '/patient-register-bridge.js');
       expect(response.status, 200);
       expect(response.headers['content-type'], contains('javascript'));
-      expect(response.body, contains('window.flutter_inappwebview'));
+      expect(response.body, contains('window.flutter_inappwebview ||'));
       expect(response.body, contains('callHandler'));
       expect(response.body, contains('/__patient_register_bridge'));
     });

@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/core/strings.dart';
-import 'package:clinic_app/features/echo_import/data/echo_external_browser.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_local_server.dart';
 import 'package:clinic_app/features/echo_import/data/echo_webview_environment.dart';
@@ -39,62 +38,81 @@ class _EchoStudioStandaloneScreenState
   // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
   final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
-  // Windows opens Echo in the system browser instead of any in-app
-  // WebView (both WebView2 surfaces stayed blank white on the user's
-  // machine); see EchoExternalBrowser. This placeholder sits behind
-  // the browser window and offers reopen plus the copyable URL.
-  bool _browserOpenFailed = false;
-  Uri? _browserUri;
-  bool _autoOpenDone = false;
+  // Windows runs Echo in the embedded WebView (in-app) again, fed by
+  // the loopback server, with GPU compositing disabled in the
+  // WebView2 environment (see EchoWebViewEnvironment). Page errors
+  // are captured into a visible diagnostics banner instead of
+  // debug-only logs, so a blank page can never fail silently again.
+  String _diagnostic = '';
+  Timer? _rootProbeTimer;
 
-  void _scheduleAutoOpen(EchoWebViewLaunch launch) {
-    _browserUri = launch.documentUri;
+  @override
+  void initState() {
+    super.initState();
     // Standalone Echo never seeds a patient context.
     EchoStudioLocalServer.bridgeContextJson = null;
-    if (_autoOpenDone) return;
-    _autoOpenDone = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_openEchoInBrowser());
+  }
+
+  @override
+  void dispose() {
+    _rootProbeTimer?.cancel();
+    super.dispose();
+  }
+
+  void _noteDiagnostic(String text) {
+    if (!mounted || text.isEmpty) return;
+    setState(() {
+      _diagnostic = _diagnostic.isEmpty ? text : '$_diagnostic\n$text';
     });
   }
 
-  Future<void> _openEchoInBrowser() async {
-    final uri = _browserUri;
-    if (uri == null) return;
-    final opened = await EchoExternalBrowser.open(uri);
-    if (!mounted) return;
-    setState(() => _browserOpenFailed = !opened);
+  /// After load, checks the Echo app actually mounted its UI. An
+  /// empty #root means the bundle never rendered; that, plus the
+  /// captured console/resource errors, is shown in the banner.
+  void _probeRoot(InAppWebViewController controller) {
+    _rootProbeTimer?.cancel();
+    _rootProbeTimer = Timer(const Duration(milliseconds: 1500), () async {
+      if (!mounted) return;
+      Object? count;
+      try {
+        count = await controller.evaluateJavascript(
+          source: 'document.getElementById("root") '
+              '? document.getElementById("root").childElementCount : -1',
+        );
+      } on Object {
+        return;
+      }
+      if (!mounted) return;
+      if (count == 0) _noteDiagnostic(echoDiagnosticsEmptyRoot);
+    });
   }
 
-  Widget _windowsPlaceholder() {
-    final uri = _browserUri;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+  Widget _diagnosticsBanner() {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Material(
+        color: Theme.of(context).colorScheme.errorContainer,
+        child: Row(
           children: [
-            const Icon(Icons.medical_services_outlined, size: 48),
-            const SizedBox(height: 12),
-            Text(echoWindowsOpensInBrowser, textAlign: TextAlign.center),
-            if (_browserOpenFailed) ...[
-              const SizedBox(height: 8),
-              Text(echoBrowserOpenFailed, textAlign: TextAlign.center),
-            ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _openEchoInBrowser,
-              icon: const Icon(Icons.open_in_new),
-              label: Text(echoOpenInBrowser),
-            ),
-            if (uri != null) ...[
-              const SizedBox(height: 12),
-              SelectableText(
-                uri.toString(),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 140),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: SelectableText(
+                    _diagnostic,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               ),
-            ],
+            ),
+            IconButton(
+              tooltip: close,
+              onPressed: () => setState(() => _diagnostic = ''),
+              icon: const Icon(Icons.close),
+            ),
           ],
         ),
       ),
@@ -117,10 +135,6 @@ class _EchoStudioStandaloneScreenState
           return const Center(child: CircularProgressIndicator());
         }
         final documentUri = launch.documentUri;
-        if (localServer) {
-          _scheduleAutoOpen(launch);
-          return _windowsPlaceholder();
-        }
         return Stack(
           children: [
             Positioned.fill(
@@ -163,11 +177,13 @@ class _EchoStudioStandaloneScreenState
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
             },
+            onLoadStop: (controller, _) => _probeRoot(controller),
             onConsoleMessage: (_, message) {
               debugPrint(
                 'Echo Studio console [${message.messageLevel}]: ${message.message}',
               );
               if (mounted && message.messageLevel == ConsoleMessageLevel.ERROR) {
+                _noteDiagnostic(message.message);
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
                   ..showSnackBar(
@@ -176,6 +192,10 @@ class _EchoStudioStandaloneScreenState
               }
             },
             onReceivedError: (_, request, error) {
+              final failedPath = request.url.uriValue.path;
+              if (failedPath.endsWith('.js') || failedPath.endsWith('.css')) {
+                _noteDiagnostic('${error.description} (${request.url})');
+              }
               if (request.isForMainFrame == true && mounted) {
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
@@ -189,6 +209,12 @@ class _EchoStudioStandaloneScreenState
               }
             },
             onReceivedHttpError: (_, request, error) {
+              final failedPath = request.url.uriValue.path;
+              if (failedPath.endsWith('.js') || failedPath.endsWith('.css')) {
+                _noteDiagnostic(
+                  'HTTP ${error.statusCode} (${request.url})',
+                );
+              }
               if (request.isForMainFrame == true && mounted) {
                 ScaffoldMessenger.of(context)
                   ..hideCurrentSnackBar()
@@ -210,6 +236,7 @@ class _EchoStudioStandaloneScreenState
                   value: _progress == 0 ? null : _progress,
                 ),
               ),
+            if (_diagnostic.isNotEmpty) _diagnosticsBanner(),
           ],
         );
       },

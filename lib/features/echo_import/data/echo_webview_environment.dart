@@ -38,15 +38,6 @@ abstract final class EchoWebViewEnvironment {
   /// Resolves the document URI and (on Windows) creates the environment
   /// first, so no WebView is ever built against the default environment.
   static Future<EchoWebViewLaunch> load() async {
-    if (EchoStudioLocalServer.useLocalServer) {
-      // Windows opens Echo in the system browser (see
-      // EchoExternalBrowser): no WebView2 environment is created at
-      // all, so a missing/failing WebView2 runtime can no longer
-      // block or blank the Echo screens.
-      return EchoWebViewLaunch(
-        documentUri: await EchoStudioLocalServer.documentUri(),
-      );
-    }
     final environment = await ensureWindowsEnvironment();
     final documentUri = await EchoStudioLocalServer.documentUri();
     return EchoWebViewLaunch(
@@ -69,6 +60,21 @@ abstract final class EchoWebViewEnvironment {
     return _starting ??= _create();
   }
 
+  /// Environment settings for the Echo WebViews on Windows: a
+  /// writable user data folder under the app support directory, plus
+  /// `--disable-gpu`. GPU-accelerated compositing is the silent
+  /// failure mode behind the blank-white WebView2 windows (the page
+  /// loads, its title fires, nothing is ever painted); disabling
+  /// the GPU forces WebView2's software rendering path, which
+  /// bypasses the broken surface on both the embedded and windowed
+  /// hosts. `additionalBrowserArguments` is a documented
+  /// `WebViewEnvironmentSettings` field in this plugin version.
+  static WebViewEnvironmentSettings buildSettings(String userDataFolder) =>
+      WebViewEnvironmentSettings(
+        userDataFolder: userDataFolder,
+        additionalBrowserArguments: '--disable-gpu',
+      );
+
   static Future<WebViewEnvironment?> _create() async {
     try {
       final version = await WebViewEnvironment.getAvailableVersion();
@@ -83,9 +89,7 @@ abstract final class EchoWebViewEnvironment {
       await userDataDirectory.create(recursive: true);
       debugPrint('Echo WebView2 user data folder: ${userDataDirectory.path}');
       final environment = await WebViewEnvironment.create(
-        settings: WebViewEnvironmentSettings(
-          userDataFolder: userDataDirectory.path,
-        ),
+        settings: buildSettings(userDataDirectory.path),
       );
       _environment = environment;
       return environment;
