@@ -12,7 +12,6 @@ import 'package:clinic_app/core/arabic_text.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
-import 'package:clinic_app/features/echo_import/data/echo_external_browser.dart';
 import 'package:clinic_app/features/echo_import/data/echo_record_mapper.dart';
 import 'package:clinic_app/features/echo_import/data/echo_report_payload.dart';
 import 'package:clinic_app/features/echo_import/data/echo_studio_asset_interceptor.dart';
@@ -49,15 +48,15 @@ class _EchoStudioImportScreenState
   // explicit Windows WebView2 environment (see EchoWebViewEnvironment).
   final Future<EchoWebViewLaunch> _launch = EchoWebViewEnvironment.load();
 
-  // Windows opens Echo in the system browser instead of any in-app
-  // WebView (both WebView2 surfaces stayed blank white on the user's
-  // machine); see EchoExternalBrowser. The page's bridge calls then
-  // arrive through the loopback server shim, so this screen registers
-  // its report handlers there (see [_bridgeHandler]) and saving a
-  // report from the browser still imports into the patient file.
-  bool _browserOpenFailed = false;
-  String? _autoOpenPatientId;
-  EchoWebViewLaunch? _lastLaunch;
+  // Windows runs Echo in the embedded WebView (in-app), fed by the
+  // loopback server, with GPU compositing disabled in the WebView2
+  // environment (see EchoWebViewEnvironment). This screen also
+  // registers its report handlers on the loopback server's bridge
+  // endpoint as a fallback (see [_bridgeHandler]); the embedded
+  // WebView's native bridge normally carries the calls. Page errors
+  // land in a visible diagnostics banner, never debug-only logs.
+  String _diagnostic = '';
+  Timer? _rootProbeTimer;
 
   late final EchoBridgeHandler _bridgeHandler = _handleBridgeCall;
 
@@ -69,6 +68,7 @@ class _EchoStudioImportScreenState
 
   @override
   void dispose() {
+    _rootProbeTimer?.cancel();
     if (EchoStudioLocalServer.bridgeHandler == _bridgeHandler) {
       EchoStudioLocalServer.bridgeHandler = null;
       EchoStudioLocalServer.bridgeContextJson = null;
@@ -76,58 +76,61 @@ class _EchoStudioImportScreenState
     super.dispose();
   }
 
-  void _scheduleAutoOpen(EchoWebViewLaunch launch, PatientDetails patient) {
-    _lastLaunch = launch;
-    // The system-browser page cannot be scripted by Flutter, so the
-    // patient context rides along in the server-injected bridge shim.
-    EchoStudioLocalServer.bridgeContextJson =
-        jsonEncode(_contextDetail(patient));
-    if (_autoOpenPatientId == patient.id) return;
-    _autoOpenPatientId = patient.id;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_openEchoInBrowser());
+  void _noteDiagnostic(String text) {
+    if (!mounted || text.isEmpty) return;
+    setState(() {
+      _diagnostic = _diagnostic.isEmpty ? text : '$_diagnostic
+$text';
     });
   }
 
-  Future<void> _openEchoInBrowser() async {
-    final launch = _lastLaunch;
-    if (launch == null) return;
-    final opened = await EchoExternalBrowser.open(launch.documentUri);
-    if (!mounted) return;
-    setState(() => _browserOpenFailed = !opened);
+  /// After load, checks the Echo app actually mounted its UI. An
+  /// empty #root means the bundle never rendered; that, plus the
+  /// captured console/resource errors, is shown in the banner.
+  void _probeRoot(InAppWebViewController controller) {
+    _rootProbeTimer?.cancel();
+    _rootProbeTimer = Timer(const Duration(milliseconds: 1500), () async {
+      if (!mounted) return;
+      Object? count;
+      try {
+        count = await controller.evaluateJavascript(
+          source: 'document.getElementById("root") '
+              '? document.getElementById("root").childElementCount : -1',
+        );
+      } on Object {
+        return;
+      }
+      if (!mounted) return;
+      if (count == 0) _noteDiagnostic(echoDiagnosticsEmptyRoot);
+    });
   }
 
-  Widget _windowsPlaceholder(PatientDetails patient) {
-    final uri = _lastLaunch?.documentUri;
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
+  Widget _diagnosticsBanner() {
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      child: Material(
+        color: Theme.of(context).colorScheme.errorContainer,
+        child: Row(
           children: [
-            const Icon(Icons.medical_services_outlined, size: 48),
-            const SizedBox(height: 12),
-            Text(echoWindowsOpensInBrowser, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
-            Text(echoImportReturnHint, textAlign: TextAlign.center),
-            if (_browserOpenFailed) ...[
-              const SizedBox(height: 8),
-              Text(echoBrowserOpenFailed, textAlign: TextAlign.center),
-            ],
-            const SizedBox(height: 16),
-            FilledButton.icon(
-              onPressed: _openEchoInBrowser,
-              icon: const Icon(Icons.open_in_new),
-              label: Text(echoOpenInBrowser),
-            ),
-            if (uri != null) ...[
-              const SizedBox(height: 12),
-              SelectableText(
-                uri.toString(),
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.bodySmall,
+            Expanded(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 140),
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(12),
+                  child: SelectableText(
+                    _diagnostic,
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ),
               ),
-            ],
+            ),
+            IconButton(
+              tooltip: close,
+              onPressed: () => setState(() => _diagnostic = ''),
+              icon: const Icon(Icons.close),
+            ),
           ],
         ),
       ),
@@ -370,6 +373,10 @@ class _EchoStudioImportScreenState
   }
 
   Widget _studioForPatient(PatientDetails patient) {
+    // Fallback bridge context for the loopback-served page; the
+    // embedded WebView normally receives it via _sendPatientContext.
+    EchoStudioLocalServer.bridgeContextJson =
+        jsonEncode(_contextDetail(patient));
     return Column(
       children: [
         Material(
@@ -406,7 +413,10 @@ class _EchoStudioImportScreenState
           ),
         ),
         Expanded(
-          child: FutureBuilder<EchoWebViewLaunch>(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: FutureBuilder<EchoWebViewLaunch>(
             future: _launch,
             builder: (context, snapshot) {
               if (snapshot.hasError) {
@@ -419,10 +429,6 @@ class _EchoStudioImportScreenState
               }
               final documentUri = launch.documentUri;
               final localServer = EchoStudioLocalServer.useLocalServer;
-              if (localServer) {
-                _scheduleAutoOpen(launch, patient);
-                return _windowsPlaceholder(patient);
-              }
               return InAppWebView(
                 key: ValueKey(patient.id),
                 webViewEnvironment: launch.webViewEnvironment,
@@ -471,7 +477,10 @@ class _EchoStudioImportScreenState
                         )
                             ? NavigationActionPolicy.ALLOW
                             : NavigationActionPolicy.CANCEL,
-            onLoadStop: (controller, _) => _sendPatientContext(controller, patient),
+            onLoadStop: (controller, _) {
+              _sendPatientContext(controller, patient);
+              _probeRoot(controller);
+            },
             onProgressChanged: (_, progress) {
               if (mounted) setState(() => _progress = progress / 100);
             },
@@ -480,15 +489,27 @@ class _EchoStudioImportScreenState
                 'Echo Studio console [${message.messageLevel}]: ${message.message}',
               );
               if (mounted && message.messageLevel == ConsoleMessageLevel.ERROR) {
+                _noteDiagnostic(message.message);
                 _showMessage('Echo Studio: ${message.message}');
               }
             },
             onReceivedError: (_, request, error) {
+              final failedPath = request.url.uriValue.path;
+              if (failedPath.endsWith('.js') || failedPath.endsWith('.css')) {
+                _noteDiagnostic('${error.description} (${request.url})');
+              }
               if (request.isForMainFrame == true) {
                 _showMessage('$echoStudioLoadFailure: ${error.description}');
               }
             },
                 onReceivedHttpError: (_, request, error) {
+                  final failedPath = request.url.uriValue.path;
+                  if (failedPath.endsWith('.js') ||
+                      failedPath.endsWith('.css')) {
+                    _noteDiagnostic(
+                      'HTTP ${error.statusCode} (${request.url})',
+                    );
+                  }
                   if (request.isForMainFrame == true) {
                     _showMessage(
                       '$echoStudioLoadFailure: HTTP ${error.statusCode} ${error.reasonPhrase ?? ''}',
@@ -497,6 +518,10 @@ class _EchoStudioImportScreenState
                 },
               );
             },
+                ),
+              ),
+              if (_diagnostic.isNotEmpty) _diagnosticsBanner(),
+            ],
           ),
         ),
       ],

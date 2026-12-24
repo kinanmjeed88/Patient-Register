@@ -1,3 +1,33 @@
+## Echo on Windows back in-app: embedded WebView with GPU compositing disabled (decided)
+
+- Supersedes the system-browser decision below: the user requires
+  Echo to remain an option inside the app. Evidence from the user's
+  screenshot: the page loaded (native window title = page title)
+  but never painted inside WebView2 on either surface (embedded
+  composition or HWND window), while Android (different device and
+  render path) works. The common remaining factor is GPU-accelerated
+  compositing failing silently on that machine.
+- Windows therefore returns to the embedded `InAppWebView` in both
+  Echo screens, served by the loopback server (stable port), using
+  the explicit WebView2 environment in a writable user data folder
+  with `additionalBrowserArguments: '--disable-gpu'` (a documented
+  setting in this plugin version), forcing software rendering.
+- The served entry page strips `crossorigin` (same-origin module
+  fetch needs no CORS grant) and the bridge shim now only defines
+  itself when the native bridge object is absent, so the in-app
+  bridge is always preferred; the server bridge endpoint remains
+  as an invisible fallback.
+- Diagnostics are now visible in-app: console errors, JS/CSS load
+  failures and an empty-`#root` probe after load land in a
+  persistent selectable banner instead of debug-only logs. If the
+  page renders (expected with software rendering) the banner never
+  shows; if it ever stays blank again, one screenshot carries the
+  exact error instead of another blind round.
+- The external-browser launcher (`EchoExternalBrowser`) is deleted;
+  the change is Dart/tests only — no new dependencies and no edits
+  to the CI-regenerated `windows/` folder — so the build surface is
+  unchanged and CI (analyze + test + Windows/APK build) gates it.
+
 ## Echo on Windows: system browser + loopback bridge shim; prescription note one line and Arabic on Windows (decided)
 
 - Supersedes the native-window decision below: on the user's machine

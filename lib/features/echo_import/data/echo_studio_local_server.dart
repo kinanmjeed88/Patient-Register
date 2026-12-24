@@ -34,10 +34,10 @@ abstract final class EchoStudioLocalServer {
   static final Map<String, Uint8List> _cache = {};
 
   /// The Flutter-side bridge receiver, registered by the Echo import
-  /// screen while it is alive. On Windows the Echo page runs in the
-  /// system browser, where `window.flutter_inappwebview` does not
-  /// exist, so the injected shim (see [_bridgeShimJs]) posts bridge
-  /// calls here instead and imports keep working.
+  /// screen while it is alive. The injected shim only defines the
+  /// bridge when the native `window.flutter_inappwebview` object is
+  /// absent, posting bridge calls here instead, so imports keep
+  /// working even where WebView injection is unavailable.
   static EchoBridgeHandler? bridgeHandler;
 
   /// JSON patient context (`patient-register-context` detail) for the
@@ -60,7 +60,7 @@ abstract final class EchoStudioLocalServer {
   /// page CSP (`script-src 'self'`) blocks inline scripts; declared
   /// before the deferred module script, it runs first.
   static const String _bridgeShimJs = '''
-window.flutter_inappwebview = {
+window.flutter_inappwebview = window.flutter_inappwebview || {
   callHandler: async function (handlerName, payload) {
     const response = await fetch('/__patient_register_bridge', {
       method: 'POST',
@@ -239,12 +239,15 @@ window.flutter_inappwebview = {
         'setTimeout(function(){clearInterval(__prTimer);},30000);}catch(e){}\n';
   }
 
-  /// Inserts the bridge shim script tag just before the Echo app's
-  /// module script so `window.flutter_inappwebview` exists before the
-  /// app runs. Falls back to the end of `<head>` when the module tag
+  /// Prepares the served entry page: strips `crossorigin`
+  /// attributes (the module script is same-origin, so it needs no
+  /// CORS grant — removing the attribute removes that whole failure
+  /// class) and inserts the bridge shim script tag just before the
+  /// Echo app's module script so the shim exists before the app
+  /// runs. Falls back to the end of `<head>` when the module tag
   /// shape ever changes.
   static Uint8List _withBridgeShim(Uint8List indexBytes) {
-    final html = utf8.decode(indexBytes);
+    var html = utf8.decode(indexBytes).replaceAll(' crossorigin', '');
     const tag = '<script src="/$_bridgeShimFile"></script>';
     final moduleAt = html.indexOf('<script');
     final String injected;
