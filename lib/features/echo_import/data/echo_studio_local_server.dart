@@ -61,7 +61,7 @@ abstract final class EchoStudioLocalServer {
     try {
       final method = request.method.toUpperCase();
       final allowOrigin = _loopbackOrigin(
-        request.headers.value(HttpHeaders.originHeader),
+        request.headers.value('origin'),
       );
       if (method == 'OPTIONS') {
         await _sendStatus(
@@ -126,7 +126,7 @@ abstract final class EchoStudioLocalServer {
           request,
           HttpStatus.internalServerError,
           allowOrigin: _loopbackOrigin(
-            request.headers.value(HttpHeaders.originHeader),
+            request.headers.value('origin'),
           ),
         );
       } on Object {

@@ -62,14 +62,14 @@ void main() {
     Future<({int status, Map<String, String> headers, String body})> request(
       String method,
       String path, {
-      Map<String, String> headers = const {},
+      Map<String, String> requestHeaders = const {},
     }) async {
       final socket = await Socket.connect(
         InternetAddress.loopbackIPv4,
         port,
         timeout: const Duration(seconds: 10),
       );
-      final headerLines = headers.entries
+      final headerLines = requestHeaders.entries
           .map((entry) => '${entry.key}: ${entry.value}')
           .join('\r\n');
       socket.write(
@@ -135,7 +135,7 @@ void main() {
       final response = await request(
         'GET',
         '/index.html',
-        headers: {'Origin': origin},
+        requestHeaders: {'Origin': origin},
       );
       expect(response.status, 200);
       expect(response.headers['access-control-allow-origin'], origin);
@@ -144,7 +144,7 @@ void main() {
       final preflight = await request(
         'OPTIONS',
         '/index.html',
-        headers: {'Origin': origin},
+        requestHeaders: {'Origin': origin},
       );
       expect(preflight.status, 204);
       expect(preflight.headers['access-control-allow-origin'], origin);
@@ -158,7 +158,7 @@ void main() {
       final response = await request(
         'GET',
         '/index.html',
-        headers: {'Origin': 'https://example.com'},
+        requestHeaders: {'Origin': 'https://example.com'},
       );
       expect(response.status, 200);
       expect(
