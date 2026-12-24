@@ -159,19 +159,37 @@ textarea {
 }
 
 /*
- * Editor mode is a fixed-height ROW workspace, not a scrolling page: one
- * side rail (`.editor-rail`) holds every control and the sheet area takes
- * all remaining width and height. The shell takes exactly the viewport
- * height and clips, so the paper can never scroll underneath a translucent
- * sticky bar or float over it — it is fitted wholly inside the sheet area
- * (see EditableSheet). Archive/settings keep the normal scrolling page
- * with the horizontal top bar.
+ * Editor mode is a fixed-height workspace, not a scrolling page: the shell
+ * takes exactly the viewport height and clips, so the paper can never scroll
+ * underneath a translucent sticky bar or float over it — it is fitted wholly
+ * INSIDE the sheet area (see EditableSheet). Archive/settings keep the normal
+ * scrolling page with the horizontal top bar.
+ *
+ * Two layouts share that fixed workspace, chosen in App.tsx:
+ *  - Default — Android and the browser — the editor is a COLUMN: the top bar
+ *    and the action bar are ordinary solid layout rows and the sheet area
+ *    below them gets the remaining height (the layout from before the Windows
+ *    rail, which the owner of the app keeps on Android: «الأندرويد يبقى كما
+ *    هو»).
+ *  - Windows only (`.app-editor-windows`) — the editor is a ROW: one side rail
+ *    (`.editor-rail`) holds every control and the sheet area takes all the
+ *    remaining width and height.
  */
 .app-editor {
-  flex-direction: row;
   height: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+.app-editor-windows {
+  flex-direction: row;
+}
+
+/* The Windows rail replaces the sticky translucent top bar by itself. */
+.app-editor:not(.app-editor-windows) .topbar {
+  position: static;
+  background: var(--white);
+  backdrop-filter: none;
 }
 
 /*
@@ -515,19 +533,25 @@ textarea {
   padding: 22px calc(22px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(22px + var(--safe-left));
 }
 
-/* In the editor the main area is the sheet region beside the rail: no
-   width cap and no page padding beyond a small inset, so the sheet gets
-   the full remaining screen. */
+/* In the editor the main area is the remaining viewport slice: a column
+   that hands its full height to the sheet viewport below the action bar
+   (Android/browser). */
 .main-editor {
   display: flex;
   flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Windows: the main area is the sheet region beside the rail — no width cap
+   and no page padding beyond a small inset, so the sheet gets the full
+   remaining screen. */
+.app-editor-windows .main-editor {
   flex: 1;
   min-width: 0;
-  min-height: 0;
   max-width: none;
   margin: 0;
   padding: 12px calc(12px + var(--safe-right)) calc(12px + var(--safe-bottom)) calc(12px + var(--safe-left));
-  overflow: hidden;
 }
 
 /* ============================================================= archive */
@@ -761,25 +785,34 @@ textarea {
 
 /* ============================================================== editor */
 /*
- * The editor body inside `.main-editor` is the sheet region only — every
- * control lives in the side rail — so it simply fills the remaining slice
- * of the workspace. Nothing scrolls behind the rail, so the sheet can
- * never slide under it or appear to float above it.
+ * The editor body inside `.main-editor`.
+ *  - Android/browser: a fixed-height COLUMN — the action bar is its first row
+ *    and the sheet viewport (`flex: 1`) takes whatever height remains.
+ *    Nothing scrolls behind the bars, so the sheet can never slide under them
+ *    or appear to float above them.
+ *  - Windows (`.app-editor-windows`): the sheet region only, beside the rail.
  */
 .editor {
   display: flex;
+  flex-direction: column;
   flex: 1;
   min-height: 0;
-  min-width: 0;
   width: 100%;
 }
 
+.app-editor-windows .editor {
+  flex-direction: row;
+  min-width: 0;
+}
+
 /*
- * ---- editor actions (in the side rail) ----------
- * Rendered once inside `.editor-rail` as a vertical group (see the
- * `.editor-rail .action-bar` overrides below): back / save-state /
- * draft conclusion / save-to-patient / export image / print. A duplicate
- * bar after the sheet was removed earlier: it only repeated these actions.
+ * ---- action bar (single line, always visible) ----------
+ * Android/browser render it once at the top of the editor as a solid layout
+ * row (not a sticky/translucent overlay): back / save-state / draft conclusion /
+ * save-to-patient / export image / print stay in place because the editor
+ * column itself never scrolls. (A duplicate bar after the sheet was removed: it
+ * only repeated these actions.) Windows renders the same group inside the side
+ * rail as a vertical stack instead — the overrides below.
  */
 .action-bar {
   flex: 0 0 auto;
@@ -919,17 +952,25 @@ textarea {
 
 /* ---- layout ------------------------------------------------------- */
 /*
- * The grid is the whole sheet region beside the rail: it receives all the
- * width and height left after the rail. The page area inside it has a
- * definite size (100% × 100%) and clips instead of scrolling;
- * EditableSheet fits the whole A4 sheet into that box (width AND height)
- * and centers it here.
+ * The grid is the sheet region of the editor: on Android/browser the flexible
+ * middle row of the editor column, between the action bar and the bottom of
+ * the viewport; on Windows the whole region beside the rail. The page area
+ * inside it has a definite size (100% × 100%) and clips instead of scrolling;
+ * EditableSheet fits the whole A4 sheet into that box (width AND height) and
+ * centers it here.
  */
 .editor-grid {
   flex: 1;
-  min-width: 0;
   min-height: 0;
   width: 100%;
+}
+
+.app-editor:not(.app-editor-windows) .editor-grid {
+  margin-top: 14px;
+}
+
+.app-editor-windows .editor-grid {
+  min-width: 0;
 }
 
 .editor-grid .editor-page {
@@ -1359,7 +1400,15 @@ input[dir='auto'] {
     gap: 4px;
   }
 
-  /* The editor actions are a rail column now, never a sticky top row. */
+  /* Android/browser keep their full-bleed action row on narrow screens, as
+     before the Windows rail. The Windows rail never sticks. */
+  .app-editor:not(.app-editor-windows) .action-bar {
+    position: sticky;
+    top: 0;
+    border-radius: 0;
+    margin: -14px -14px 0;
+  }
+
   .editor-rail .action-bar {
     position: static;
     margin: 0;
@@ -1373,11 +1422,16 @@ input[dir='auto'] {
   .main-editor {
     padding: 10px;
   }
+
+  .app-editor-windows .main-editor {
+    padding: 10px;
+  }
 }
 
 @media (max-width: 560px) {
-  /* Very narrow screens keep the side rail (buttons wrap inside it) so the
-     sheet still gets the remaining width instead of losing it to rows. */
+  /* Very narrow WINDOWS screens keep the side rail (buttons wrap inside it)
+     so the sheet still gets the remaining width instead of losing it to
+     rows. Android/browser keep the page inset they had before. */
   .editor-rail {
     flex-basis: 132px;
     width: 132px;
@@ -1954,10 +2008,11 @@ input[dir='auto'] {
   outline-offset: 1px;
 }
 
-/* Invisible anchors over the printed section headings. */
-.sheet-title-anchor {
-  position: absolute;
-  pointer-events: none;
+/* The shared editing bar of the report and the conclusion box. It carries no
+   box of its own (the bar itself floats in a portal on `document.body`), so the
+   layout of the sheet stays exactly as it is. */
+.narrative-formatting-bar {
+  display: contents;
 }
 
 /* Print-only painted page; hidden until `window.print()` opens. */

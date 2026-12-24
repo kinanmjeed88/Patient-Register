@@ -12,7 +12,15 @@ export interface ArchiveViewProps {
   readonly selectedPatientKey: string | null;
   readonly onSelectPatient: (key: string | null) => void;
   readonly onOpen: (id: string) => void;
-  readonly onDelete: (id: string) => void;
+  /**
+   * The clinician asked to delete a report.
+   *
+   * The question («Delete this report permanently?») is asked by the owner of
+   * this view, in the app's own dialog — never by `window.confirm`, which the
+   * Windows WebView can suppress, and never twice: this view only reports the
+   * wish, it does not confirm it itself.
+   */
+  readonly onRequestDelete: (id: string) => void;
   readonly onDuplicate: (id: string) => void;
   readonly onNew: () => void;
 }
@@ -80,7 +88,7 @@ export function ArchiveView(props: ArchiveViewProps): JSX.Element {
             allFolders={selectedPatientKey === null ? folders : [selected]}
             language={language}
             onOpen={props.onOpen}
-            onDelete={props.onDelete}
+            onRequestDelete={props.onRequestDelete}
             onDuplicate={props.onDuplicate}
           />
         ) : null}
@@ -94,7 +102,7 @@ interface StudyTreeProps {
   readonly allFolders: readonly PatientFolder[];
   readonly language: Language;
   readonly onOpen: (id: string) => void;
-  readonly onDelete: (id: string) => void;
+  readonly onRequestDelete: (id: string) => void;
   readonly onDuplicate: (id: string) => void;
 }
 
@@ -103,7 +111,7 @@ function StudyTree({
   allFolders,
   language,
   onOpen,
-  onDelete,
+  onRequestDelete,
   onDuplicate,
 }: StudyTreeProps): JSX.Element {
   const [expanded, setExpanded] = useState(true);
@@ -135,7 +143,7 @@ function StudyTree({
                   report={report}
                   language={language}
                   onOpen={onOpen}
-                  onDelete={onDelete}
+                  onRequestDelete={onRequestDelete}
                   onDuplicate={onDuplicate}
                 />
               ))
@@ -150,11 +158,11 @@ interface StudyRowProps {
   readonly report: EchoReport;
   readonly language: Language;
   readonly onOpen: (id: string) => void;
-  readonly onDelete: (id: string) => void;
+  readonly onRequestDelete: (id: string) => void;
   readonly onDuplicate: (id: string) => void;
 }
 
-function StudyRow({ report, language, onOpen, onDelete, onDuplicate }: StudyRowProps): JSX.Element {
+function StudyRow({ report, language, onOpen, onRequestDelete, onDuplicate }: StudyRowProps): JSX.Element {
   const summary = report.conclusion.trim() || report.reportText.trim();
   return (
     <article className="study-row">
@@ -188,9 +196,7 @@ function StudyRow({ report, language, onOpen, onDelete, onDuplicate }: StudyRowP
         <button
           type="button"
           className="icon-button danger"
-          onClick={() => {
-            if (window.confirm(t('confirmDelete', language))) onDelete(report.id);
-          }}
+          onClick={() => onRequestDelete(report.id)}
           title={t('delete', language)}
         >
           🗑

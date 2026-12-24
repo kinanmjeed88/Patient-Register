@@ -44,6 +44,17 @@ export const STRINGS: Dictionary = {
   noResults: { en: 'No matching studies', ar: 'لا توجد نتائج مطابقة' },
   notMeasured: { en: 'Not measured', ar: 'لم يُقس' },
   confirmDelete: { en: 'Delete this report permanently?', ar: 'هل تريد حذف هذا التقرير نهائياً؟' },
+  confirmYes: { en: 'OK', ar: 'موافق' },
+  confirmNo: { en: 'Cancel', ar: 'إلغاء' },
+  confirmLeave: {
+    en: 'Unsaved changes. Leave anyway?',
+    ar: 'توجد تغييرات غير محفوظة. هل تريد الخروج؟',
+  },
+  confirmNewReport: {
+    en: 'Start a new report? The report on screen will be closed.',
+    ar: 'بدء تقرير جديد؟ سيُغلق التقرير المعروض.',
+  },
+  draftClosed: { en: 'The unsaved report was closed', ar: 'أُغلق التقرير غير المحفوظ' },
   settingsHint: {
     en: 'Settings are stored on this device and included in backups.',
     ar: 'تُحفظ الإعدادات على هذا الجهاز وتُضمّن في النسخ الاحتياطي.',

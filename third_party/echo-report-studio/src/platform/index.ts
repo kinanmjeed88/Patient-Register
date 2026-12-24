@@ -29,3 +29,26 @@ export function getPlatform(): PlatformAdapter {
 export function setPlatform(adapter: PlatformAdapter | null): void {
   cached = adapter;
 }
+
+/**
+ * Forgets the adapter resolved for the current page.
+ *
+ * The browser resolves it once, per page load, from what the host injected
+ * before the app booted (the Electron bridge, the Capacitor runtime). A page
+ * that is mounted again in the same realm has to resolve it again, otherwise
+ * it would keep serving the first page's shell — the test harness that boots
+ * one real bundle as the Windows page, then as the Android page, needs exactly
+ * that. The app itself never calls this: a loaded page never changes its shell.
+ */
+export function resetPlatformCache(): void {
+  cached = null;
+}
+export {
+  PATIENT_REGISTER_PLATFORM_ANDROID,
+  PATIENT_REGISTER_PLATFORM_DATASET_KEY,
+  PATIENT_REGISTER_PLATFORM_WINDOWS,
+  patientRegisterHostFromMarker,
+  readPatientRegisterHost,
+  usesWindowsEditorLayout,
+} from './patientRegisterHost';
+export type { PatientRegisterHost, PatientRegisterHostEnvironment } from './patientRegisterHost';
