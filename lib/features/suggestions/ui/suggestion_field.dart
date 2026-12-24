@@ -169,8 +169,12 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
         value = converted;
       }
     }
-    if (widget.convertToArabicKeyboard &&
-        defaultTargetPlatform == TargetPlatform.windows) {
+    // Honor an explicit test/debug platform override as well as the host
+    // platform. This keeps Windows-only keyboard behavior testable on CI,
+    // including Flutter versions with a separate platform abstraction.
+    final platform =
+        debugDefaultTargetPlatformOverride ?? defaultTargetPlatform;
+    if (widget.convertToArabicKeyboard && platform == TargetPlatform.windows) {
       final converted = convertEnglishKeyboardValue(value);
       if (converted.text != value.text) {
         // Same reentrancy-safe pattern as the conversion above.

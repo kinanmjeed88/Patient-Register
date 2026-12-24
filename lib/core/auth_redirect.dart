@@ -28,6 +28,13 @@ class AuthRedirect {
         _normalizedPath(uri) != _normalizedPath(expectedRedirect)) {
       return null;
     }
+    // Uri.splitQueryString is intentionally tolerant of some malformed
+    // percent escapes. Auth callbacks must reject them instead of silently
+    // exchanging a different value than the sender intended.
+    if (!_validPercentEncoding(uri.query) ||
+        !_validPercentEncoding(uri.fragment)) {
+      return null;
+    }
     try {
       final query = Uri.splitQueryString(uri.query);
       final fragment = Uri.splitQueryString(uri.fragment);
@@ -47,6 +54,25 @@ class AuthRedirect {
   }
 
   static String _normalizedPath(Uri value) => value.path.isEmpty ? '/' : value.path;
+
+  static bool _validPercentEncoding(String value) {
+    final units = value.codeUnits;
+    for (var i = 0; i < units.length; i++) {
+      if (units[i] != 0x25) continue; // '%'
+      if (i + 2 >= units.length ||
+          !_isHex(units[i + 1]) ||
+          !_isHex(units[i + 2])) {
+        return false;
+      }
+      i += 2;
+    }
+    return true;
+  }
+
+  static bool _isHex(int unit) =>
+      (unit >= 0x30 && unit <= 0x39) ||
+      (unit >= 0x41 && unit <= 0x46) ||
+      (unit >= 0x61 && unit <= 0x66);
 
   String? get type => query['type'] ?? fragment['type'];
   String? get code => query['code'] ?? fragment['code'];
