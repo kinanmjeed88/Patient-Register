@@ -60,18 +60,42 @@ abstract final class EchoStudioLocalServer {
   static Future<void> _handle(HttpRequest request) async {
     try {
       final method = request.method.toUpperCase();
+      final allowOrigin = _loopbackOrigin(
+        request.headers.value(HttpHeaders.originHeader),
+      );
+      if (method == 'OPTIONS') {
+        await _sendStatus(
+          request,
+          HttpStatus.noContent,
+          allowOrigin: allowOrigin,
+          allowMethods: true,
+        );
+        return;
+      }
       if (method != 'GET' && method != 'HEAD') {
-        await _sendStatus(request, HttpStatus.methodNotAllowed);
+        await _sendStatus(
+          request,
+          HttpStatus.methodNotAllowed,
+          allowOrigin: allowOrigin,
+        );
         return;
       }
       final relativePath = _resolvePath(request.uri.path);
       if (relativePath == null) {
-        await _sendStatus(request, HttpStatus.badRequest);
+        await _sendStatus(
+          request,
+          HttpStatus.badRequest,
+          allowOrigin: allowOrigin,
+        );
         return;
       }
       final bytes = await _loadAsset(relativePath);
       if (bytes == null) {
-        await _sendStatus(request, HttpStatus.notFound);
+        await _sendStatus(
+          request,
+          HttpStatus.notFound,
+          allowOrigin: allowOrigin,
+        );
         return;
       }
       final response = request.response
@@ -88,12 +112,23 @@ abstract final class EchoStudioLocalServer {
               : 'public, max-age=31536000, immutable',
         )
         ..contentLength = bytes.length;
+      if (allowOrigin != null) {
+        response.headers
+          ..set(HttpHeaders.accessControlAllowOriginHeader, allowOrigin)
+          ..set('Vary', 'Origin');
+      }
       if (method == 'GET') response.add(bytes);
       await response.close();
     } on Object catch (error) {
       debugPrint('Echo Studio local server request failed: $error');
       try {
-        await _sendStatus(request, HttpStatus.internalServerError);
+        await _sendStatus(
+          request,
+          HttpStatus.internalServerError,
+          allowOrigin: _loopbackOrigin(
+            request.headers.value(HttpHeaders.originHeader),
+          ),
+        );
       } on Object {
         // The response may already be partially sent; nothing else to do.
       }
@@ -141,8 +176,45 @@ abstract final class EchoStudioLocalServer {
     }
   }
 
-  static Future<void> _sendStatus(HttpRequest request, int statusCode) async {
-    request.response.statusCode = statusCode;
-    await request.response.close();
+  /// The Origin to echo back, but only for this app's own loopback
+  /// origin. The bundled entry page loads its module script with the
+  /// `crossorigin` attribute, so responses need CORS headers or WebView2
+  /// can block the script and leave a blank page; reflecting arbitrary
+  /// origins would let any website talk to this loopback server.
+  static String? _loopbackOrigin(String? origin) {
+    if (origin == null) return null;
+    final uri = Uri.tryParse(origin);
+    if (uri == null || uri.scheme != 'http') return null;
+    if (uri.host != '127.0.0.1' && uri.host != 'localhost') return null;
+    return origin;
+  }
+
+  static Future<void> _sendStatus(
+    HttpRequest request,
+    int statusCode, {
+    String? allowOrigin,
+    bool allowMethods = false,
+  }) async {
+    final response = request.response..statusCode = statusCode;
+    if (allowOrigin != null) {
+      response.headers
+        ..set(HttpHeaders.accessControlAllowOriginHeader, allowOrigin)
+        ..set('Vary', 'Origin');
+    }
+    if (allowMethods) {
+      response.headers
+        ..set(
+          HttpHeaders.accessControlAllowMethodsHeader,
+          'GET, HEAD, OPTIONS',
+        )
+        ..set(
+          HttpHeaders.accessControlAllowHeadersHeader,
+          request.headers
+                  .value(HttpHeaders.accessControlRequestHeadersHeader) ??
+              'Origin, Content-Type',
+        );
+    }
+    response.headers.set(HttpHeaders.contentLengthHeader, '0');
+    await response.close();
   }
 }

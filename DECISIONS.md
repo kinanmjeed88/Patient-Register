@@ -1,3 +1,20 @@
+## Echo on Windows: explicit WebView2 environment with a writable user data folder (decided)
+
+- Windows Echo screens stayed blank white even after the loopback
+  server replaced request interception, because neither screen passed
+  a `webViewEnvironment`: the plugin then used WebView2's default
+  environment, whose user data folder sits next to the executable and
+  cannot be created in a protected install directory (Microsoft
+  documents that failure; the plugin leaves a blank surface).
+- `EchoWebViewEnvironment` now verifies the WebView2 Runtime, creates
+  one shared environment with its user data folder under the app
+  support directory (`EBWebView`, via `path_provider`), and both Echo
+  screens pass it to `InAppWebView`. Creation failures surface as the
+  load-failure message instead of a silent blank page.
+- The loopback server answers CORS for its own loopback origin only
+  (the bundled module script loads with `crossorigin`), including
+  `OPTIONS`; arbitrary origins get no grant. Android is unchanged.
+
 ## Audit fixes: vitals in the patient form, keyboard suggestions (decided)
 
 - The patient form (create/edit) carries the four vital numbers directly
