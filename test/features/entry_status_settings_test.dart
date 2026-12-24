@@ -638,78 +638,81 @@ void main() {
     testWidgets('prescription note is one line and Arabic on Windows',
         (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.windows;
-      addTearDown(() => debugDefaultTargetPlatformOverride = null);
-      final records = FakeRecordsRepository(
-        byPatient: {
-          'p1': [
-            MedicalRecordSummary(
-              id: 'r1',
-              visitDate: DateTime.utc(2026, 12, 20),
-            ),
-          ],
-        },
-      );
-      final router = GoRouter(
-        initialLocation: '/home',
-        routes: [
-          GoRoute(
-            path: '/home',
-            builder: (context, state) => Scaffold(
-              body: TextButton(
-                onPressed: () => context.push('/form'),
-                child: const Text('open'),
+      try {
+        final records = FakeRecordsRepository(
+          byPatient: {
+            'p1': [
+              MedicalRecordSummary(
+                id: 'r1',
+                visitDate: DateTime.utc(2026, 12, 20),
+              ),
+            ],
+          },
+        );
+        final router = GoRouter(
+          initialLocation: '/home',
+          routes: [
+            GoRoute(
+              path: '/home',
+              builder: (context, state) => Scaffold(
+                body: TextButton(
+                  onPressed: () => context.push('/form'),
+                  child: const Text('open'),
+                ),
               ),
             ),
-          ),
-          GoRoute(
-            path: '/form',
-            builder: (context, state) => const Scaffold(
-                body: PrescriptionFormScreen(patientId: 'p1')),
-          ),
-        ],
-      );
-      await tester.pumpWidget(
-        ProviderScope(
-          overrides: [
-            authUiStateProvider.overrideWithValue(
-              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            GoRoute(
+              path: '/form',
+              builder: (context, state) => const Scaffold(
+                  body: PrescriptionFormScreen(patientId: 'p1')),
             ),
-            recordsRepositoryProvider.overrideWithValue(records),
-            prescriptionsRepositoryProvider
-                .overrideWithValue(FakePrescriptionsRepository()),
-            suggestionsRepositoryProvider
-                .overrideWithValue(FakeSuggestionsRepository()),
           ],
-          child: MaterialApp.router(routerConfig: router),
-        ),
-      );
-      await tester.tap(find.text('open'));
-      await tester.pumpAndSettle();
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              authUiStateProvider.overrideWithValue(
+                const AuthState(isSignedIn: true, role: AccountRole.admin),
+              ),
+              recordsRepositoryProvider.overrideWithValue(records),
+              prescriptionsRepositoryProvider
+                  .overrideWithValue(FakePrescriptionsRepository()),
+              suggestionsRepositoryProvider
+                  .overrideWithValue(FakeSuggestionsRepository()),
+            ],
+            child: MaterialApp.router(routerConfig: router),
+          ),
+        );
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
 
-      final noteFieldWidget =
-          find.widgetWithText(SuggestionField, drugNoteLabel);
-      await tester.scrollUntilVisible(
-        noteFieldWidget,
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
+        final noteFieldWidget =
+            find.widgetWithText(SuggestionField, drugNoteLabel);
+        await tester.scrollUntilVisible(
+          noteFieldWidget,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
 
-      // Same one-line rectangle as the drug-name field.
-      expect(tester.widget<SuggestionField>(noteFieldWidget).maxLines, 1);
-      final noteTextField = find.descendant(
-        of: noteFieldWidget,
-        matching: find.byType(TextFormField),
-      );
+        // Same one-line rectangle as the drug-name field.
+        expect(tester.widget<SuggestionField>(noteFieldWidget).maxLines, 1);
+        final noteTextField = find.descendant(
+          of: noteFieldWidget,
+          matching: find.byType(TextFormField),
+        );
 
-      // On Windows the note is always Arabic: English-layout keys
-      // h (ا) + g (ل) land as Arabic letters.
-      await tester.enterText(noteTextField, 'hg');
-      await tester.pump();
-      expect(
-        tester.widget<TextFormField>(noteTextField).controller!.text,
-        'ال',
-      );
+        // On Windows the note is always Arabic: English-layout keys
+        // h (ا) + g (ل) land as Arabic letters.
+        await tester.enterText(noteTextField, 'hg');
+        await tester.pump();
+        expect(
+          tester.widget<TextFormField>(noteTextField).controller!.text,
+          'ال',
+        );
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
 
     // ---- Audit: patient form carries vitals under personal info ----
