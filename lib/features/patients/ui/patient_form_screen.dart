@@ -229,14 +229,17 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
       return const SectionLoading();
     }
 
-    return Center(
+    // Bounded-height scrollable: a shrinkWrap list inside Center cannot
+    // scroll when the content is taller than the window (small Windows
+    // windows, landscape phones), which hid the vitals rows and Save.
+    return Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560),
         child: Form(
           key: _formKey,
           child: ListView(
             padding: const EdgeInsets.all(16),
-            shrinkWrap: true,
             children: [
               Text(
                 _isEdit ? editPatient : newPatient,

@@ -299,13 +299,13 @@ class _PrescriptionFormScreenState
       return const SectionLoading();
     }
 
-    return Center(
+    return Align(
+      alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640),
         child: Form(
           child: ListView(
             padding: const EdgeInsets.all(16),
-            shrinkWrap: true,
             children: [
               Text(
                 widget.existing == null
