@@ -24,11 +24,13 @@ describe('keyboard viewport behaviour', () => {
     expect(INDEX_HTML).not.toContain('interactive-widget=resizes-content');
   });
 
-  it('sizes the editable paper from the large viewport height, immune to the keyboard', () => {
-    expect(APP_CSS).toContain('100lvh');
-    // `(100svh` is the calc() usage that shrank with the keyboard; the word
-    // may still appear in explanatory comments.
+  it('sizes the editable paper by available width, immune to the keyboard', () => {
+    expect(APP_CSS).toContain('max-width: min(1200px, 100%)');
+    // Height-derived sizing (`100lvh`/`100svh` calc()s) shrank the sheet
+    // on wide windows and could follow the keyboard; width never changes
+    // while typing. The words may still appear in explanatory comments.
     expect(APP_CSS).not.toContain('(100svh');
+    expect(APP_CSS).not.toContain('100lvh - var(--shell-top)');
   });
 
   it('clamps the floating editing bar into the visible (above-keyboard) area', () => {
