@@ -584,6 +584,11 @@ void main() {
       required _FakeVitalsRepository vitals,
       String? patientId,
     }) async {
+      // Tall surface: the whole form (personal info + vitals + save)
+      // fits without scrolling, like the real phone/desktop windows.
+      tester.view.physicalSize = const Size(1000, 1600);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
       final router = GoRouter(
         initialLocation: '/home',
         routes: [
@@ -684,7 +689,9 @@ void main() {
       await tester.scrollUntilVisible(
         find.text(save),
         200,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: find
+            .ancestor(of: find.text(save), matching: find.byType(Scrollable))
+            .first,
       );
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
@@ -697,7 +704,9 @@ void main() {
       await tester.scrollUntilVisible(
         find.text(save),
         200,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: find
+            .ancestor(of: find.text(save), matching: find.byType(Scrollable))
+            .first,
       );
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
