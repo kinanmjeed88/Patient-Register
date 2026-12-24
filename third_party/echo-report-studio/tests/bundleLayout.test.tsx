@@ -209,8 +209,38 @@ const PNG_PIXEL =
 const JPEG_PIXEL =
   'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wAALCAABAAEBAREA/8QAFAABAAAAAAAAAAAAAAAAAAAAA//aAAgBAQAAPwB//9k=';
 
+/**
+ * The network of the machine this suite runs on: none.
+ *
+ * The app makes a QUIET start-up check for a newer release on the two shells
+ * that can install one (Android and the packaged desktop build). The bundle
+ * under test is built with `VITE_APP_VERSION = '0.0.0-test'` (see
+ * `helpers/productionBundle.ts`), so that check always finds a real, newer
+ * release on GitHub and puts «Update available» over the editor — or does not,
+ * depending on how fast the runner's connection answered that second. A suite
+ * whose assertions are about the editor's layout must not depend on that, and
+ * must not reach the internet at all.
+ *
+ * Every request is therefore refused here, the way a clinic computer without
+ * internet refuses it. The app is expected to start normally anyway — that is
+ * the documented behaviour of the check («Offline start-up: the clinician can
+ * retry from Settings»). `networkAttempts` records what the app tried, so the
+ * scenario «starts without internet» proves the code path ran and coped instead
+ * of having been switched off for the test.
+ */
+let networkAttempts: string[] = [];
+
+function stubOfflineNetwork(): void {
+  networkAttempts = [];
+  vi.stubGlobal('fetch', (input: unknown) => {
+    networkAttempts.push(String(input));
+    return Promise.reject(new TypeError('Failed to fetch'));
+  });
+}
+
 /** Stands in for the browser pieces jsdom does not have: dialogs, canvas, downloads. */
 function stubBrowser(): void {
+  stubOfflineNetwork();
   URL.createObjectURL = vi.fn(() => 'blob:echo');
   URL.revokeObjectURL = vi.fn();
   window.confirm = vi.fn(() => confirmAnswer);
@@ -681,6 +711,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  networkAttempts = [];
   await unmountApp();
   forgetPreviousPage();
   document.documentElement.removeAttribute('data-patient-register-platform');
@@ -1002,6 +1033,30 @@ describe.skipIf(FORK_RUN)('production bundle: the Windows program has the side r
     // patient's file — the one entry that only exists in that case.
     expect(shape.railButtons).toEqual(PATIENT_RAIL_BUTTONS);
     expect(shape.railSaveState).toBe('Unsaved changes');
+  });
+});
+
+describe('production bundle: the app starts on a machine without internet', () => {
+  // Both the current sources and the unmodified upstream app behave this way.
+  it('opens the editor on Android with no update dialog after the release check fails', async () => {
+    await boot('android');
+    await openEditor();
+    // The check is fire-and-forget; give it the moment it would need to put a
+    // dialog on the screen, then prove there is none.
+    expect(await waitFor(() => networkAttempts.length > 0)).toBe(true);
+    await tick();
+    expect(document.querySelector('.update-overlay')).toBeNull();
+    expect(document.querySelector('#root > .app')!.className).toBe('app app-editor');
+    // It really did ask GitHub for the latest release, and really was refused.
+    expect(networkAttempts.some((url) => url.includes('api.github.com'))).toBe(true);
+  });
+
+  it('opens the editor in the packaged desktop build with no update dialog either', async () => {
+    await boot('electron');
+    await openEditor();
+    await tick();
+    expect(document.querySelector('.update-overlay')).toBeNull();
+    expect(document.querySelector('#root > .app')!.className).toBe('app app-editor app-editor-windows');
   });
 });
 
