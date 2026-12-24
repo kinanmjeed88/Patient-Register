@@ -681,7 +681,11 @@ void main() {
       expect(fieldText(4), '36.5');
 
       // Saving without touching vitals must not refresh the measurement.
-      await tester.ensureVisible(find.text(save));
+      await tester.scrollUntilVisible(
+        find.text(save),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
       expect(vitals.savedDrafts, isEmpty);
@@ -690,7 +694,11 @@ void main() {
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
       await enterVital(tester, 2, '72');
-      await tester.ensureVisible(find.text(save));
+      await tester.scrollUntilVisible(
+        find.text(save),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text(save));
       await tester.pumpAndSettle();
       expect(vitals.savedDrafts, hasLength(1));
