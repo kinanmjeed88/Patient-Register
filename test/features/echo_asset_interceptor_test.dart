@@ -158,16 +158,25 @@ void main() {
     test('dynamic chunks resolve at the root via the assets fallback',
         () async {
       // The inlined bundle imports './web-*.js' relative to the page
-      // URL, so chunks arrive at the root instead of under assets/.
-      // The chunk name carries a content hash, so it is read from the
-      // bundled folder instead of being written down here.
-      final chunks = Directory('assets/echo_studio')
-          .listSync()
-          .whereType<File>()
-          .map((file) => file.uri.pathSegments.last)
-          .where((name) => name.startsWith('web-') && name.endsWith('.js'))
-          .toList();
-      expect(chunks, isNotEmpty, reason: 'the Echo bundle ships its chunks');
+      // URL, so chunks arrive at the root instead of under assets/. The
+      // server answers those from the bundled assets subfolder (see
+      // `EchoStudioLocalServer._loadAsset`). A chunk name carries a
+      // content hash, so it is read from the shipped folder here instead
+      // of being written down in this file and going stale on every build.
+      final shipped = Directory('assets/echo_studio/assets');
+      final chunks = shipped.existsSync()
+          ? shipped
+              .listSync()
+              .whereType<File>()
+              .map((file) => file.uri.pathSegments.last)
+              .where((name) => name.startsWith('web-') && name.endsWith('.js'))
+              .toList()
+          : <String>[];
+      expect(
+        chunks,
+        isNotEmpty,
+        reason: 'the Echo bundle ships its chunks in ${shipped.path}',
+      );
 
       final response = await request('GET', '/${chunks.first}');
       expect(response.status, 200);
