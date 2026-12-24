@@ -169,10 +169,8 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final patient = ref.watch(patientDetailsProvider(patientId)).valueOrNull;
-    final review =
-        prescription.reviewAfter == null || prescription.reviewAfter!.isEmpty
-            ? null
-            : prescription.reviewAfter;
+    final reviewText = prescription.reviewAfter?.trim() ?? '';
+    final review = reviewText.isEmpty ? null : reviewText;
 
     return CenteredContent(
       maxWidth: kDetailMaxWidth,

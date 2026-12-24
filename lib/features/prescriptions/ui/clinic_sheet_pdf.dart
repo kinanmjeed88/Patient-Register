@@ -24,6 +24,11 @@ const double _reviewSize = 14;
 // without scaling the content down.
 const _rowPadding = pw.EdgeInsets.symmetric(horizontal: 6, vertical: 1.5);
 
+// Extra left inset for the Medical History / Examinations / Treatments
+// sections (headings, rows and the treatments box together), so they
+// sit clear of the sheet's left edge instead of flush against it.
+const double _sectionLeftInset = 20;
+
 // ── Palette (image design 2026-12-20) ────────────────────────────────────
 class _SheetPalette {
   const _SheetPalette(this.colorVersion);
@@ -92,6 +97,7 @@ Future<Uint8List> buildClinicSheetPdf({
     phone: patient.phone,
   );
   final vitals4 = vitalsFields(effective);
+  final reviewRuns = reviewAfterRuns(prescription.reviewAfter);
 
   final doc = pw.Document();
   doc.addPage(
@@ -138,24 +144,35 @@ Future<Uint8List> buildClinicSheetPdf({
                       ),
                       pw.SizedBox(height: 5),
 
-                      // ── التاريخ المرضي ────────────────────────────────
-                      _sectionPill(sheetHistoryTitle, bold, palette),
-                      _recordRow(sheetChiefComplaintLabel, record?.complaint, bold, palette),
-                      _recordRow(sheetPmhLabel, record?.pmh, bold, palette),
-                      _recordRow(sheetPshLabel, record?.ph, bold, palette),
-                      pw.SizedBox(height: 5),
+                      // ── التاريخ المرضي + الفحوصات + العلاجات ─────────
+                      // One inset block: the three section pills, their
+                      // record rows (Labs included) and the treatments
+                      // box all move together, clear of the left edge.
+                      pw.Padding(
+                        padding: const pw.EdgeInsets.only(left: _sectionLeftInset),
+                        child: pw.Column(
+                          crossAxisAlignment: pw.CrossAxisAlignment.stretch,
+                          children: [
+                            _sectionPill(sheetHistoryTitle, bold, palette),
+                            _recordRow(sheetChiefComplaintLabel, record?.complaint, bold, palette),
+                            _recordRow(sheetPmhLabel, record?.pmh, bold, palette),
+                            _recordRow(sheetPshLabel, record?.ph, bold, palette),
+                            pw.SizedBox(height: 5),
 
-                      // ── Examinations & Investigations ──────────────────
-                      _sectionPill(sheetFindingsTitle, bold, palette),
-                      for (final (label, value) in findingsFields(record))
-                        _recordRow(label, value, bold, palette),
-                      pw.SizedBox(height: 5),
+                            // ── Examinations & Investigations ──────────
+                            _sectionPill(sheetFindingsTitle, bold, palette),
+                            for (final (label, value) in findingsFields(record))
+                              _recordRow(label, value, bold, palette),
+                            pw.SizedBox(height: 5),
 
-                      // ── العلاجات ──────────────────────────────────────
-                      _sectionPill(sheetTreatmentLabel, bold, palette),
-                      if (prescription.items.isNotEmpty)
-                        _treatmentsBox(prescription.items, bold, palette),
-                      pw.SizedBox(height: 5),
+                            // ── العلاجات ───────────────────────────────
+                            _sectionPill(sheetTreatmentLabel, bold, palette),
+                            if (prescription.items.isNotEmpty)
+                              _treatmentsBox(prescription.items, bold, palette),
+                            pw.SizedBox(height: 5),
+                          ],
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -163,14 +180,12 @@ Future<Uint8List> buildClinicSheetPdf({
             ),
           ),
 
-          pw.Center(
-            child: _reviewAfterPill(
-              reviewAfterRuns(prescription.reviewAfter),
-              bold,
-              palette,
-            ),
-          ),
-          pw.SizedBox(height: 5),
+          // The review box prints only when a review was actually
+          // entered; an empty field leaves no trace on the sheet.
+          if (reviewRuns.isNotEmpty) ...[
+            pw.Center(child: _reviewAfterPill(reviewRuns, bold, palette)),
+            pw.SizedBox(height: 5),
+          ],
 
           // ── Closing band, pinned to the page bottom ───────────────
           pw.Directionality(

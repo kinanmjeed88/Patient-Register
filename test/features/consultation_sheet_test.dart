@@ -136,13 +136,17 @@ void main() {
 
     test('review-after line includes the entered duration verbatim', () {
       expect(reviewAfterText('أسبوعين'), 'Review after: أسبوعين');
-      expect(reviewAfterText('  '), 'Review after:');
-      expect(reviewAfterText(null), 'Review after:');
       expect(reviewAfterRuns('أسبوعين'), [
         ('المراجعة بعد: ', true),
         ('أسبوعين', true),
       ]);
-      expect(reviewAfterRuns(null), [('المراجعة بعد: ', true)]);
+    });
+
+    test('empty review-after produces no line (box hidden on the sheet)', () {
+      expect(reviewAfterText('  '), '');
+      expect(reviewAfterText(null), '');
+      expect(reviewAfterRuns('  '), isEmpty);
+      expect(reviewAfterRuns(null), isEmpty);
     });
 
     test('sheet section headings are English', () {

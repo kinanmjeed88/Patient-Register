@@ -175,6 +175,58 @@ void main() {
     expect(doctor.y, closeTo(plainDoctor.y, 0.5));
   });
 
+  test('review box is hidden unless a review was written', () async {
+    Future<List<PdfPoint>> reviewStarts(String? reviewAfter) async {
+      final pdf = await buildClinicSheetPdf(
+        patient: const PatientDetails(
+          id: 'p1',
+          fullName: 'أحمد محمد علي',
+          phone: '07700000000',
+          isActive: true,
+        ),
+        prescription: PrescriptionSummary(
+          id: 'rx1',
+          rxNumber: 1,
+          visitDate: DateTime.utc(2026, 12, 20),
+          reviewAfter: reviewAfter,
+          items: const [DrugItem(name: 'Aspirin tab 100 mg')],
+        ),
+        now: DateTime.utc(2026, 12, 20),
+      );
+      // The review line is the only 14pt text on the sheet.
+      return _PaintedPage(pdf).textStarts(14);
+    }
+
+    expect(await reviewStarts(null), isEmpty);
+    expect(await reviewStarts('   '), isEmpty);
+    expect(await reviewStarts('بعد أسبوعين'), isNotEmpty);
+  });
+
+  test('section headings and rows sit inset from the left sheet edge', () async {
+    final page = _PaintedPage(await populatedSheet());
+    final footer = page.boxAround(8);
+
+    // Every 13pt section pill (Medical History, Examinations &
+    // Investigations, Treatments) starts well right of the content edge.
+    final titles = page.textStarts(13);
+    expect(titles, hasLength(3));
+    for (final title in titles) {
+      final pill = page
+          .shapesAround(title)
+          .reduce((a, b) => a.width * a.height <= b.width * b.height ? a : b);
+      expect(pill.left, greaterThan(footer.left + 15));
+    }
+
+    // Record-row labels (Labs included) start after the same inset:
+    // nothing in the sections block touches the content's left edge.
+    final rows = page
+        .textStarts(12)
+        .where((p) => p.y < titles.first.y && p.y > titles.last.y)
+        .toList();
+    final leftmost = rows.map((p) => p.x).reduce((a, b) => a < b ? a : b);
+    expect(leftmost, greaterThan(footer.left + 18));
+  });
+
   test('phone and clinic address share one line of the footer', () async {
     final pdf = await buildClinicSheetPdf(
       patient: const PatientDetails(
