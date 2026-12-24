@@ -39,7 +39,7 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
 ; Release folder does not register protocols; use this installer on Windows.
 Root: HKCU; Subkey: "Software\Classes\clinicapp"; ValueType: string; ValueName: ""; ValueData: "URL:Doctor Clinic auth callback"; Flags: uninsdeletekey
 Root: HKCU; Subkey: "Software\Classes\clinicapp"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""; Flags: uninsdeletekey
-Root: HKCU; Subkey: "Software\Classes\clinicapp\shell\open\command"; ValueType: string; ValueData: """{app}\clinic_app.exe"" "%1"""; Flags: uninsdeletekey
+Root: HKCU; Subkey: "Software\Classes\clinicapp\shell\open\command"; ValueType: string; ValueData: """{app}\clinic_app.exe"" ""%1"""; Flags: uninsdeletekey
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "Launch Doctor Clinic"; Flags: nowait postinstall skipifsilent
