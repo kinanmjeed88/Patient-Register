@@ -59,11 +59,13 @@ class _EchoStudioImportScreenState
   String? _autoOpenPatientId;
   EchoWebViewLaunch? _lastLaunch;
 
-  late final EchoBridgeHandler _bridgeHandler = (name, payload) async {
+  late final EchoBridgeHandler _bridgeHandler = _handleBridgeCall;
+
+  Future<Object?> _handleBridgeCall(String name, Object? payload) async {
     if (name == 'echoReportFound') return _onReportFound([payload]);
     if (name == 'echoReportSaved') return _onReportSaved([payload]);
     return const {'ok': false, 'reason': 'unknown_handler'};
-  };
+  }
 
   @override
   void dispose() {

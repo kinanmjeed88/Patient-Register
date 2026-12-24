@@ -78,7 +78,7 @@ void main() {
       String method,
       String path, {
       Map<String, String> requestHeaders = const {},
-      String? body,
+      String? requestBody,
     }) async {
       final socket = await Socket.connect(
         InternetAddress.loopbackIPv4,
@@ -88,7 +88,8 @@ void main() {
       final headerLines = requestHeaders.entries
           .map((entry) => '${entry.key}: ${entry.value}')
           .join('\r\n');
-      final bodyBytes = body == null ? null : utf8.encode(body);
+      final bodyBytes =
+          requestBody == null ? null : utf8.encode(requestBody);
       socket.write(
         '$method $path HTTP/1.1\r\n'
         'Host: 127.0.0.1\r\n'
@@ -224,7 +225,7 @@ void main() {
           'Origin': 'http://127.0.0.1:$port',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
+        requestBody: jsonEncode({
           'name': 'echoReportSaved',
           'payload': {'id': 'r1'},
         }),
@@ -248,7 +249,7 @@ void main() {
           'Origin': 'http://127.0.0.1:$port',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
+        requestBody: jsonEncode({
           'name': 'echoReportSaved',
           'payload': {'id': 'r1'},
         }),
@@ -272,7 +273,7 @@ void main() {
           'Origin': 'https://example.com',
           'Content-Type': 'application/json',
         },
-        body: jsonEncode({
+        requestBody: jsonEncode({
           'name': 'echoReportSaved',
           'payload': {'id': 'r1'},
         }),

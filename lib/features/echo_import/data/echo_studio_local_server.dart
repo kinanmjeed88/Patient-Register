@@ -233,7 +233,7 @@ window.flutter_inappwebview = {
     final contextJson = bridgeContextJson;
     if (contextJson == null) return _bridgeShimJs;
     return '$_bridgeShimJs'
-        "try{var __prDetail=$contextJson;"
+        'try{var __prDetail=$contextJson;'
         'var __prTimer=setInterval(function(){window.dispatchEvent('
         "new CustomEvent('patient-register-context',{detail:__prDetail}));},300);"
         'setTimeout(function(){clearInterval(__prTimer);},30000);}catch(e){}\n';

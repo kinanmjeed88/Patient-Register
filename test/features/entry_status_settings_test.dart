@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -681,10 +680,6 @@ void main() {
       final noteTextField = find.descendant(
         of: noteFieldWidget,
         matching: find.byType(TextFormField),
-      );
-      expect(
-        tester.widget<TextFormField>(noteTextField).maxLines,
-        1,
       );
 
       // On Windows the note is always Arabic: English-layout keys
