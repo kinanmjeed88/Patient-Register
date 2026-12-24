@@ -51,8 +51,8 @@ String markPatientRegisterPlatform(String html, {required String platform}) {
   final tag = match.group(0)!;
   final selfClosing = tag.endsWith('/>');
   final insertAt = selfClosing ? tag.length - 2 : tag.length - 1;
-  final marked = tag.substring(0, insertAt) +
-      ' $patientRegisterPlatformAttribute="$platform"' +
-      tag.substring(insertAt);
+  final marked =
+      '${tag.substring(0, insertAt)} $patientRegisterPlatformAttribute="$platform"'
+      '${tag.substring(insertAt)}';
   return html.replaceFirst(htmlTag, marked);
 }
