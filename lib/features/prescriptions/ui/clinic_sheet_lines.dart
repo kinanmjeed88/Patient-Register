@@ -99,10 +99,11 @@ String fieldLineText(String label, String? value) =>
     '$label: ${value == null ? '' : capitalizeFirstLetter(value.trim())}';
 
 /// The review line printed directly below the treatment rows, before the
-/// closing footer. The user-entered duration is retained verbatim.
+/// closing footer. The user-entered duration is retained verbatim. An
+/// empty value produces no line at all (the review box stays hidden).
 String reviewAfterText(String? value) {
   final v = capitalizeFirstLetter((value ?? '').trim());
-  return v.isEmpty ? '$sheetReviewAfterLabel:' : '$sheetReviewAfterLabel: $v';
+  return v.isEmpty ? '' : '$sheetReviewAfterLabel: $v';
 }
 
 /// Arabic label for the PDF-only review band; keep the app-wide label intact.
@@ -110,10 +111,13 @@ const String sheetReviewAfterArabicLabel = 'المراجعة بعد';
 
 /// Keep the Arabic label and entered duration in separate direction runs for
 /// reliable centered rendering in the PDF (including English durations).
+/// Returns no runs when nothing was entered, so the sheet hides the
+/// review box entirely instead of printing its bare label.
 List<(String, bool)> reviewAfterRuns(String? value) {
   final v = capitalizeFirstLetter((value ?? '').trim());
+  if (v.isEmpty) return const [];
   return [
     ('$sheetReviewAfterArabicLabel: ', true),
-    if (v.isNotEmpty) (v, isArabicText(v)),
+    (v, isArabicText(v)),
   ];
 }

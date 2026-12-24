@@ -1,3 +1,16 @@
+## Sheet: review box hidden when empty; sections inset from the left edge (decided)
+
+- The review-after pill now prints only when a review was actually
+  entered: `reviewAfterRuns`/`reviewAfterText` return empty for a
+  blank value and the PDF guards the pill on non-empty runs (it used
+  to print the bare label). The details screen trims before hiding.
+- The Medical History, Examinations & Investigations and Treatments
+  sections (pills, record rows incl. Labs, treatments box) are wrapped
+  in one block with a 20pt extra left inset, so they sit clear of the
+  sheet's left edge instead of flush against the 10pt page margin.
+  Letterhead, personal/vitals strips, review pill and footer are
+  untouched.
+
 ## Echo on Windows: explicit WebView2 environment with a writable user data folder (decided)
 
 - Windows Echo screens stayed blank white even after the loopback
