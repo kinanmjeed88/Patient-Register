@@ -1,6 +1,20 @@
 // Authentication use-cases behind an interface so tests can inject
 // [FakeAuthRepository] instead of the Supabase implementation.
 
+/// A safe, admin-visible representation of a secondary Auth account.
+/// Passwords and other Auth credentials are never included.
+class SecondaryAccount {
+  const SecondaryAccount({
+    required this.id,
+    required this.email,
+    this.createdAt,
+  });
+
+  final String id;
+  final String email;
+  final DateTime? createdAt;
+}
+
 /// The role is stored in Supabase's private account_roles table. It is never
 /// accepted from the client as a role-assignment value.
 enum AccountRole { admin, secondary, unknown }
@@ -41,11 +55,16 @@ abstract interface class AuthRepository {
   /// exposed to authenticated clients, and a missing role fails closed.
   Future<AccountRole> getCurrentRole();
 
-  /// Changes the signed-in user's password. When [currentPassword] is supplied
-  /// it is verified before [newPassword] is applied. A null current password is
-  /// used only after Supabase's password-recovery flow establishes a session.
+  /// Changes the signed-in admin's password. When [currentPassword] is supplied
+  /// it is verified before [newPassword] is applied. Secondary accounts are
+  /// rejected for this normal self-service path. A null current password is
+  /// used only after Supabase's password-recovery flow establishes a session,
+  /// so secondary recovery remains available.
   /// [reauthenticationCode] is the nonce from Supabase's reauthentication email;
   /// it is empty until the server asks for one.
+  ///
+  /// This is application-level authorization, not a replacement for Auth's
+  /// server-side authorization if direct Auth API access must also be blocked.
   Future<void> changePassword({
     String? currentPassword,
     String? reauthenticationCode,
@@ -64,6 +83,19 @@ abstract interface class AuthRepository {
     required String email,
     required String password,
   });
+
+  /// Lists only secondary accounts. Authorization is enforced by the
+  /// admin-only Edge Function; no Auth credentials are returned to Flutter.
+  Future<List<SecondaryAccount>> listSecondaryAccounts();
+
+  /// Resets a secondary account's password through the admin-only server path.
+  Future<void> updateSecondaryAccountPassword({
+    required String userId,
+    required String newPassword,
+  });
+
+  /// Deletes a secondary Auth user through the admin-only server path.
+  Future<void> deleteSecondaryAccount(String userId);
 
   /// Emits when Supabase session/auth state changes so the UI role can refresh.
   Stream<void> get authChanges;

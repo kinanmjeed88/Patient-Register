@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/supabase_client.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 
 String? _newPasswordValidator(String? value) {
@@ -48,8 +49,9 @@ class _PasswordField extends StatelessWidget {
   }
 }
 
-/// Signed-in users can change their own password after verifying the current
-/// one. This screen is available to both admin and secondary accounts.
+/// Admins can change their own password after verifying the current one.
+/// Secondary accounts use the recovery screen instead; this route is closed
+/// to them even when opened directly.
 class ChangePasswordScreen extends ConsumerStatefulWidget {
   const ChangePasswordScreen({super.key});
 
@@ -79,6 +81,10 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   Future<void> _save() async {
     setState(() => _error = null);
+    if (!ref.read(accountRoleProvider).isAdmin) {
+      setState(() => _error = errNoPermission);
+      return;
+    }
     if (!(_formKey.currentState?.validate() ?? false)) return;
     if (_next.text != _confirmation.text) {
       setState(() => _error = errPasswordMismatch);
@@ -142,6 +148,18 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final authState = ref.watch(authUiStateProvider);
+    if (authState.roleLoading) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (!authState.role.isAdmin) {
+      return Scaffold(
+        appBar: AppBar(title: Text(changePasswordTitle)),
+        body: Center(child: Text(errNoPermission)),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(changePasswordTitle)),
       body: Center(

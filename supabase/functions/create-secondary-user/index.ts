@@ -1,4 +1,5 @@
-import { createClient } from 'jsr:@supabase/supabase-js@2';
+// Pin npm rather than JSR: this deployment cannot fetch JSR manifests.
+import { createClient } from 'npm:@supabase/supabase-js@2.121.0';
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',

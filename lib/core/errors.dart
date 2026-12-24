@@ -26,6 +26,7 @@ String get errReauthenticationInvalid => tr('رمز إعادة التحقق غي
 String get errResetEmailSent => tr('تم إرسال رابط استعادة كلمة المرور إلى بريدك', 'Password reset link sent to your email');
 String get errAccountCreated => tr('تم إنشاء الحساب الثانوي بنجاح', 'Secondary account created successfully');
 String get errRoleUnavailable => tr('تعذّر التحقق من صلاحيات الحساب. سجّل الدخول مجدداً', 'Could not verify account permissions. Please sign in again');
+String get errAccountNotFound => tr('الحساب غير موجود أو ليس حساباً ثانوياً', 'Account not found or not a secondary account');
 
 /// Safe, machine-readable failures returned by auth/Edge Function operations.
 /// Raw Supabase responses are never shown to the user.
@@ -51,6 +52,8 @@ String mapErrorToArabic(Object error) {
         return errPasswordTooShort;
       case 'not_admin':
         return errNoPermission;
+      case 'account_not_found':
+        return errAccountNotFound;
       case 'not_signed_in':
         return errInvalidCredentials;
       case 'role_unavailable':
