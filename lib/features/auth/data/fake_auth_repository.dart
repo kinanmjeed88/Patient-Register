@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/features/auth/data/auth_repository.dart';
 
 /// In-memory fake for unit/widget tests (no network, no Supabase).
@@ -19,6 +20,13 @@ class FakeAuthRepository implements AuthRepository {
   String? lastResetEmail;
   String? lastCreatedEmail;
   String? lastCreatedPassword;
+  final List<SecondaryAccount> secondaryAccounts = [];
+  String? lastManagedUserId;
+  String? lastManagedNewPassword;
+  String? lastDeletedUserId;
+  bool failNextAccountList = false;
+  bool failNextManagedAccountUpdate = false;
+  bool failNextAccountDeletion = false;
 
   /// When `true`, the next [signIn] throws like Supabase does for bad
   /// credentials, then resets itself.
@@ -69,6 +77,11 @@ class FakeAuthRepository implements AuthRepository {
     String? reauthenticationCode,
     required String newPassword,
   }) async {
+    // Normal self-service password changes are admin-only. A null current
+    // password denotes the recovery flow and remains available to secondary.
+    if (currentPassword != null && (!signedIn || !role.isAdmin)) {
+      throw AuthOperationException('not_admin');
+    }
     if (failNextPasswordChange) {
       failNextPasswordChange = false;
       throw AuthException('password update failed');
@@ -103,6 +116,54 @@ class FakeAuthRepository implements AuthRepository {
     }
     lastCreatedEmail = email.trim();
     lastCreatedPassword = password;
+    secondaryAccounts.add(
+      SecondaryAccount(
+        id: 'fake-secondary-${secondaryAccounts.length + 1}',
+        email: lastCreatedEmail!,
+        createdAt: DateTime.utc(2026),
+      ),
+    );
+  }
+
+  @override
+  Future<List<SecondaryAccount>> listSecondaryAccounts() async {
+    _requireAdmin();
+    if (failNextAccountList) {
+      failNextAccountList = false;
+      throw AuthOperationException('unexpected');
+    }
+    return List<SecondaryAccount>.unmodifiable(secondaryAccounts);
+  }
+
+  @override
+  Future<void> updateSecondaryAccountPassword({
+    required String userId,
+    required String newPassword,
+  }) async {
+    _requireAdmin();
+    if (failNextManagedAccountUpdate) {
+      failNextManagedAccountUpdate = false;
+      throw AuthOperationException('unexpected');
+    }
+    lastManagedUserId = userId;
+    lastManagedNewPassword = newPassword;
+  }
+
+  @override
+  Future<void> deleteSecondaryAccount(String userId) async {
+    _requireAdmin();
+    if (failNextAccountDeletion) {
+      failNextAccountDeletion = false;
+      throw AuthOperationException('unexpected');
+    }
+    lastDeletedUserId = userId;
+    secondaryAccounts.removeWhere((account) => account.id == userId);
+  }
+
+  void _requireAdmin() {
+    if (!signedIn || !role.isAdmin) {
+      throw AuthOperationException('not_admin');
+    }
   }
 
   void dispose() {

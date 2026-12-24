@@ -447,11 +447,12 @@ class ClinicShell extends ConsumerWidget {
             onPressed: () => context.push('/accounts'),
           ),
         ],
-        IconButton(
-          icon: const Icon(Icons.lock_outline),
-          tooltip: changePasswordTitle,
-          onPressed: () => context.push('/change-password'),
-        ),
+        if (isAdmin)
+          IconButton(
+            icon: const Icon(Icons.lock_outline),
+            tooltip: changePasswordTitle,
+            onPressed: () => context.push('/change-password'),
+          ),
         IconButton(
           icon: const Icon(Icons.logout),
           tooltip: logout,

@@ -57,6 +57,12 @@ class SupabaseAuthRepository implements AuthRepository {
     required String newPassword,
   }) async {
     if (currentPassword != null) {
+      // Normal self-service password changes are admin-only. Recovery calls
+      // deliberately omit currentPassword and remain available to secondary.
+      final role = await getCurrentRole();
+      if (!role.isAdmin) {
+        throw const AuthOperationException('not_admin');
+      }
       // Verify the current password with a fresh password sign-in before
       // updating. A wrong password never reaches the update endpoint. The
       // current password is also sent to updateUser because the live project
@@ -123,6 +129,67 @@ class SupabaseAuthRepository implements AuthRepository {
     } on FunctionException catch (error) {
       // functions_client throws for non-2xx responses instead of returning a
       // FunctionResponse with an error field (in the 2.x SDK).
+      throw AuthOperationException(
+        _errorCode(error.status, error.details),
+      );
+    }
+  }
+
+  @override
+  Future<List<SecondaryAccount>> listSecondaryAccounts() async {
+    final data = await _invokeManageSecondaryUsers(const {});
+    final rawAccounts = data is Map ? data['accounts'] : data;
+    final accounts = rawAccounts is List ? rawAccounts : const [];
+    return accounts.map((entry) {
+      if (entry is! Map) {
+        throw const AuthOperationException('unexpected');
+      }
+      final id = entry['id'];
+      final email = entry['email'];
+      final createdAt = entry['created_at'];
+      if (id is! String || email is! String) {
+        throw const AuthOperationException('unexpected');
+      }
+      return SecondaryAccount(
+        id: id,
+        email: email,
+        createdAt: createdAt is String ? DateTime.tryParse(createdAt) : null,
+      );
+    }).toList(growable: false);
+  }
+
+  @override
+  Future<void> updateSecondaryAccountPassword({
+    required String userId,
+    required String newPassword,
+  }) async {
+    await _invokeManageSecondaryUsers({
+      'action': 'update_password',
+      'userId': userId,
+      'password': newPassword,
+    });
+  }
+
+  @override
+  Future<void> deleteSecondaryAccount(String userId) async {
+    await _invokeManageSecondaryUsers({
+      'action': 'delete',
+      'userId': userId,
+    });
+  }
+
+  Future<Object?> _invokeManageSecondaryUsers(
+    Map<String, Object?> body,
+  ) async {
+    try {
+      final response = await _client.functions.invoke(
+        'manage-secondary-users',
+        body: body,
+      );
+      _throwIfErrorResponse(response.data, response.status);
+      return response.data;
+    } on FunctionException catch (error) {
+      // functions_client throws for non-2xx responses in the 2.x SDK.
       throw AuthOperationException(
         _errorCode(error.status, error.details),
       );

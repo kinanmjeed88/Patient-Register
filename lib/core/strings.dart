@@ -71,9 +71,18 @@ String get accountsTitle => tr('إدارة الحسابات', 'Account managemen
 String get addSecondaryAccount => tr('إضافة حساب ثانوي', 'Add secondary account');
 String get createAccountAction => tr('إنشاء الحساب', 'Create account');
 String get secondaryRoleLabel => tr('الدور: حساب ثانوي', 'Role: secondary account');
+String get secondaryAccountsListTitle => tr('الحسابات الثانوية', 'Secondary accounts');
+String get accountActions => tr('إجراءات الحساب', 'Account actions');
+String get noSecondaryAccounts => tr('لا توجد حسابات ثانوية', 'No secondary accounts');
+String get deleteSecondaryAccount => tr('حذف الحساب الثانوي', 'Delete secondary account');
+String get deleteSecondaryAccountConfirm => tr(
+      'هل تريد حذف هذا الحساب الثانوي نهائياً؟ لا يمكن التراجع.',
+      'Delete this secondary account permanently? This cannot be undone.',
+    );
+String get errAccountDeleted => tr('تم حذف الحساب الثانوي', 'Secondary account deleted');
 String get secondaryPermissionsHint => tr(
-      'يمكن للحساب الثانوي الاطلاع، وإضافة المرضى والقياسات الحيوية والمواعيد الجديدة فقط. لا يمكنه التعديل أو الحذف أو إدارة بقية الميزات.',
-      'The secondary account can view data and add new patients, vital measurements and appointments only. It cannot edit, delete or manage other features.',
+      'يمكن للحساب الثانوي الاطلاع، وإضافة المرضى والقياسات الحيوية والمواعيد الجديدة فقط. لا يمكنه التعديل أو الحذف أو إدارة بقية الميزات أو تغيير كلمة مروره من حسابه.',
+      'The secondary account can view data and add new patients, vital measurements and appointments only. It cannot edit, delete, manage other features, or change its own password.',
     );
 String get readOnlyLabel => tr('للاطلاع فقط', 'Read only');
 String get recordViewTitle => tr('تفاصيل السجل الطبي', 'Medical record details');
