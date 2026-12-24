@@ -208,15 +208,19 @@ void main() {
 
     // Every 13pt section pill (Medical History, Examinations &
     // Investigations, Treatments) starts well right of the content edge.
-    // Each title paints as several text runs, so group by line instead
-    // of counting runs.
+    // Each title paints as several text runs, so group by line and check
+    // the first run of each (the pill's gradient fill is not recorded as
+    // a closed shape, so measure the text starts directly).
     final titles = page.textStarts(13);
-    expect(titles.map((p) => p.y).toSet(), hasLength(3));
+    final titlesByLine = <double, List<PdfPoint>>{};
     for (final title in titles) {
-      final pill = page
-          .shapesAround(title)
-          .reduce((a, b) => a.width * a.height <= b.width * b.height ? a : b);
-      expect(pill.left, greaterThan(footer.left + 15));
+      (titlesByLine[title.y] ??= []).add(title);
+    }
+    expect(titlesByLine, hasLength(3));
+    for (final line in titlesByLine.values) {
+      final leftmost =
+          line.map((p) => p.x).reduce((a, b) => a < b ? a : b);
+      expect(leftmost, greaterThan(footer.left + 30));
     }
 
     // Record-row labels (Labs included) start after the same inset:
