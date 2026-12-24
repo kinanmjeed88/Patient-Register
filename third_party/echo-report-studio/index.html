@@ -10,9 +10,10 @@
       browser pans the visual viewport so the field being typed in stays
       visible above the keys. The previous `resizes-content` shrank `100svh`,
       which the `.editor-page` width is derived from, so the whole paper
-      collapsed to a tiny thumbnail while typing. `src/styles/app.css` sizes
-      the paper from `100lvh` (unaffected by the keyboard) and keeps the
-      content clear of the system bars with `env(safe-area-inset-*)`.
+      collapsed to a tiny thumbnail while typing. `EditableSheet` now fits
+      the whole sheet into its fixed editor viewport (both dimensions), so
+      the size never follows the keyboard; `env(safe-area-inset-*)` keeps
+      the content clear of the system bars.
     -->
     <meta
       name="viewport"

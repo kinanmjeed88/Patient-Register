@@ -3,20 +3,26 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 /**
- * Regression guards for the on-screen keyboard behaviour.
+ * Regression guards for the editor viewport behaviour.
  *
  * Typing in a sheet field used to shrink the whole paper to a tiny
  * thumbnail: `interactive-widget=resizes-content` shrank the layout
- * viewport when the keyboard opened, and the paper width is derived from
- * the viewport height (`100svh`), so the sheet collapsed with it. The
- * keyboard must instead FLOAT OVER the page (`overlays-content`) and the
- * paper must be sized from `100lvh`, which the keyboard never changes.
+ * viewport when the keyboard opened, and the paper was sized from the
+ * viewport height, so the sheet collapsed with it. The keyboard must
+ * instead FLOAT OVER the page (`overlays-content`).
+ *
+ * The whole A4 sheet must also fit inside the fixed editor workspace
+ * (between the top bar and the action bar) with no pinch zoom and no
+ * page scrolling underneath translucent sticky bars: EditableSheet fits
+ * the sheet to BOTH dimensions of its viewport, and the editor layout
+ * itself never scrolls.
  */
 
 const ROOT = process.cwd();
 const INDEX_HTML = readFileSync(join(ROOT, 'index.html'), 'utf8');
 const APP_CSS = readFileSync(join(ROOT, 'src/styles/app.css'), 'utf8');
 const RICH_EDITOR = readFileSync(join(ROOT, 'src/ui/components/RichTextEditor.tsx'), 'utf8');
+const EDITABLE_SHEET = readFileSync(join(ROOT, 'src/ui/components/EditableSheet.tsx'), 'utf8');
 
 describe('keyboard viewport behaviour', () => {
   it('lets the keyboard overlay the page instead of resizing it', () => {
@@ -24,13 +30,27 @@ describe('keyboard viewport behaviour', () => {
     expect(INDEX_HTML).not.toContain('interactive-widget=resizes-content');
   });
 
-  it('sizes the editable paper by available width, immune to the keyboard', () => {
-    expect(APP_CSS).toContain('max-width: min(1200px, 100%)');
-    // Height-derived sizing (`100lvh`/`100svh` calc()s) shrank the sheet
-    // on wide windows and could follow the keyboard; width never changes
-    // while typing. The words may still appear in explanatory comments.
+  it('fits the whole paper into the fixed editor viewport, immune to the keyboard', () => {
+    // The editor is a clipped fixed-height row layout, not a scrolling
+    // page: bars are flow rows and the sheet area clips instead of
+    // scrolling under them.
+    expect(APP_CSS).toContain('.app-editor');
+    expect(APP_CSS).toContain('.main-editor');
+    expect(APP_CSS).toContain('place-items: center');
+    // Fit uses both viewport dimensions against the A4 aspect ratio...
+    expect(EDITABLE_SHEET).toContain('entry.contentRect.height');
+    expect(EDITABLE_SHEET).toContain('Math.min(width,');
+    expect(EDITABLE_SHEET).toContain('TEMPLATE_HEIGHT');
+    // ...and never the removed width-only cap or height-derived viewport
+    // formulas that collapsed with the keyboard / shrank on wide windows.
+    // (The words may still appear in explanatory comments.)
+    expect(APP_CSS).not.toContain('max-width: min(1200px, 100%)');
     expect(APP_CSS).not.toContain('(100svh');
     expect(APP_CSS).not.toContain('100lvh - var(--shell-top)');
+  });
+
+  it('has no pinch zoom that could move the sheet over the bars', () => {
+    expect(EDITABLE_SHEET).not.toContain('useSheetZoom');
   });
 
   it('clamps the floating editing bar into the visible (above-keyboard) area', () => {

@@ -293,14 +293,17 @@ it('renders patient data only in inputs and shows measurement suffixes', () => {
     get.mockRestore();
   }
 });
-it('fits the whole A4 sheet to phone width and keeps the 16px authoring font on resize', () => {
-  let resize!: (width: number) => void;
+it('fits the whole A4 sheet inside the editor viewport and keeps the 16px authoring font', () => {
+  let resize!: (width: number, height: number) => void;
   vi.stubGlobal(
     'ResizeObserver',
     class {
       constructor(callback: ResizeObserverCallback) {
-        resize = (width) =>
-          callback([{ contentRect: { width } } as ResizeObserverEntry], this as unknown as ResizeObserver);
+        resize = (width, height) =>
+          callback(
+            [{ contentRect: { width, height } } as ResizeObserverEntry],
+            this as unknown as ResizeObserver,
+          );
       }
       observe() {}
       disconnect() {}
@@ -311,19 +314,35 @@ it('fits the whole A4 sheet to phone width and keeps the 16px authoring font on 
     const frame = document.querySelector<HTMLElement>('.sheet-frame')!;
     const sheet = frame.querySelector<HTMLElement>('.sheet')!;
     expect(frame.style.aspectRatio).toBe(`${TEMPLATE_WIDTH} / ${TEMPLATE_HEIGHT}`);
-    for (const width of [320, 390, 768, 360]) {
-      resize(width);
+    const cases: Array<[number, number]> = [
+      // Tall/narrow (phone portrait): the width decides, height fits easily.
+      [390, 900],
+      [320, 640],
+      // Wide/short (desktop landscape): the height decides so the whole
+      // sheet stays visible instead of overflowing under the bars.
+      [1200, 700],
+      [1440, 800],
+      // Exactly A4-shaped viewport.
+      [694, 981],
+    ];
+    for (const [width, height] of cases) {
+      resize(width, height);
+      const expected = Math.min(width, (height * TEMPLATE_WIDTH) / TEMPLATE_HEIGHT);
+      const displayedWidth = parseFloat(frame.style.width);
+      expect(displayedWidth).toBeCloseTo(expected);
       expect(
         parseFloat(frame.style.getPropertyValue('--paper-width')) *
           Number(frame.style.getPropertyValue('--paper-scale')),
-      ).toBeCloseTo(width);
+      ).toBeCloseTo(expected);
+      // The displayed height (from the A4 aspect ratio) fits the viewport too.
+      expect((displayedWidth * TEMPLATE_HEIGHT) / TEMPLATE_WIDTH).toBeLessThanOrEqual(height + 0.001);
       expect(sheet.style.getPropertyValue('--cell-font')).toBe('16px');
     }
   } finally {
     vi.unstubAllGlobals();
   }
 });
-it('zooms between fit and 4x around two fingers without claiming ordinary touches', () => {
+it('does not zoom the sheet on a two-finger touch', () => {
   mount();
   const frame = document.querySelector<HTMLElement>('.sheet-frame')!;
   const parent = frame.parentElement!;
@@ -331,17 +350,14 @@ it('zooms between fit and 4x around two fingers without claiming ordinary touche
     { clientX: 0, clientY: 20 },
     { clientX: x, clientY: 20 },
   ];
-  expect(fireEvent.touchStart(parent, { touches: fingers(20).slice(0, 1) })).toBe(true);
   fireEvent.touchStart(parent, { touches: fingers(50) });
-  fireEvent.touchMove(parent, { touches: fingers(100) });
-  expect(frame.style.width).toBe('200%');
   fireEvent.touchMove(parent, { touches: fingers(400) });
-  expect(frame.style.width).toBe('400%');
   fireEvent.touchEnd(parent);
-  fireEvent.touchStart(parent, { touches: fingers(200) });
-  fireEvent.touchMove(parent, { touches: fingers(20) });
-  expect(frame.style.width).toBe('100%');
+  // No app-level pinch zoom: the frame keeps its fit size (unset here
+  // because jsdom reports a 0-sized viewport) and nothing scrolls.
+  expect(frame.style.width).toBe('');
   expect(parent.scrollLeft).toBe(0);
+  expect(parent.scrollTop).toBe(0);
 });
 it('fits an overflowing Arabic name after blur without altering the input value', () => {
   const report = createEmptyReport();

@@ -254,7 +254,7 @@ export function App(): JSX.Element {
   }, [actions, ensurePatientReady]);
 
   return (
-    <div className="app">
+    <div className={view === 'editor' ? 'app app-editor' : 'app'}>
       <header className="topbar">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">
@@ -335,7 +335,7 @@ export function App(): JSX.Element {
         </div>
       )}
 
-      <main className="main">
+      <main className={view === 'editor' ? 'main main-editor' : 'main'}>
         {view === 'archive' ? (
           <ArchiveView
             folders={state.folders}
