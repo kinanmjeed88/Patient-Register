@@ -22,6 +22,7 @@ void main() {
         authUiStateProvider.overrideWithValue(
           AuthState(isSignedIn: true, role: role),
         ),
+        accountRoleProvider.overrideWithValue(role),
       ],
       child: MaterialApp(home: child),
     );
