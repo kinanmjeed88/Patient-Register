@@ -1,3 +1,23 @@
+## Echo editor: single action bar; paper fills the available width (decided)
+
+- The editor rendered the same ActionBar twice (top and bottom) so
+  the buttons stayed reachable after scrolling. The user asked to
+  drop the bottom copy (back / print / export-image are all in the
+  top sticky bar, along with the save-state chip, draft-conclusion
+  and save-to-patient actions). The bottom instance is removed
+  from `App.tsx`; the top sticky bar remains the single source.
+- The sheet was capped by a viewport-height formula
+  (`min(900px, (100lvh - bars) * 210/297)`), which shrank it on
+  wide windows and left the middle area between the bars largely
+  unused. `.editor-page` now takes the available width up to a
+  readable cap (`min(1200px, 100%)`); the page scrolls under the
+  sticky bars when taller than the viewport so nothing disappears,
+  and width-based sizing keeps the paper stable while typing with
+  the on-screen keyboard floating over it.
+- `assets/echo_studio` was regenerated with the repo's own
+  `tool/build_echo_studio_assets.sh` (the same build CI runs), so
+  the committed bundle matches the edited source.
+
 ## Echo Windows blank page: bundle inlined into the served page + in-page error collector (decided)
 
 - Evidence update: the on-device diagnostics banner fired with an

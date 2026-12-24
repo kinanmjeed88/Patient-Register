@@ -399,19 +399,6 @@ export function App(): JSX.Element {
               </div>
             </div>
 
-            {/* Repeated at the end so the same buttons are reachable after scrolling. */}
-            <ActionBar
-              language={language}
-              dirty={state.dirty}
-              busy={state.busy}
-              imageScale={state.settings.imageScale}
-              onBack={handleBack}
-              onExportImage={handleExportImage}
-              onPrint={handlePrint}
-              onGenerateConclusion={handleGenerateConclusion}
-              onSaveToPatient={patientContext ? handleSaveToPatient : undefined}
-            />
-
             {/*
               Print layer: the fully painted A4 page, hidden on screen and the
               only thing `window.print()` sends to the printer — identical to
