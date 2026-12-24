@@ -172,16 +172,27 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
     final reviewText = prescription.reviewAfter?.trim() ?? '';
     final review = reviewText.isEmpty ? null : reviewText;
 
-    return CenteredContent(
-      maxWidth: kDetailMaxWidth,
-      child: ListView(
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(prescriptionTitle(prescription.rxNumber)),
+        leading: IconButton(
+          tooltip: back,
+          icon: const Icon(Icons.arrow_back),
+          onPressed: () {
+            final navigator = Navigator.of(context);
+            if (navigator.canPop()) {
+              navigator.pop();
+            } else {
+              context.go('/patients/$patientId');
+            }
+          },
+        ),
+      ),
+      body: CenteredContent(
+        maxWidth: kDetailMaxWidth,
+        child: ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Text(
-          prescriptionTitle(prescription.rxNumber),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        const SizedBox(height: 4),
         Text(
           formatDate(prescription.visitDate),
           style: Theme.of(context).textTheme.bodySmall,
@@ -247,7 +258,8 @@ class PrescriptionDetailsScreen extends ConsumerWidget {
             style: Theme.of(context).textTheme.bodySmall,
           ),
       ],
-    ),
+        ),
+      ),
     );
   }
 }

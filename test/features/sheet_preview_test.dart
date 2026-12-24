@@ -99,6 +99,65 @@ void main() {
     expect(printing.printed, isEmpty);
   });
 
+  testWidgets('the back button returns from prescription details',
+      (tester) async {
+    final prescription = PrescriptionSummary(
+      id: 'rx1',
+      rxNumber: 1,
+      visitDate: DateTime.utc(2026, 12, 20),
+      items: const [DrugItem(name: 'Aspirin tab 100 mg')],
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          patientsRepositoryProvider.overrideWithValue(
+            FakePatientsRepository(
+              records: const [
+                PatientDetails(
+                  id: 'p1',
+                  fullName: 'أحمد علي',
+                  phone: '+9647701112223',
+                  isActive: true,
+                ),
+              ],
+            ),
+          ),
+          recordsRepositoryProvider.overrideWithValue(FakeRecordsRepository()),
+          vitalsRepositoryProvider.overrideWithValue(FakeVitalsRepository()),
+        ],
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: TextButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (_) => PrescriptionDetailsScreen(
+                        patientId: 'p1',
+                        prescription: prescription,
+                      ),
+                    ),
+                  ),
+                  child: const Text('open details'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open details'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrescriptionDetailsScreen), findsOneWidget);
+    expect(find.byIcon(Icons.arrow_back), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.arrow_back));
+    await tester.pumpAndSettle();
+    expect(find.byType(PrescriptionDetailsScreen), findsNothing);
+    expect(find.text('open details'), findsOneWidget);
+  });
+
   testWidgets('the style buttons still print at once', (tester) async {
     final printing = await openPrintDialog(tester);
     await tester.tap(find.text(sheetBlackAndWhite));

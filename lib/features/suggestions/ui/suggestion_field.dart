@@ -223,16 +223,15 @@ class _SuggestionFieldState extends ConsumerState<SuggestionField> {
         child: CompositedTransformFollower(
           link: _link,
           showWhenUnlinked: false,
-          // The follower's bottom edge sits on the field's top edge, so the
-          // list grows upward from the box.
-          targetAnchor: Alignment.topLeft,
-          followerAnchor: Alignment.bottomLeft,
+          // The list hangs below the field: the follower's top edge
+          // sits on the field's bottom edge and suggestions stack
+          // downward, first option closest to the box.
+          targetAnchor: Alignment.bottomLeft,
+          followerAnchor: Alignment.topLeft,
           child: Material(
             elevation: 4,
             borderRadius: BorderRadius.circular(8),
             child: Column(
-              // First suggestion ends up closest to the box.
-              verticalDirection: VerticalDirection.up,
               mainAxisSize: MainAxisSize.min,
               children: [
                 for (var i = 0; i < _options.length; i++)

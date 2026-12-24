@@ -1,3 +1,17 @@
+## Prescription details back button; suggestions below the field; English-only record input (decided)
+
+- `PrescriptionDetailsScreen` had no Scaffold/AppBar at all, so there
+  was no visible way back (desktop especially). It now has an AppBar
+  titled with the prescription number and an explicit back button
+  that pops when possible and otherwise goes to the patient file.
+- `SuggestionField`'s overlay hangs below its field everywhere
+  (follower top edge on the field's bottom edge, downward stack);
+  previously it grew upward from the field's top edge by design.
+- All eight medical-record fields convert Arabic-(101)-keyboard
+  keystrokes to same-key English on the fly (`convertArabicKeyboard`),
+  so record input is English whatever the keyboard language, on
+  Windows and phone alike. Stored suggestions are inserted verbatim.
+
 ## Echo on Windows: native window (InAppBrowser) instead of the embedded WebView (decided)
 
 - Supersedes the embedded-WebView attempts above: the user still saw a

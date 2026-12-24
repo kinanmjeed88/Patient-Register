@@ -350,6 +350,57 @@ void main() {
   });
 
   group('entry screens smoke', () {
+    testWidgets('record fields convert Arabic-layout typing to English',
+        (tester) async {
+      final router = GoRouter(
+        initialLocation: '/home',
+        routes: [
+          GoRoute(
+            path: '/home',
+            builder: (context, state) => Scaffold(
+              body: TextButton(
+                onPressed: () => context.push('/form'),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+          GoRoute(
+            path: '/form',
+            builder: (context, state) =>
+                const Scaffold(body: RecordFormScreen(patientId: 'p1')),
+          ),
+        ],
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            recordsRepositoryProvider
+                .overrideWithValue(FakeRecordsRepository()),
+            suggestionsRepositoryProvider
+                .overrideWithValue(FakeSuggestionsRepository()),
+          ],
+          child: MaterialApp.router(routerConfig: router),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final chief = find.descendant(
+        of: find.widgetWithText(SuggestionField, sheetChiefComplaintLabel),
+        matching: find.byType(TextFormField),
+      );
+      expect(chief, findsOneWidget);
+      // Arabic (101) layout keys for "Pan": ح ش ى sit on the P/a/n keys.
+      // The record form accepts English input only, whatever the
+      // keyboard language, so the text converts on the fly.
+      await tester.enterText(chief, 'حشى');
+      await tester.pump();
+      expect(
+        tester.widget<TextFormField>(chief).controller!.text,
+        'Pan',
+      );
+    });
+
     testWidgets('record form saves through the repository', (tester) async {
       final fake = FakeRecordsRepository();
       final suggestions = FakeSuggestionsRepository();

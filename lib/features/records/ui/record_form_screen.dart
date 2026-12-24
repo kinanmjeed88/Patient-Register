@@ -299,6 +299,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.chiefComplaint,
                 label: sheetChiefComplaintLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -306,6 +307,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.pmh,
                 label: sheetPmhLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -313,6 +315,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.ph,
                 label: sheetPshLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               Text(
@@ -325,6 +328,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.examination,
                 label: sheetExaminationLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -332,6 +336,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.ecg,
                 label: sheetEcgLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -339,6 +344,7 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.echo,
                 label: sheetEchoLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               SuggestionField(
@@ -346,12 +352,14 @@ class _RecordFormScreenState extends ConsumerState<RecordFormScreen> {
                 capitalizeFirst: true,
                 scope: SuggestionScopes.cathReport,
                 label: sheetCathLabel,
+                convertArabicKeyboard: true,
               ),
               const SizedBox(height: 12),
               SuggestionField(
                 controller: _labs,
                 scope: SuggestionScopes.labTests,
                 label: sheetLabsLabel,
+                convertArabicKeyboard: true,
                 capitalizeFirst: true,
               ),
               if (_error != null) ...[
