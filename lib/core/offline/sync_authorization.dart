@@ -22,10 +22,14 @@ String? _payloadId(PendingOp op, String key) {
 /// Unknown roles, malformed operations, and missing grants fail closed. The
 /// database RLS and triggers remain the final authority for direct PostgREST
 /// calls. Administrators retain the existing full-access behavior.
+/// [vitalsExists] supplies the server-side existence check for a vitals save:
+/// a secondary account may create a first measurement without the edit grant,
+/// but updating an existing measurement requires [AccountPermissions.canEditPatients].
 bool canSyncForRole(
   AccountRole role,
   PendingOp op, {
   AccountPermissions permissions = AccountPermissions.none,
+  bool? vitalsExists,
 }) {
   if (role.isAdmin) return true;
   if (!role.isSecondary) return false;
@@ -109,10 +113,11 @@ bool canSyncForRole(
         return effective.canManageAppointments;
       case OfflineOpKinds.vitalsSave:
         final draft = VitalsDraft.fromJson(_draftMap(op));
-        // SupabaseVitalsRepository uses INSERT (never upsert) for this role.
-        // The provider additionally checks for an existing row before replay.
-        // Patient edit/delete grants do not unlock vital-sign updates.
-        return draft.patientId.isNotEmpty;
+        if (draft.patientId.isEmpty) return false;
+        // Creating the first measurement remains part of the secondary
+        // baseline. An existing row is an update and needs the patient-edit
+        // grant; the provider supplies vitalsExists after reading the server.
+        return vitalsExists != true || effective.canEditPatients;
       default:
         // patientSetActive, medical records, prescriptions, suggestions, and
         // every unknown operation remain admin-only for secondary accounts.

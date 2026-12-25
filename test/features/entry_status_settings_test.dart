@@ -731,6 +731,7 @@ void main() {
       required FakePatientsRepository patients,
       required _FakeVitalsRepository vitals,
       String? patientId,
+      AuthState? authState,
     }) async {
       // Tall surface: the whole form (personal info + vitals + save)
       // fits without scrolling, like the real phone/desktop windows.
@@ -761,7 +762,11 @@ void main() {
         ProviderScope(
           overrides: [
             authUiStateProvider.overrideWithValue(
-              const AuthState(isSignedIn: true, role: AccountRole.admin),
+              authState ??
+                  const AuthState(
+                    isSignedIn: true,
+                    role: AccountRole.admin,
+                  ),
             ),
             patientsRepositoryProvider.overrideWithValue(patients),
             vitalsRepositoryProvider.overrideWithValue(vitals),
@@ -864,6 +869,57 @@ void main() {
       expect(vitals.savedDrafts, hasLength(1));
       expect(vitals.savedDrafts.single.pr, 72);
       expect(vitals.savedDrafts.single.bpSys, 120);
+    });
+
+    testWidgets('secondary patient edit grant saves vitals in patient form',
+        (tester) async {
+      final patients = FakePatientsRepository(
+        records: const [
+          PatientDetails(
+            id: 'p1',
+            fullName: 'Test Patient',
+            phone: '+9647701112223',
+            isActive: true,
+          ),
+        ],
+      );
+      final vitals = _FakeVitalsRepository({
+        'p1': VitalsSnapshot(
+          patientId: 'p1',
+          measuredAt: DateTime.now().toUtc(),
+          bpSys: 120,
+          bpDia: 80,
+          pr: 70,
+          spo2: 98,
+          temperature: 36.5,
+        ),
+      });
+      await pumpPatientForm(
+        tester,
+        patients: patients,
+        vitals: vitals,
+        patientId: 'p1',
+        authState: const AuthState(
+          isSignedIn: true,
+          role: AccountRole.secondary,
+          permissions: AccountPermissions(canEditPatients: true),
+        ),
+      );
+
+      expect(tester.widget<TextField>(vitalField(0)).readOnly, isFalse);
+      await enterVital(tester, 2, '72');
+      await tester.scrollUntilVisible(
+        find.text(save),
+        200,
+        scrollable: find
+            .ancestor(of: find.text(save), matching: find.byType(Scrollable))
+            .first,
+      );
+      await tester.tap(find.text(save));
+      await tester.pumpAndSettle();
+
+      expect(vitals.savedDrafts, hasLength(1));
+      expect(vitals.savedDrafts.single.pr, 72);
     });
 
     // ---- Audit: prescription save scenarios ----

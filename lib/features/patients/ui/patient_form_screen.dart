@@ -151,7 +151,8 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
       setState(() => _error = errNoPermission);
       return;
     }
-    final canEditVitals = !_isEdit || role.isAdmin;
+    final canEditVitals =
+        !_isEdit || role.isAdmin || permissions.canEditPatients;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final phone = normalizePhone(_phone.text);
@@ -244,7 +245,8 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
     if (_isEdit && !permissions.canEditPatients) {
       return Center(child: Text(errNoPermission));
     }
-    final canEditVitals = !_isEdit || role.isAdmin;
+    final canEditVitals =
+        !_isEdit || role.isAdmin || permissions.canEditPatients;
 
     // Bounded-height scrollable: a shrinkWrap list inside Center cannot
     // scroll when the content is taller than the window (small Windows

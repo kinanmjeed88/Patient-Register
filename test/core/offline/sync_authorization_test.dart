@@ -104,16 +104,55 @@ void main() {
     );
   });
 
-  test('vitals payload is validated but remains insert-only', () {
+  test('vitals update requires the patient edit grant', () {
     final valid = queued(OfflineOpKinds.vitalsSave, {
       'patient_id': 'patient-1',
       'bp_sys': 120,
     });
+    final edit = AccountPermissions(canEditPatients: true);
+
+    // The first measurement remains available without an additional grant.
     expect(canSyncForRole(AccountRole.secondary, valid), isTrue);
     expect(
       canSyncForRole(
         AccountRole.secondary,
+        valid,
+        vitalsExists: false,
+      ),
+      isTrue,
+    );
+    // Once the server reports an existing row, the same operation is an update.
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        valid,
+        vitalsExists: true,
+      ),
+      isFalse,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        valid,
+        permissions: AccountPermissions(canDeletePatients: true),
+        vitalsExists: true,
+      ),
+      isFalse,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        valid,
+        permissions: edit,
+        vitalsExists: true,
+      ),
+      isTrue,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
         queued(OfflineOpKinds.vitalsSave, {'bp_sys': 120}),
+        vitalsExists: false,
       ),
       isFalse,
     );

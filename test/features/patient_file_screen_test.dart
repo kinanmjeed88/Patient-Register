@@ -25,7 +25,11 @@ void main() {
   final visitDate = DateTime.utc(2026, 12, 10);
   final appointmentTime = DateTime.utc(2026, 12, 18, 9);
 
-  Future<void> pumpFile(WidgetTester tester) async {
+  Future<void> pumpFile(
+    WidgetTester tester, {
+    AuthState? authState,
+    VitalsRepository? vitals,
+  }) async {
     // Wide surface: the scrollable TabBar's fifth tab (الوصفات، آخر قسم)
     // must be tappable without dragging.
     tester.view.physicalSize = const Size(1280, 800);
@@ -35,7 +39,8 @@ void main() {
       ProviderScope(
         overrides: [
           authUiStateProvider.overrideWithValue(
-            const AuthState(isSignedIn: true, role: AccountRole.admin),
+            authState ??
+                const AuthState(isSignedIn: true, role: AccountRole.admin),
           ),
           patientsRepositoryProvider.overrideWithValue(
             FakePatientsRepository(
@@ -49,7 +54,9 @@ void main() {
               ],
             ),
           ),
-          vitalsRepositoryProvider.overrideWithValue(_FakeVitalsRepository()),
+          vitalsRepositoryProvider.overrideWithValue(
+            vitals ?? _FakeVitalsRepository(),
+          ),
           appointmentsRepositoryProvider.overrideWithValue(
             FakeAppointmentsRepository(
               items: [
@@ -122,6 +129,70 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(5));
   });
 
+  testWidgets('secondary patient edit grant allows existing vitals updates',
+      (tester) async {
+    final vitals = _FakeVitalsRepository(
+      initial: VitalsSnapshot(
+        patientId: 'p1',
+        measuredAt: DateTime.now().toUtc(),
+        bpSys: 120,
+        bpDia: 80,
+        pr: 70,
+        spo2: 98,
+        temperature: 36.5,
+      ),
+    );
+    await pumpFile(
+      tester,
+      authState: const AuthState(
+        isSignedIn: true,
+        role: AccountRole.secondary,
+        permissions: AccountPermissions(canEditPatients: true),
+      ),
+      vitals: vitals,
+    );
+
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(5));
+    expect(tester.widget<TextField>(fields.at(0)).readOnly, isFalse);
+    await tester.enterText(fields.at(2), '72');
+    await tester.ensureVisible(find.text(save));
+    await tester.tap(find.text(save));
+    await tester.pumpAndSettle();
+
+    expect(vitals.savedDrafts, hasLength(1));
+    expect(vitals.savedDrafts.single.pr, 72);
+  });
+
+  testWidgets('secondary without patient edit grant keeps vitals read-only',
+      (tester) async {
+    final vitals = _FakeVitalsRepository(
+      initial: VitalsSnapshot(
+        patientId: 'p1',
+        measuredAt: DateTime.now().toUtc(),
+        bpSys: 120,
+      ),
+    );
+    await pumpFile(
+      tester,
+      authState: const AuthState(
+        isSignedIn: true,
+        role: AccountRole.secondary,
+      ),
+      vitals: vitals,
+    );
+
+    final fields = find.byType(TextField);
+    expect(fields, findsNWidgets(5));
+    expect(
+      tester
+          .widgetList<TextField>(fields)
+          .every((field) => field.readOnly),
+      isTrue,
+    );
+    expect(find.text(save), findsNothing);
+  });
+
   testWidgets('appointments tab lists the patient rows', (tester) async {
     await pumpFile(tester);
 
@@ -151,11 +222,20 @@ void main() {
   });
 }
 
-/// Minimal in-memory vitals fake: no measurement stored for the patient.
+/// In-memory vitals fake with an optional existing measurement.
 class _FakeVitalsRepository implements VitalsRepository {
-  @override
-  Future<VitalsSnapshot?> fetchForPatient(String patientId) async => null;
+  _FakeVitalsRepository({VitalsSnapshot? initial}) : _row = initial;
+
+  VitalsSnapshot? _row;
+  final List<VitalsDraft> savedDrafts = <VitalsDraft>[];
 
   @override
-  Future<VitalsSnapshot> save(VitalsDraft draft) async => draft.toSnapshot();
+  Future<VitalsSnapshot?> fetchForPatient(String patientId) async => _row;
+
+  @override
+  Future<VitalsSnapshot> save(VitalsDraft draft) async {
+    savedDrafts.add(draft);
+    _row = draft.toSnapshot();
+    return _row!;
+  }
 }

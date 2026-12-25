@@ -93,8 +93,8 @@ String get permissionEditPatient => tr(
       'Edit patients',
     );
 String get permissionEditPatientHint => tr(
-      'يسمح بتعديل بيانات مريض موجود.',
-      'Allows editing an existing patient.',
+      'يسمح بتعديل بيانات مريض موجود والفعاليات الحيوية المرتبطة به.',
+      'Allows editing an existing patient and their vital signs.',
     );
 String get permissionDeletePatient => tr(
       'حذف المريض',

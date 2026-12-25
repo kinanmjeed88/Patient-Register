@@ -153,11 +153,19 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
         final draft = VitalsDraft.fromJson(
           Map<String, dynamic>.from(op.payload['draft'] as Map),
         );
-        // INSERT alone prevents an overwrite, but checking first also gives
-        // the caller an immediate rejection and rolls back its optimistic
-        // cache entry instead of leaving a false measurement on screen.
+        // A first measurement keeps the original create-only path. If a row
+        // already exists, re-check with its actual existence so only the
+        // patient-edit grant can authorize an update. This also gives the
+        // caller an immediate rejection and rolls back the optimistic cache.
         final existing = await remoteVitals.fetchForPatient(draft.patientId);
-        if (existing != null) return false;
+        if (!canSyncForRole(
+          role,
+          op,
+          permissions: permissions,
+          vitalsExists: existing != null,
+        )) {
+          return false;
+        }
         // Do not replay under a different account/role/permission set after
         // the asynchronous existing-row check.
         return ref.read(accountRoleProvider) == role &&
