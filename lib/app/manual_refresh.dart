@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -84,8 +86,32 @@ Future<void> _refreshProvider(
   // inspect the AsyncValue and await the actual remote request.
   container.invalidate(provider);
   final value = container.read(provider);
-  if (value is AsyncValue<Object?>) {
-    await value.future;
+  if (value is! AsyncValue<Object?>) return;
+
+  // Riverpod 2.6 exposes the request future on FutureProvider.future, not on
+  // AsyncValue. Listening to the provider works for every initialized target
+  // and also handles a refresh that retains its previous data while loading.
+  final completer = Completer<void>();
+  final subscription = container.listen<Object?>(
+    provider,
+    (_, next) {
+      if (next is! AsyncValue<Object?> ||
+          next.isLoading ||
+          completer.isCompleted) {
+        return;
+      }
+      next.when(
+        data: (_) => completer.complete(),
+        error: (error, stack) => completer.completeError(error, stack),
+        loading: () {},
+      );
+    },
+    fireImmediately: true,
+  );
+  try {
+    await completer.future;
+  } finally {
+    subscription.close();
   }
 }
 
