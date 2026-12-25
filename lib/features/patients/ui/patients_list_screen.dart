@@ -109,7 +109,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
         _error = e;
         _loading = false;
       });
-      if (propagateErrors) throw e;
+      if (propagateErrors) rethrow;
     }
   }
 
