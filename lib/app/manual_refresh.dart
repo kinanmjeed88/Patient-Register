@@ -71,7 +71,7 @@ class _ManualRefreshButtonState extends ConsumerState<ManualRefreshButton> {
         status.pendingCount == 0 &&
         status.failedCount == 0;
     final message = error != null
-        ? mapErrorToArabic(error!)
+        ? mapErrorToArabic(error)
         : settled
             ? syncDone
             : syncStillPending;
