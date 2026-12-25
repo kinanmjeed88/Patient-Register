@@ -9,9 +9,10 @@
 --
 -- Run order on a fresh local database (as a superuser):
 --   1. supabase/tests/bootstrap_local.sql
---   2. supabase/migrations/0001_init.sql through 0009_secondary_permissions.sql
+--   2. supabase/migrations/0001_init.sql through
+--      0010_fail_closed_account_permissions.sql
 --      (apply the numbered files in order; 0005/0006 are live-only legacy files)
---   3. supabase/tests/rls_check.sql   (optional; requires 0008/0009)
+--   3. supabase/tests/rls_check.sql   (optional; requires 0008/0009/0010)
 --   4. supabase/tests/secondary_permissions_check.sql (optional)
 --   5. supabase/seed.sql              (optional, dev data only)
 

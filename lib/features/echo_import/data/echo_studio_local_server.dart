@@ -438,9 +438,17 @@ window.flutter_inappwebview = window.flutter_inappwebview || {
   /// origins would let any website talk to this loopback server.
   static String? _loopbackOrigin(String? origin) {
     if (origin == null) return null;
+    final server = _server;
+    if (server == null) return null;
     final uri = Uri.tryParse(origin);
     if (uri == null || uri.scheme != 'http') return null;
     if (uri.host != '127.0.0.1' && uri.host != 'localhost') return null;
+    // A loopback hostname is not enough: another local web server can use a
+    // different port and must not be able to call the report bridge. Require
+    // the exact origin (including its port) of this Echo server.
+    if (uri.port != server.port) return null;
+    if (uri.userInfo.isNotEmpty || uri.hasQuery || uri.hasFragment) return null;
+    if (uri.path.isNotEmpty && uri.path != '/') return null;
     return origin;
   }
 

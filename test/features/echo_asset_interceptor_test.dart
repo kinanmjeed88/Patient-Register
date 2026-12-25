@@ -358,6 +358,33 @@ void main() {
       );
     });
 
+    test('bridge POST from another loopback port is rejected', () async {
+      var called = false;
+      EchoStudioLocalServer.bridgeHandler = (name, payload) async {
+        called = true;
+        return {'ok': true};
+      };
+      final foreignPort = port == 65535 ? port - 1 : port + 1;
+      final response = await request(
+        'POST',
+        '/__patient_register_bridge',
+        requestHeaders: {
+          'Origin': 'http://127.0.0.1:$foreignPort',
+          'Content-Type': 'application/json',
+        },
+        requestBody: jsonEncode({
+          'name': 'echoReportSaved',
+          'payload': {'id': 'r1'},
+        }),
+      );
+      expect(response.status, 403);
+      expect(called, isFalse);
+      expect(
+        jsonDecode(response.body),
+        {'ok': false, 'reason': 'forbidden_origin'},
+      );
+    });
+
     test('missing files are 404 and HEAD has no body', () async {
       final missing = await request('GET', '/no-such-file.js');
       expect(missing.status, 404);
