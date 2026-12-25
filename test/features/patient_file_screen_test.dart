@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/app/clinic_shell.dart';
 import 'package:clinic_app/core/offline/offline_providers.dart';
-import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
