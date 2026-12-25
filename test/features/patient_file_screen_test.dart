@@ -2,6 +2,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:clinic_app/app/clinic_shell.dart';
+import 'package:clinic_app/core/offline/offline_providers.dart';
+import 'package:clinic_app/core/offline/offline_store.dart';
+import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
@@ -21,6 +25,8 @@ import 'package:clinic_app/features/records/data/records_repository.dart';
 import 'package:clinic_app/features/records/providers/records_providers.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 
+import '../core/offline/offline_stubs.dart';
+
 void main() {
   final visitDate = DateTime.utc(2026, 12, 10);
   final appointmentTime = DateTime.utc(2026, 12, 18, 9);
@@ -29,6 +35,9 @@ void main() {
     WidgetTester tester, {
     AuthState? authState,
     VitalsRepository? vitals,
+    PatientsRepository? patients,
+    SyncEngine? engine,
+    bool withManualRefresh = false,
   }) async {
     // Wide surface: the scrollable TabBar's fifth tab (الوصفات، آخر قسم)
     // must be tappable without dragging.
@@ -43,17 +52,19 @@ void main() {
                 const AuthState(isSignedIn: true, role: AccountRole.admin),
           ),
           patientsRepositoryProvider.overrideWithValue(
-            FakePatientsRepository(
-              records: const [
-                PatientDetails(
-                  id: 'p1',
-                  fullName: 'أحمد علي',
-                  phone: '+9647701112223',
-                  isActive: true,
+            patients ??
+                FakePatientsRepository(
+                  records: const [
+                    PatientDetails(
+                      id: 'p1',
+                      fullName: 'أحمد علي',
+                      phone: '+9647701112223',
+                      isActive: true,
+                    ),
+                  ],
                 ),
-              ],
-            ),
           ),
+          if (engine != null) syncEngineProvider.overrideWithValue(engine),
           vitalsRepositoryProvider.overrideWithValue(
             vitals ?? _FakeVitalsRepository(),
           ),
@@ -101,8 +112,13 @@ void main() {
             ),
           ),
         ],
-        child: const MaterialApp(
-          home: Scaffold(body: PatientFileScreen(patientId: 'p1')),
+        child: MaterialApp(
+          home: withManualRefresh
+              ? const ClinicShell(
+                  location: '/patients/p1',
+                  child: PatientFileScreen(patientId: 'p1'),
+                )
+              : const Scaffold(body: PatientFileScreen(patientId: 'p1')),
         ),
       ),
     );
@@ -162,6 +178,66 @@ void main() {
 
     expect(valueAt(0), '135');
     expect(valueAt(1), '85');
+  });
+
+  testWidgets('manual refresh updates the open patient and vitals in place',
+      (tester) async {
+    final patients = FakePatientsRepository(
+      records: const [
+        PatientDetails(
+          id: 'p1',
+          fullName: 'الاسم القديم',
+          phone: '+9647701112223',
+          isActive: true,
+        ),
+      ],
+    );
+    final vitals = _FakeVitalsRepository(
+      initial: VitalsSnapshot(
+        patientId: 'p1',
+        measuredAt: DateTime.now().toUtc(),
+        bpSys: 120,
+        bpDia: 80,
+      ),
+    );
+    final engine = SyncEngine(
+      store: InMemoryOfflineStore(),
+      handlers: const {},
+    );
+    addTearDown(engine.dispose);
+    await pumpFile(
+      tester,
+      authState: const AuthState(
+        isSignedIn: true,
+        role: AccountRole.secondary,
+        permissions: AccountPermissions(canEditPatients: true),
+      ),
+      patients: patients,
+      vitals: vitals,
+      engine: engine,
+      withManualRefresh: true,
+    );
+
+    await patients.save(PatientDraft(
+      id: 'p1',
+      fullName: 'الاسم الجديد',
+      phone: '+9647701112223',
+    ));
+    vitals.setRow(VitalsSnapshot(
+      patientId: 'p1',
+      measuredAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),
+      bpSys: 135,
+      bpDia: 85,
+    ));
+
+    await tester.tap(find.byKey(const Key('manual-refresh-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الاسم الجديد'), findsOneWidget);
+    expect(find.text('الاسم القديم'), findsNothing);
+    final fields = find.byType(TextField);
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, '135');
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, '85');
   });
 
   testWidgets('secondary patient edit grant allows existing vitals updates',
