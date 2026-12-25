@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
+import 'package:clinic_app/core/errors.dart' show errInvalidValue;
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
@@ -67,6 +68,58 @@ void main() {
       expect(store.ops.single.kind, OfflineOpKinds.patientSave);
       expect((await repo.list()).map((p) => p.id), [saved.id]);
       expect(engine.status.isOnline, isFalse);
+    });
+
+    test('offline patient rejected on reconnect is preserved and not retried',
+        () async {
+      final repo = OfflinePatientsRepository(patients, store, engine);
+      patients.failNetwork = true;
+
+      final saved = await repo.save(
+        PatientDraft(
+          fullName: 'x',
+          phone: '07701234567',
+          notes: 'keep this draft',
+        ),
+      );
+
+      expect(store.ops, hasLength(1));
+      expect(store.ops.single.blocked, isFalse);
+      expect((await repo.list()).single.id, saved.id);
+
+      patients.failNetwork = false;
+      patients.saveError = PostgrestException(
+        message: 'new row violates check constraint',
+        code: '23514',
+      );
+
+      await engine.flush();
+
+      expect(patients.saveAttempts, 1);
+      expect(store.ops, hasLength(1));
+      final rejected = store.ops.single;
+      expect(rejected.blocked, isTrue);
+      expect(rejected.attempts, 1);
+      expect(rejected.payload['draft']['full_name'], 'x');
+      expect(rejected.payload['draft']['notes'], 'keep this draft');
+      expect(rejected.payload['draft']['assigned_id'], saved.id);
+      expect(engine.status.failedCount, 1);
+      expect(engine.status.lastError, errInvalidValue);
+      expect(engine.status.showBanner, isTrue);
+      expect(engine.status.isOnline, isTrue);
+
+      final cached =
+          (await store.getJson(OfflineCacheKeys.patientsIndex())) as List;
+      expect(cached.single['full_name'], 'x');
+      expect(cached.single['notes'], 'keep this draft');
+
+      // A business rejection is terminal until the user explicitly retries or
+      // discards it. Automatic flushes must not retry it forever.
+      await engine.flush();
+      await engine.flush();
+      expect(patients.saveAttempts, 1);
+      expect(store.ops.single.blocked, isTrue);
+      expect(store.ops.single.payload['draft']['notes'], 'keep this draft');
     });
 
     test('online save syncs immediately and keeps the client id', () async {
