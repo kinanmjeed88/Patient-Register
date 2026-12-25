@@ -269,6 +269,13 @@ void main() {
 
     expect(find.text(syncDone), findsNothing);
     expect(find.text(errUnexpected), findsWidgets);
+    expect(
+      find.descendant(
+        of: find.byKey(const Key('manual-refresh-button')),
+        matching: find.byType(CircularProgressIndicator),
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('manual refresh is hidden on forms and Echo routes',
