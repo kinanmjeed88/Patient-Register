@@ -38,7 +38,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
     super.initState();
     _unregisterReload = ref
         .read(patientsListReloadControllerProvider)
-        .register(_load);
+        .register(_reloadFromController);
     _load(reset: true);
   }
 
@@ -69,7 +69,13 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
     }
   }
 
-  Future<void> _load({bool reset = false}) async {
+  Future<void> _reloadFromController({bool reset = false}) =>
+      _load(reset: reset, propagateErrors: true);
+
+  Future<void> _load({
+    bool reset = false,
+    bool propagateErrors = false,
+  }) async {
     // A reset is a new request, even if an older page request is still in
     // flight. The generation check prevents the older response from
     // overwriting the fresh one when the global refresh button is pressed.
@@ -103,6 +109,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
         _error = e;
         _loading = false;
       });
+      if (propagateErrors) throw e;
     }
   }
 

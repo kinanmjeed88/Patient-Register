@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:clinic_app/app/clinic_shell.dart';
 import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
+import 'package:clinic_app/core/errors.dart' show errUnexpected;
 import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/data/auth_repository.dart';
@@ -243,6 +244,32 @@ void main() {
     expect(find.text(syncDone), findsOneWidget);
   });
 
+  testWidgets('manual refresh does not hide a patients list read error',
+      (tester) async {
+    final store = InMemoryOfflineStore();
+    final engine = SyncEngine(store: store, handlers: const {});
+    addTearDown(engine.dispose);
+    final patients = _FailOncePatientsRepository();
+
+    await tester.pumpWidget(
+      shell(
+        location: '/patients',
+        overrides: [
+          syncEngineProvider.overrideWithValue(engine),
+          patientsRepositoryProvider.overrideWithValue(patients),
+        ],
+        child: const PatientsListScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('manual-refresh-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text(syncDone), findsNothing);
+    expect(find.text(errUnexpected), findsWidgets);
+  });
+
   testWidgets('manual refresh is hidden on forms and Echo routes',
       (tester) async {
     for (final location in [
@@ -266,6 +293,39 @@ void main() {
       );
     }
   });
+}
+
+class _FailOncePatientsRepository extends FakePatientsRepository {
+  _FailOncePatientsRepository()
+      : super(
+          records: const [
+            PatientDetails(
+              id: 'p1',
+              fullName: 'مريض تجريبي',
+              phone: '+9647701112223',
+              isActive: true,
+            ),
+          ],
+        );
+
+  int _listAttempts = 0;
+
+  @override
+  Future<List<PatientSummary>> list({
+    String query = '',
+    bool includeInactive = false,
+    int offset = 0,
+    int limit = 20,
+  }) async {
+    _listAttempts += 1;
+    if (_listAttempts == 2) throw StateError('server read failed');
+    return super.list(
+      query: query,
+      includeInactive: includeInactive,
+      offset: offset,
+      limit: limit,
+    );
+  }
 }
 
 class _MutableVitalsRepository implements VitalsRepository {
