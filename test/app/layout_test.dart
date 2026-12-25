@@ -135,7 +135,7 @@ void main() {
     });
   });
 
-    testWidgets('the shell adds no floating button over screen actions',
+    testWidgets('the shell keeps screen actions and adds a separate refresh button',
         (tester) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1.0;
@@ -164,8 +164,20 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      // Exactly one FAB: the screen's own (add patient / add appointment).
-      expect(find.byType(FloatingActionButton), findsOneWidget);
+      // The screen action remains available beside the shell's refresh FAB.
+      expect(find.byType(FloatingActionButton), findsNWidgets(2));
+      expect(find.byKey(const Key('manual-refresh-button')), findsOneWidget);
+      final screenActionFab = find.ancestor(
+        of: find.text('screen action'),
+        matching: find.byType(FloatingActionButton),
+      );
+      expect(screenActionFab, findsOneWidget);
+      expect(
+        tester
+            .getRect(find.byKey(const Key('manual-refresh-button')))
+            .overlaps(tester.getRect(screenActionFab)),
+        isFalse,
+      );
       await tester.tap(find.text('screen action'));
       expect(tapped, isTrue);
     });

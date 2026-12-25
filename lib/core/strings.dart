@@ -500,6 +500,11 @@ String get offlineBanner => tr('وضع عدم الاتصال — تُعرض آخ
 String get syncNowAction => tr('مزامنة الآن', 'Sync now');
 String get syncDone => tr('تمت المزامنة', 'Synced');
 String get syncStillPending => tr('تعذّرت المزامنة — سنتحقق لاحقاً', 'Sync failed — will retry later');
+String get refreshDataTooltip => tr(
+      'مزامنة التغييرات وجلب أحدث البيانات',
+      'Sync changes and fetch latest data',
+    );
+String get refreshingData => tr('جارٍ تحديث البيانات...', 'Refreshing data...');
 String get savedLocallyMessage => tr('تم الحفظ محلياً — سيُرفع عند عودة الاتصال', 'Saved locally — will upload when online');
 
 /// «عمليات بانتظار المزامنة: N» / "Pending sync operations: N".

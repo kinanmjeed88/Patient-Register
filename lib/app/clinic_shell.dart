@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import 'package:clinic_app/app/manual_refresh.dart';
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/layout.dart';
@@ -43,6 +44,36 @@ class ClinicShell extends ConsumerWidget {
   /// Every other screen keeps the default resizing behaviour.
   bool get _isEchoRoute =>
       location.contains('echo-studio') || location.contains('import-echo');
+
+  /// Refreshing is safe on read/list screens. Keep it away from forms and
+  /// Echo, where reloading could overwrite text the user is still editing.
+  bool get _supportsManualRefresh {
+    if (_isEchoRoute || location == '/accounts') return false;
+    if (location.endsWith('/new') || location.endsWith('/edit')) return false;
+    // These routes pass the record/prescription through navigation extras or
+    // edit it in a form, rather than reading it only from a data provider.
+    if (location.contains('/records/') ||
+        location.contains('/prescriptions/')) {
+      return false;
+    }
+    return true;
+  }
+
+  /// Places the manual action at the opposite edge from the screen's usual
+  /// end-aligned add-patient/add-appointment FAB.
+  Widget _withManualRefresh(Widget body, bool show) {
+    if (!show) return body;
+    return Stack(
+      children: [
+        body,
+        PositionedDirectional(
+          start: 16,
+          bottom: 16,
+          child: const ManualRefreshButton(),
+        ),
+      ],
+    );
+  }
 
   /// Routes which mutate or manage data are unavailable unless the effective
   /// permissions explicitly allow them. Record/prescription detail routes
@@ -397,6 +428,10 @@ class ClinicShell extends ConsumerWidget {
     final roleUnavailable = !roleLoading && role == AccountRole.unknown;
     final restrictedRoute = !role.isAdmin &&
         _isRestrictedRoute(authState.effectivePermissions);
+    final showManualRefresh = !roleLoading &&
+        !roleUnavailable &&
+        !restrictedRoute &&
+        _supportsManualRefresh;
     final content = roleLoading
         ? const SectionLoading()
         : roleUnavailable
@@ -476,41 +511,45 @@ class ClinicShell extends ConsumerWidget {
         child: Scaffold(
         appBar: appBar,
         resizeToAvoidBottomInset: !_isEchoRoute,
-        // No floating Echo button here: the rail already carries the Echo
-        // destination, and a shell-level FAB would float over the FAB of
-        // the screen inside (add patient / add appointment).
+        // The refresh action is overlaid at the start edge; screen actions
+        // remain at the opposite edge.
         body: Row(
-          children: [
-            NavigationRail(
-              selectedIndex: _selectedIndexFor(role),
-              onDestinationSelected: (i) => _go(context, i),
-              labelType: NavigationRailLabelType.all,
-              destinations: [
-                NavigationRailDestination(
-                  icon: Icon(Icons.home_outlined),
-                  selectedIcon: Icon(Icons.home),
-                  label: Text(navHome),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.people_outline),
-                  selectedIcon: Icon(Icons.people),
-                  label: Text(navPatients),
-                ),
-                NavigationRailDestination(
-                  icon: Icon(Icons.event_outlined),
-                  selectedIcon: Icon(Icons.event),
-                  label: Text(navAppointments),
-                ),
-                if (isAdmin)
+            children: [
+              NavigationRail(
+                selectedIndex: _selectedIndexFor(role),
+                onDestinationSelected: (i) => _go(context, i),
+                labelType: NavigationRailLabelType.all,
+                destinations: [
                   NavigationRailDestination(
-                    icon: Icon(Icons.monitor_heart_outlined),
-                    selectedIcon: Icon(Icons.monitor_heart),
-                    label: Text(navEcho),
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: Text(navHome),
                   ),
-              ],
-            ),
-            const VerticalDivider(width: 1),
-            Expanded(child: CenteredContent(child: content)),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.people_outline),
+                    selectedIcon: Icon(Icons.people),
+                    label: Text(navPatients),
+                  ),
+                  NavigationRailDestination(
+                    icon: Icon(Icons.event_outlined),
+                    selectedIcon: Icon(Icons.event),
+                    label: Text(navAppointments),
+                  ),
+                  if (isAdmin)
+                    NavigationRailDestination(
+                      icon: Icon(Icons.monitor_heart_outlined),
+                      selectedIcon: Icon(Icons.monitor_heart),
+                      label: Text(navEcho),
+                    ),
+                ],
+              ),
+              const VerticalDivider(width: 1),
+              Expanded(
+                child: _withManualRefresh(
+                  CenteredContent(child: content),
+                  showManualRefresh,
+                ),
+              ),
           ],
         ),
         ),
@@ -525,10 +564,10 @@ class ClinicShell extends ConsumerWidget {
       child: Scaffold(
       appBar: appBar,
       resizeToAvoidBottomInset: !_isEchoRoute,
-      // No floating Echo button here: the bottom bar already carries the
-      // Echo destination, and a shell-level FAB would float over the FAB
-      // of the screen inside (add patient / add appointment).
-      body: CenteredContent(child: content),
+      body: _withManualRefresh(
+        CenteredContent(child: content),
+        showManualRefresh,
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndexFor(role),
         onDestinationSelected: (i) => _go(context, i),
