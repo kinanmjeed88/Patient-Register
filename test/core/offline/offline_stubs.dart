@@ -50,6 +50,8 @@ class StubPatients implements PatientsRepository {
   final Map<String, PatientDetails> details = {};
   final List<PatientDraft> saved = [];
   final List<(String id, bool active)> activeChanges = [];
+  int saveAttempts = 0;
+  Object? saveError;
 
   @override
   Future<List<PatientSummary>> list({
@@ -82,6 +84,8 @@ class StubPatients implements PatientsRepository {
   @override
   Future<PatientSummary> save(PatientDraft draft) async {
     if (failNetwork) throwNetwork();
+    saveAttempts += 1;
+    if (saveError != null) throw saveError!;
     saved.add(draft);
     final row = PatientSummary(
       id: draft.assignedId ?? 'srv-${saved.length}',

@@ -344,5 +344,10 @@ begin
 end $$;
 
 reset role;
-raise notice 'ALL SECONDARY PERMISSION CHECKS PASSED';
+
+do $$
+begin
+  raise notice 'ALL SECONDARY PERMISSION CHECKS PASSED';
+end $$;
+
 rollback;
