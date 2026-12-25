@@ -185,10 +185,14 @@ final offlinePatientsRepositoryProvider = Provider<PatientsRepository>((ref) {
 /// Offline-first appointments repository.
 final offlineAppointmentsRepositoryProvider =
     Provider<AppointmentsRepository>((ref) {
+  final role = ref.watch(accountRoleProvider);
+  final permissions = ref.watch(accountPermissionsProvider);
   return OfflineAppointmentsRepository(
     SupabaseAppointmentsRepository(ClinicSupabase.client),
     ref.watch(offlineStoreProvider),
     ref.watch(syncEngineProvider),
+    allowGuardBypass:
+        role.isSecondary && permissions.canManageAppointments,
   );
 });
 

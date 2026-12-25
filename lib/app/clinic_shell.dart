@@ -395,7 +395,8 @@ class ClinicShell extends ConsumerWidget {
     final isAdmin = role.isAdmin;
     final roleLoading = authState.roleLoading;
     final roleUnavailable = !roleLoading && role == AccountRole.unknown;
-    final restrictedRoute = _isRestrictedRoute(authState.effectivePermissions);
+    final restrictedRoute = !role.isAdmin &&
+        _isRestrictedRoute(authState.effectivePermissions);
     final content = roleLoading
         ? const SectionLoading()
         : roleUnavailable

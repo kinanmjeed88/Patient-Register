@@ -169,6 +169,27 @@ void main() {
       expect(tapped, isTrue);
     });
 
+    testWidgets('admin retains the account management route', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
+          ],
+          child: MaterialApp(
+            home: ClinicShell(
+              location: '/accounts',
+              child: const Text('account page'),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('account page'), findsOneWidget);
+      expect(find.text(errNoPermission), findsNothing);
+    });
+
     testWidgets('Echo destination pushes over the shell so back returns',
         (tester) async {
       tester.view.physicalSize = const Size(400, 800);

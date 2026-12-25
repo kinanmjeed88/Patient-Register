@@ -183,6 +183,33 @@ void main() {
       );
     });
 
+    test('granted local path bypasses past guard but keeps overlap checks',
+        () async {
+      final repo = OfflineAppointmentsRepository(
+        appts,
+        store,
+        engine,
+        allowGuardBypass: true,
+      );
+      appts.failNetwork = true;
+      final past = DateTime.now().toUtc().subtract(const Duration(days: 1));
+
+      await repo.create(AppointmentDraft(
+        patientId: 'p1',
+        appointmentTime: past,
+      ));
+      expect(store.ops.single.kind, OfflineOpKinds.appointmentCreate);
+
+      await expectLater(
+        repo.create(AppointmentDraft(
+          patientId: 'p2',
+          appointmentTime: past.add(const Duration(minutes: 5)),
+        )),
+        throwsA(isA<PostgrestException>().having((e) => e.code, 'code', '23P01')),
+      );
+      expect(store.ops, hasLength(1));
+    });
+
     test('create rejects an overlap with a cached row (23P01)', () async {
       final repo = OfflineAppointmentsRepository(appts, store, engine);
       appts.dayRows.add(item('a1', base));
