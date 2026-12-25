@@ -8,7 +8,7 @@ class SecondaryAccount {
     required this.id,
     required this.email,
     this.createdAt,
-    this.permissions = const AccountPermissions.none,
+    this.permissions = AccountPermissions.none,
   });
 
   final String id;
@@ -188,7 +188,7 @@ abstract interface class AuthRepository {
   Future<void> createSecondaryAccount({
     required String email,
     required String password,
-    AccountPermissions permissions = AccountPermissions.defaultForNewSecondary,
+    AccountPermissions? permissions,
   });
 
   /// Lists only secondary accounts. Authorization is enforced by the

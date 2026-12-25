@@ -25,7 +25,7 @@ String? _payloadId(PendingOp op, String key) {
 bool canSyncForRole(
   AccountRole role,
   PendingOp op, {
-  AccountPermissions permissions = const AccountPermissions.none,
+  AccountPermissions permissions = AccountPermissions.none,
 }) {
   if (role.isAdmin) return true;
   if (!role.isSecondary) return false;

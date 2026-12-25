@@ -9,6 +9,7 @@ import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';

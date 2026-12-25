@@ -6,6 +6,7 @@ import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/core/offline/sync_authorization.dart';
 import 'package:clinic_app/core/supabase_client.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/appointments/data/offline_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/supabase_appointments_repository.dart';

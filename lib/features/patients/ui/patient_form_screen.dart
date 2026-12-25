@@ -8,6 +8,7 @@ import 'package:clinic_app/core/clinic_info.dart';
 import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/phone.dart';
 import 'package:clinic_app/core/strings.dart';
+import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
