@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/app/clinic_shell.dart';
+import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/data/auth_repository.dart';
