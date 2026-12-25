@@ -264,7 +264,8 @@ void main() {
     await tester.pumpAndSettle();
 
     await tester.tap(find.byKey(const Key('manual-refresh-button')));
-    await tester.pumpAndSettle();
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 5));
 
     expect(find.text(syncDone), findsNothing);
     expect(find.text(errUnexpected), findsWidgets);
