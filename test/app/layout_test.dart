@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:clinic_app/app/clinic_shell.dart';
+import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/layout.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/data/auth_repository.dart';
@@ -167,6 +168,27 @@ void main() {
       expect(find.byType(FloatingActionButton), findsOneWidget);
       await tester.tap(find.text('screen action'));
       expect(tapped, isTrue);
+    });
+
+    testWidgets('admin retains the account management route', (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            authUiStateProvider.overrideWithValue(
+              const AuthState(isSignedIn: true, role: AccountRole.admin),
+            ),
+          ],
+          child: MaterialApp(
+            home: ClinicShell(
+              location: '/accounts',
+              child: const Text('account page'),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.text('account page'), findsOneWidget);
+      expect(find.text(errNoPermission), findsNothing);
     });
 
     testWidgets('Echo destination pushes over the shell so back returns',

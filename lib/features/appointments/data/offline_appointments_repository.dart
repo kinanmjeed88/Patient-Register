@@ -16,11 +16,21 @@ import 'package:clinic_app/features/patients/data/patients_repository.dart';
 /// among scheduled/confirmed rows) so the Arabic messages match exactly; the
 /// database still re-validates everything on sync.
 class OfflineAppointmentsRepository implements AppointmentsRepository {
-  OfflineAppointmentsRepository(this._remote, this._store, this._engine);
+  OfflineAppointmentsRepository(
+    this._remote,
+    this._store,
+    this._engine, {
+    this.allowGuardBypass = false,
+  });
 
   final AppointmentsRepository _remote;
   final OfflineStore _store;
   final SyncEngine _engine;
+
+  /// Mirrors the explicitly granted secondary appointment path in the local
+  /// past-time guard. This is only a local guard hint; the sync authorization
+  /// and database still use the current server-side permissions.
+  final bool allowGuardBypass;
 
   /// Manifest of cached day/patient list keys (for status patches).
   static const _manifestKey = 'appts.manifest';
@@ -398,7 +408,7 @@ class OfflineAppointmentsRepository implements AppointmentsRepository {
   /// queued creates.
   Future<void> _guardCreate(AppointmentDraft draft) async {
     final nowUtc = DateTime.now().toUtc();
-    if (!draft.appointmentTime.toUtc().isAfter(nowUtc)) {
+    if (!allowGuardBypass && !draft.appointmentTime.toUtc().isAfter(nowUtc)) {
       throw PostgrestException(message: 'appointment_in_past', code: 'P0001');
     }
     if (draft.status != 'scheduled' && draft.status != 'confirmed') {

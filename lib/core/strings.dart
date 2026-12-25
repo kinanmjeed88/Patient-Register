@@ -81,8 +81,52 @@ String get deleteSecondaryAccountConfirm => tr(
     );
 String get errAccountDeleted => tr('تم حذف الحساب الثانوي', 'Secondary account deleted');
 String get secondaryPermissionsHint => tr(
-      'يمكن للحساب الثانوي الاطلاع، وإضافة المرضى والقياسات الحيوية والمواعيد الجديدة فقط. لا يمكنه التعديل أو الحذف أو إدارة بقية الميزات أو تغيير كلمة مروره من حسابه.',
-      'The secondary account can view data and add new patients, vital measurements and appointments only. It cannot edit, delete, manage other features, or change its own password.',
+      'يمكن للحساب الثانوي الاطلاع وإضافة المرضى والقياسات الحيوية والمواعيد الجديدة. فعّل الصلاحيات الإضافية المطلوبة فقط.',
+      'The secondary account can view data and add new patients, vital measurements and appointments. Enable only the additional permissions required.',
+    );
+String get secondaryPermissionsTitle => tr(
+      'صلاحيات الحساب الثانوي',
+      'Secondary account permissions',
+    );
+String get permissionEditPatient => tr(
+      'تعديل المريض',
+      'Edit patients',
+    );
+String get permissionEditPatientHint => tr(
+      'يسمح بتعديل بيانات مريض موجود.',
+      'Allows editing an existing patient.',
+    );
+String get permissionDeletePatient => tr(
+      'حذف المريض',
+      'Delete patients',
+    );
+String get permissionDeletePatientHint => tr(
+      'يسمح بحذف مريض موجود مع بقاء قيود البيانات المرتبطة.',
+      'Allows deleting an existing patient, subject to related-data constraints.',
+    );
+String get permissionManageAppointments => tr(
+      'صلاحيات كاملة للمواعيد',
+      'Full appointment permissions',
+    );
+String get permissionManageAppointmentsHint => tr(
+      'إنشاء ومتابعة وتعديل وتغيير حالة وحذف المواعيد.',
+      'Create, view, edit, change status, delete, and manage appointment reminders.',
+    );
+String get editAccountPermissions => tr(
+      'تعديل صلاحيات الحساب',
+      'Edit account permissions',
+    );
+String get savePermissionsAction => tr(
+      'حفظ الصلاحيات',
+      'Save permissions',
+    );
+String get errPermissionsUpdated => tr(
+      'تم تحديث صلاحيات الحساب',
+      'Account permissions updated',
+    );
+String get noAdditionalPermissions => tr(
+      'لا صلاحيات إضافية',
+      'No additional permissions',
     );
 String get readOnlyLabel => tr('للاطلاع فقط', 'Read only');
 String get recordViewTitle => tr('تفاصيل السجل الطبي', 'Medical record details');

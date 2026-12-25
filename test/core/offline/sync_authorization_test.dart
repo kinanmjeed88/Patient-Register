@@ -15,6 +15,13 @@ void main() {
         createdAt: DateTime.utc(2026, 12, 24),
       );
 
+  PendingOp operation(String kind, Map<String, dynamic> payload) => PendingOp(
+        id: 'op-${payload.hashCode}',
+        kind: kind,
+        payload: payload,
+        createdAt: DateTime.utc(2026, 12, 24),
+      );
+
   Map<String, dynamic> patient({String? id, String? notes}) => {
         'id': id,
         'full_name': 'Test Patient',
@@ -107,6 +114,146 @@ void main() {
       canSyncForRole(
         AccountRole.secondary,
         queued(OfflineOpKinds.vitalsSave, {'bp_sys': 120}),
+      ),
+      isFalse,
+    );
+  });
+
+  test('patient edit and delete grants remain independent', () {
+    final editOnly = AccountPermissions(canEditPatients: true);
+    final deleteOnly = AccountPermissions(canDeletePatients: true);
+    final update = queued(
+      OfflineOpKinds.patientSave,
+      patient(id: 'existing'),
+    );
+    final delete = operation(OfflineOpKinds.patientDelete, {
+      'id': 'existing',
+    });
+
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        update,
+        permissions: editOnly,
+      ),
+      isTrue,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        delete,
+        permissions: editOnly,
+      ),
+      isFalse,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        update,
+        permissions: deleteOnly,
+      ),
+      isFalse,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        delete,
+        permissions: deleteOnly,
+      ),
+      isTrue,
+    );
+    // Edit permission never turns a create into permission to supply the
+    // legacy clinical fields reserved by the database trigger.
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        queued(OfflineOpKinds.patientSave, patient(notes: 'admin only')),
+        permissions: editOnly,
+      ),
+      isFalse,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        operation(OfflineOpKinds.patientSetActive, {
+          'id': 'existing',
+          'active': false,
+        }),
+        permissions: AccountPermissions.full,
+      ),
+      isFalse,
+    );
+  });
+
+  test('full appointment grant covers queued appointment operations only', () {
+    final manage = AccountPermissions(canManageAppointments: true);
+    final update = queued(
+      OfflineOpKinds.appointmentUpdate,
+      appointment(id: 'appointment-1'),
+    );
+    final status = operation(OfflineOpKinds.appointmentStatus, {
+      'id': 'appointment-1',
+      'status': 'completed',
+    });
+    final delete = operation(OfflineOpKinds.appointmentDelete, {
+      'id': 'appointment-1',
+    });
+    final reminder = operation(OfflineOpKinds.reminderAck, {
+      'appointmentId': 'appointment-1',
+    });
+
+    for (final op in [update, status, delete, reminder]) {
+      expect(
+        canSyncForRole(
+          AccountRole.secondary,
+          op,
+          permissions: manage,
+        ),
+        isTrue,
+      );
+      expect(
+        canSyncForRole(AccountRole.secondary, op),
+        isFalse,
+      );
+    }
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        queued(
+          OfflineOpKinds.appointmentCreate,
+          appointment(status: 'confirmed'),
+        ),
+        permissions: manage,
+      ),
+      isTrue,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        queued(
+          OfflineOpKinds.appointmentCreate,
+          appointment(status: 'completed'),
+        ),
+        permissions: manage,
+      ),
+      isTrue,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        queued(
+          OfflineOpKinds.appointmentCreate,
+          appointment(status: 'not-a-status'),
+        ),
+        permissions: manage,
+      ),
+      isFalse,
+    );
+    expect(
+      canSyncForRole(
+        AccountRole.secondary,
+        operation(OfflineOpKinds.recordSave, const {}),
+        permissions: AccountPermissions.full,
       ),
       isFalse,
     );

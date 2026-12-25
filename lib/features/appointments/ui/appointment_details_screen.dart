@@ -13,7 +13,8 @@ import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/dashboard/providers/dashboard_providers.dart';
 
 /// Appointment details (spec section 8): time, duration, status, patient
-/// link and the allowed status transitions (validated again by the DB).
+/// link and status actions. Normal transitions are validated again by the DB;
+/// an explicitly granted secondary account bypasses guard_appointment only.
 class AppointmentDetailsScreen extends ConsumerWidget {
   const AppointmentDetailsScreen({super.key, required this.appointmentId});
 
@@ -30,6 +31,13 @@ class AppointmentDetailsScreen extends ConsumerWidget {
     'cancelled': cancelAction,
     'no_show': noShowAction,
   };
+  static final _allActions = <String, String>{
+    'scheduled': statusLabel('scheduled'),
+    'confirmed': confirmStatusAction,
+    'completed': completeAction,
+    'cancelled': cancelAction,
+    'no_show': noShowAction,
+  };
 
   Future<void> _changeStatus(
     BuildContext context,
@@ -38,7 +46,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
     String next,
     String label,
   ) async {
-    if (!ref.read(accountRoleProvider).isAdmin) return;
+    if (!ref.read(accountPermissionsProvider).canManageAppointments) return;
     final proceed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -72,7 +80,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    if (!ref.read(accountRoleProvider).isAdmin) return;
+    if (!ref.read(accountPermissionsProvider).canManageAppointments) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -118,13 +126,22 @@ class AppointmentDetailsScreen extends ConsumerWidget {
       ),
       data: (details) {
         if (details == null) return EmptyBox(text: notFound);
-        final canManage = ref.watch(accountRoleProvider).isAdmin;
+        final canManage =
+            ref.watch(accountPermissionsProvider).canManageAppointments;
+        final unrestricted = ref.watch(accountRoleProvider).isSecondary &&
+            canManage;
 
-        final actions = details.status == 'scheduled'
-            ? _scheduledActions
-            : details.status == 'confirmed'
-                ? _confirmedActions
-                : const <String, String>{};
+        final actions = unrestricted
+            ? {
+                for (final entry in _allActions.entries)
+                  if (entry.key != details.status)
+                    entry.key: entry.value,
+              }
+            : details.status == 'scheduled'
+                ? _scheduledActions
+                : details.status == 'confirmed'
+                    ? _confirmedActions
+                    : const <String, String>{};
 
         return CenteredContent(
           maxWidth: kDetailMaxWidth,
@@ -147,8 +164,9 @@ class AppointmentDetailsScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 12),
             if (canManage &&
-                !details.isClosed &&
-                details.appointmentTime.isAfter(DateTime.now())) ...[
+                (unrestricted ||
+                    (!details.isClosed &&
+                        details.appointmentTime.isAfter(DateTime.now())))) ...[
               OutlinedButton.icon(
                 onPressed: () => context.push(
                   '/appointments/${details.id}/edit',
@@ -193,7 +211,7 @@ class AppointmentDetailsScreen extends ConsumerWidget {
                 readOnlyLabel,
                 style: Theme.of(context).textTheme.bodySmall,
               )
-            else if (details.isClosed)
+            else if (details.isClosed && !unrestricted)
               Text(
                 closedAppointment,
                 style: Theme.of(context).textTheme.bodySmall,

@@ -17,7 +17,9 @@ import 'package:clinic_app/features/patients/providers/patients_providers.dart';
 
 /// Booking form (spec section 8): pick an existing patient (search with
 /// 400ms debounce), date + time, duration (default 15 minutes) and notes.
-/// The DB rejects past times and overlapping slots; both are surfaced in
+/// The DB rejects past times and overlapping slots under the normal guard;
+/// an explicitly granted secondary account bypasses guard_appointment only.
+/// Structural overlap/FK/CHECK constraints remain and errors are surfaced in
 /// Arabic through [mapErrorToArabic].
 class AppointmentFormScreen extends ConsumerStatefulWidget {
   const AppointmentFormScreen({super.key, this.existing});
@@ -40,6 +42,7 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
   String _query = '';
   DateTime? _date;
   TimeOfDay? _time;
+  String _status = 'scheduled';
   bool _saving = false;
   String? _error;
 
@@ -58,6 +61,7 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
       _time = TimeOfDay(hour: local.hour, minute: local.minute);
       _duration.text =
           '${existing.endsAt.difference(existing.appointmentTime).inMinutes}';
+      _status = existing.status;
       _notes.text = existing.notes ?? '';
     }
   }
@@ -79,12 +83,21 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
     });
   }
 
+  bool get _hasUnrestrictedAppointments {
+    final role = ref.read(accountRoleProvider);
+    return role.isSecondary &&
+        ref.read(accountPermissionsProvider).canManageAppointments;
+  }
+
   Future<void> _pickDate() async {
+    final unrestricted = _hasUnrestrictedAppointments;
     final picked = await showDatePicker(
       context: context,
       initialDate: _date ?? DateTime.now(),
-      firstDate: DateTime.now(),
-      lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+      firstDate: unrestricted ? DateTime(1) : DateTime.now(),
+      lastDate: unrestricted
+          ? DateTime(9999)
+          : DateTime.now().add(const Duration(days: 365 * 2)),
     );
     if (picked == null || !mounted) return;
     setState(() => _date = picked);
@@ -102,8 +115,11 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
   Future<void> _save() async {
     setState(() => _error = null);
     final role = ref.read(accountRoleProvider);
+    final permissions = ref.read(accountPermissionsProvider);
+    final unrestricted = role.isSecondary &&
+        permissions.canManageAppointments;
     if (!role.canCreateAppointments ||
-        (widget.existing != null && !role.isAdmin)) {
+        (widget.existing != null && !permissions.canManageAppointments)) {
       setState(() => _error = errNoPermission);
       return;
     }
@@ -117,7 +133,7 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
       return;
     }
     final duration = int.tryParse(_duration.text.trim()) ?? 0;
-    if (duration < 1 || duration > 720) {
+    if (duration < 1 || (!unrestricted && duration > 720)) {
       setState(() => _error = durationInvalid);
       return;
     }
@@ -129,8 +145,9 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
       _time!.hour,
       _time!.minute,
     );
-    if (appointmentTime
-        .isBefore(DateTime.now().subtract(const Duration(minutes: 5)))) {
+    if (!unrestricted &&
+        appointmentTime
+            .isBefore(DateTime.now().subtract(const Duration(minutes: 5)))) {
       setState(() => _error = errAppointmentInPast);
       return;
     }
@@ -142,10 +159,13 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
         await ref.read(appointmentsRepositoryProvider).update(
               AppointmentDraft(
                 id: existing.id,
-                patientId: existing.patientId,
+                patientId: _patient!.id,
                 appointmentTime: appointmentTime,
                 durationMinutes: duration,
                 notes: _notes.text,
+                status: _status,
+                updatePatient: unrestricted,
+                updateStatus: unrestricted,
               ),
             );
       } else {
@@ -155,6 +175,7 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
                 appointmentTime: appointmentTime,
                 durationMinutes: duration,
                 notes: _notes.text,
+                status: unrestricted ? _status : 'scheduled',
               ),
             );
       }
@@ -176,8 +197,11 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final permissions = ref.watch(accountPermissionsProvider);
     final role = ref.watch(accountRoleProvider);
-    if (widget.existing != null && !role.isAdmin) {
+    final unrestricted =
+        role.isSecondary && permissions.canManageAppointments;
+    if (widget.existing != null && !permissions.canManageAppointments) {
       return Center(child: Text(errNoPermission));
     }
     return Center(
@@ -201,10 +225,12 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
                     textDirection: TextDirection.ltr,
                     child: Text(_patient!.phone),
                   ),
-                  trailing: IconButton(
-                    icon: const Icon(Icons.close),
-                    onPressed: () => setState(() => _patient = null),
-                  ),
+                  trailing: widget.existing == null || unrestricted
+                      ? IconButton(
+                          icon: const Icon(Icons.close),
+                          onPressed: () => setState(() => _patient = null),
+                        )
+                      : null,
                 ),
               )
             else ...[
@@ -254,6 +280,29 @@ class _AppointmentFormScreenState extends ConsumerState<AppointmentFormScreen> {
               keyboardType: TextInputType.number,
               decoration: InputDecoration(labelText: durationMinutesLabel),
             ),
+            if (unrestricted) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                initialValue: _status,
+                decoration: InputDecoration(labelText: statusHeading),
+                items: [
+                  for (final status in [
+                    'scheduled',
+                    'confirmed',
+                    'completed',
+                    'cancelled',
+                    'no_show',
+                  ])
+                    DropdownMenuItem<String>(
+                      value: status,
+                      child: Text(statusLabel(status)),
+                    ),
+                ],
+                onChanged: (value) {
+                  if (value != null) setState(() => _status = value);
+                },
+              ),
+            ],
             const SizedBox(height: 12),
             TextFormField(
               controller: _notes,

@@ -130,4 +130,20 @@ void main() {
       );
     });
   });
+
+  test('unrestricted appointment update flags survive JSON round trip', () {
+    final draft = AppointmentDraft(
+      id: 'a1',
+      patientId: 'p2',
+      appointmentTime: DateTime.utc(2026, 12, 25, 10),
+      status: 'completed',
+      updatePatient: true,
+      updateStatus: true,
+    );
+    final decoded = AppointmentDraft.fromJson(draft.toJson());
+    expect(decoded.updatePatient, isTrue);
+    expect(decoded.updateStatus, isTrue);
+    expect(decoded.patientId, 'p2');
+    expect(decoded.status, 'completed');
+  });
 }

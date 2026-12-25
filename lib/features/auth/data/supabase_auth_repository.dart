@@ -38,6 +38,21 @@ class SupabaseAuthRepository implements AuthRepository {
     return AccountRoleX.fromValue(_scalarRole(data));
   }
 
+  @override
+  Future<AccountPermissions> getCurrentPermissions() async {
+    if (!isSignedIn) return AccountPermissions.none;
+    final data = await _client.rpc('current_account_permissions');
+    return AccountPermissions.fromJson(_unwrapRpc(data));
+  }
+
+  Object? _unwrapRpc(Object? data) {
+    if (data is List && data.isNotEmpty) return _unwrapRpc(data.first);
+    if (data is Map && data.containsKey('current_account_permissions')) {
+      return _unwrapRpc(data['current_account_permissions']);
+    }
+    return data;
+  }
+
   Object? _scalarRole(Object? data) {
     if (data is String) return data;
     if (data is List && data.isNotEmpty) return _scalarRole(data.first);
@@ -119,11 +134,16 @@ class SupabaseAuthRepository implements AuthRepository {
   Future<void> createSecondaryAccount({
     required String email,
     required String password,
+    AccountPermissions permissions = AccountPermissions.defaultForNewSecondary,
   }) async {
     try {
       final response = await _client.functions.invoke(
         'create-secondary-user',
-        body: {'email': email.trim(), 'password': password},
+        body: {
+          'email': email.trim(),
+          'password': password,
+          'permissions': permissions.toJson(),
+        },
       );
       _throwIfErrorResponse(response.data, response.status);
     } on FunctionException catch (error) {
@@ -154,6 +174,9 @@ class SupabaseAuthRepository implements AuthRepository {
         id: id,
         email: email,
         createdAt: createdAt is String ? DateTime.tryParse(createdAt) : null,
+        permissions: AccountPermissions.fromJson(
+          entry['permissions'] ?? entry,
+        ),
       );
     }).toList(growable: false);
   }
@@ -167,6 +190,18 @@ class SupabaseAuthRepository implements AuthRepository {
       'action': 'update_password',
       'userId': userId,
       'password': newPassword,
+    });
+  }
+
+  @override
+  Future<void> updateSecondaryAccountPermissions({
+    required String userId,
+    required AccountPermissions permissions,
+  }) async {
+    await _invokeManageSecondaryUsers({
+      'action': 'update_permissions',
+      'userId': userId,
+      'permissions': permissions.toJson(),
     });
   }
 

@@ -147,7 +147,8 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     onStatus: (status) => ref.read(syncStatusProvider.notifier).state = status,
     canHandle: (op) async {
       final role = ref.read(accountRoleProvider);
-      if (!canSyncForRole(role, op)) return false;
+      final permissions = ref.read(accountPermissionsProvider);
+      if (!canSyncForRole(role, op, permissions: permissions)) return false;
       if (role.isSecondary && op.kind == OfflineOpKinds.vitalsSave) {
         final draft = VitalsDraft.fromJson(
           Map<String, dynamic>.from(op.payload['draft'] as Map),
@@ -157,10 +158,15 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
         // cache entry instead of leaving a false measurement on screen.
         final existing = await remoteVitals.fetchForPatient(draft.patientId);
         if (existing != null) return false;
-        // Do not replay under a different account/role after an await.
-        return ref.read(accountRoleProvider) == role;
+        // Do not replay under a different account/role/permission set after
+        // the asynchronous existing-row check.
+        return ref.read(accountRoleProvider) == role &&
+            ref.read(accountPermissionsProvider) == permissions;
       }
-      return true;
+      // Re-check after the asynchronous authorization boundary so a session
+      // or permission change cannot replay an older queued operation.
+      return ref.read(accountRoleProvider) == role &&
+          ref.read(accountPermissionsProvider) == permissions;
     },
   );
   ref.onDispose(engine.dispose);
@@ -179,10 +185,14 @@ final offlinePatientsRepositoryProvider = Provider<PatientsRepository>((ref) {
 /// Offline-first appointments repository.
 final offlineAppointmentsRepositoryProvider =
     Provider<AppointmentsRepository>((ref) {
+  final role = ref.watch(accountRoleProvider);
+  final permissions = ref.watch(accountPermissionsProvider);
   return OfflineAppointmentsRepository(
     SupabaseAppointmentsRepository(ClinicSupabase.client),
     ref.watch(offlineStoreProvider),
     ref.watch(syncEngineProvider),
+    allowGuardBypass:
+        role.isSecondary && permissions.canManageAppointments,
   );
 });
 

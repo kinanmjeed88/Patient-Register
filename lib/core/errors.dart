@@ -47,11 +47,13 @@ String mapErrorToArabic(Object error) {
       case 'email_exists':
         return errAlreadyRegistered;
       case 'invalid_email':
+      case 'invalid_permissions':
         return errInvalidValue;
-      case 'weak_password':
-        return errPasswordTooShort;
+      case 'account_permission_denied':
       case 'not_admin':
         return errNoPermission;
+      case 'weak_password':
+        return errPasswordTooShort;
       case 'account_not_found':
         return errAccountNotFound;
       case 'not_signed_in':

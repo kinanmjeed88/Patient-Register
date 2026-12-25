@@ -19,18 +19,27 @@ type Database = {
           role: string;
           created_at: string;
           updated_at: string;
+          can_edit_patients: boolean;
+          can_delete_patients: boolean;
+          can_manage_appointments: boolean;
         };
         Insert: {
           user_id: string;
           role: string;
           created_at?: string;
           updated_at?: string;
+          can_edit_patients?: boolean;
+          can_delete_patients?: boolean;
+          can_manage_appointments?: boolean;
         };
         Update: {
           user_id?: string;
           role?: string;
           created_at?: string;
           updated_at?: string;
+          can_edit_patients?: boolean;
+          can_delete_patients?: boolean;
+          can_manage_appointments?: boolean;
         };
         Relationships: [];
       };
@@ -41,6 +50,55 @@ type Database = {
 };
 
 type AdminClient = SupabaseClient<Database>;
+
+type PermissionKey =
+  | 'can_edit_patients'
+  | 'can_delete_patients'
+  | 'can_manage_appointments';
+type PermissionValues = Record<PermissionKey, boolean>;
+type PermissionsParse =
+  | { ok: true; value: PermissionValues }
+  | { ok: false };
+
+const permissionKeys: PermissionKey[] = [
+  'can_edit_patients',
+  'can_delete_patients',
+  'can_manage_appointments',
+];
+
+function permissionsFromRow(row: unknown): PermissionValues {
+  const input = row !== null && typeof row === 'object'
+    ? row as Record<string, unknown>
+    : {};
+  return {
+    can_edit_patients: input.can_edit_patients === true,
+    can_delete_patients: input.can_delete_patients === true,
+    can_manage_appointments: input.can_manage_appointments === true,
+  };
+}
+
+function parsePermissions(
+  value: unknown,
+  required: boolean,
+): PermissionsParse {
+  if (value === undefined && !required) {
+    return {
+      ok: true,
+      value: permissionsFromRow(null),
+    };
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false };
+  }
+  const input = value as Record<string, unknown>;
+  const result = {} as PermissionValues;
+  for (const key of permissionKeys) {
+    const permission = input[key];
+    if (typeof permission !== 'boolean') return { ok: false };
+    result[key] = permission;
+  }
+  return { ok: true, value: result };
+}
 
 function reply(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -123,6 +181,21 @@ async function getRole(admin: AdminClient, userId: string) {
   };
 }
 
+async function getPermissions(admin: AdminClient, userId: string) {
+  const { data, error } = await admin
+    .from("account_roles")
+    .select(
+      "can_edit_patients, can_delete_patients, can_manage_appointments",
+    )
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (error) return { error: true as const, permissions: null };
+  return {
+    error: false as const,
+    permissions: data ? permissionsFromRow(data) : null,
+  };
+}
+
 Deno.serve(async (request) => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { headers: corsHeaders });
@@ -167,14 +240,20 @@ Deno.serve(async (request) => {
       ? parsedBody as Record<string, unknown>
       : {};
     const action = typeof body.action === "string" ? body.action : "list";
-    if (!["list", "update_password", "delete"].includes(action)) {
+    if (
+      !["list", "update_password", "update_permissions", "delete"].includes(
+        action,
+      )
+    ) {
       return reply({ ok: false, code: "invalid_action" }, 400);
     }
 
     if (action === "list") {
       const { data: roleRows, error: rolesError } = await admin
         .from("account_roles")
-        .select("user_id")
+        .select(
+          "user_id, can_edit_patients, can_delete_patients, can_manage_appointments",
+        )
         .eq("role", "secondary");
       if (rolesError) {
         return reply({ ok: false, code: "list_failed" }, 500);
@@ -187,11 +266,13 @@ Deno.serve(async (request) => {
         id: string;
         email: string;
         created_at: string;
+        permissions: PermissionValues;
       }> = [];
 
       // Auth.users is private to PostgREST. Read each secondary ID through
       // the server-only Admin API and return only safe account fields.
       for (const id of ids) {
+        const roleRow = (roleRows ?? []).find((row) => row.user_id === id);
         const { data, error } = await admin.auth.admin.getUserById(id);
         if (error) {
           if (isUserNotFound(error)) continue;
@@ -203,6 +284,7 @@ Deno.serve(async (request) => {
           id: user.id,
           email: user.email ?? "",
           created_at: user.created_at,
+          permissions: permissionsFromRow(roleRow),
         });
       }
       return reply({ ok: true, accounts });
@@ -214,6 +296,14 @@ Deno.serve(async (request) => {
     }
     if (action === "update_password" && !isValidPassword(body.password)) {
       return reply({ ok: false, code: "weak_password" }, 400);
+    }
+    let permissionsUpdate: PermissionValues | null = null;
+    if (action === "update_permissions") {
+      const parsedPermissions = parsePermissions(body.permissions, true);
+      if (!parsedPermissions.ok) {
+        return reply({ ok: false, code: "invalid_permissions" }, 400);
+      }
+      permissionsUpdate = parsedPermissions.value;
     }
 
     const targetRole = await getRole(admin, targetId);
@@ -242,8 +332,39 @@ Deno.serve(async (request) => {
       return reply({ ok: true });
     }
 
-    // Remove the private role first. If Auth deletion fails, restore it;
-    // never leave an orphaned secondary role that could authorize an old JWT.
+    if (action === "update_permissions") {
+      if (permissionsUpdate === null) {
+        return reply({ ok: false, code: "invalid_permissions" }, 400);
+      }
+      const currentPermissions = await getPermissions(admin, targetId);
+      if (
+        currentPermissions.error ||
+        currentPermissions.permissions === null
+      ) {
+        return reply({ ok: false, code: "account_not_found" }, 404);
+      }
+      const { error: permissionsError } = await admin
+        .from("account_roles")
+        .update({
+          ...permissionsUpdate,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("user_id", targetId)
+        .eq("role", "secondary");
+      if (permissionsError) {
+        return reply({ ok: false, code: "permissions_update_failed" }, 500);
+      }
+      return reply({ ok: true, permissions: permissionsUpdate });
+    }
+
+    // Preserve the grants while removing the private role. If Auth deletion
+    // fails, restore the same role and permissions; never silently revoke a
+    // secondary account's grants or leave an orphaned role authorizing a JWT.
+    const targetPermissions = await getPermissions(admin, targetId);
+    const restoredPermissions = targetPermissions.permissions;
+    if (targetPermissions.error || restoredPermissions === null) {
+      return reply({ ok: false, code: "account_not_found" }, 404);
+    }
     const { error: roleDeleteError } = await admin
       .from("account_roles")
       .delete()
@@ -261,7 +382,11 @@ Deno.serve(async (request) => {
       }
       const { error: restoreError } = await admin
         .from("account_roles")
-        .insert({ user_id: targetId, role: "secondary" });
+        .insert({
+          user_id: targetId,
+          role: "secondary",
+          ...restoredPermissions,
+        });
       if (restoreError) {
         // Missing role fails closed for clinic data; do not expose details.
         return reply({ ok: false, code: "role_cleanup_failed" }, 500);

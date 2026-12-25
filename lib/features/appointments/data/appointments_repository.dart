@@ -31,7 +31,8 @@ class AppointmentSummary {
 }
 
 /// New appointment input (write side, Phase 5). The default duration is the
-/// spec's 15 minutes; the DB enforces overlap and past-time guards.
+/// spec's 15 minutes. Normal DB guards enforce overlap and past times; the
+/// explicitly unrestricted secondary path bypasses guard_appointment only.
 class AppointmentDraft {
   const AppointmentDraft({
     required this.patientId,
@@ -41,6 +42,8 @@ class AppointmentDraft {
     this.status = 'scheduled',
     this.assignedId,
     this.id,
+    this.updatePatient = false,
+    this.updateStatus = false,
   });
 
   final String patientId;
@@ -54,6 +57,12 @@ class AppointmentDraft {
 
   /// Existing row id — set when updating, null when creating.
   final String? id;
+
+  /// Optional update fields used by the explicitly unrestricted secondary
+  /// appointment path. They default to false so existing admin/update callers
+  /// keep the legacy payload (times and notes only).
+  final bool updatePatient;
+  final bool updateStatus;
 
   DateTime get endsAt =>
       appointmentTime.add(Duration(minutes: durationMinutes));
@@ -75,6 +84,8 @@ class AppointmentDraft {
         notes: notes,
         status: status,
         assignedId: assignedId ?? this.assignedId,
+        updatePatient: updatePatient,
+        updateStatus: updateStatus,
       );
 
   Map<String, dynamic> toJson() => {
@@ -85,6 +96,8 @@ class AppointmentDraft {
         'notes': notes,
         'status': status,
         'assigned_id': assignedId,
+        'update_patient': updatePatient,
+        'update_status': updateStatus,
       };
 
   factory AppointmentDraft.fromJson(Map<String, dynamic> json) =>
@@ -96,6 +109,8 @@ class AppointmentDraft {
         notes: json['notes'] as String?,
         status: (json['status'] as String?) ?? 'scheduled',
         assignedId: json['assigned_id'] as String?,
+        updatePatient: (json['update_patient'] as bool?) ?? false,
+        updateStatus: (json['update_status'] as bool?) ?? false,
       );
 }
 
@@ -222,7 +237,10 @@ abstract interface class AppointmentsRepository {
   Future<void> create(AppointmentDraft draft);
 
   /// Reschedules/updates the notes of an existing appointment
-  /// ([AppointmentDraft.id] required). Status changes use [updateStatus].
+  /// ([AppointmentDraft.id] required). Status changes normally use
+  /// [updateStatus]; [AppointmentDraft.updatePatient] and
+  /// [AppointmentDraft.updateStatus] are reserved for the explicitly
+  /// unrestricted secondary appointment path.
   Future<void> update(AppointmentDraft draft);
 
   /// Transitions the status; the DB validates the state machine.

@@ -5,7 +5,6 @@ import 'package:go_router/go_router.dart';
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
-import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
@@ -30,7 +29,9 @@ class _AppointmentsListScreenState
     super.initState();
     final b = toBaghdad(DateTime.now().toUtc());
     _day = DateTime(b.year, b.month, b.day, 12);
-    if (ref.read(accountRoleProvider).isAdmin) _requestAutoClose();
+    if (ref.read(accountPermissionsProvider).canManageAppointments) {
+      _requestAutoClose();
+    }
   }
 
   void _requestAutoClose() {
@@ -58,8 +59,11 @@ class _AppointmentsListScreenState
 
   @override
   Widget build(BuildContext context) {
-    ref.listen(accountRoleProvider, (previous, next) {
-      if (next.isAdmin && previous?.isAdmin != true) _requestAutoClose();
+    ref.listen(accountPermissionsProvider, (previous, next) {
+      if (next.canManageAppointments &&
+          previous?.canManageAppointments != true) {
+        _requestAutoClose();
+      }
     });
     final dayAsync = ref.watch(appointmentsDayProvider(_dayKey));
 

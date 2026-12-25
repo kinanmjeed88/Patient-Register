@@ -145,10 +145,13 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
   Future<void> _save() async {
     setState(() => _error = null);
     final role = ref.read(accountRoleProvider);
-    if (!role.canCreatePatients || (_isEdit && !role.isAdmin)) {
+    final permissions = ref.read(accountPermissionsProvider);
+    if (!role.canCreatePatients ||
+        (_isEdit && !permissions.canEditPatients)) {
       setState(() => _error = errNoPermission);
       return;
     }
+    final canEditVitals = !_isEdit || role.isAdmin;
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
     final phone = normalizePhone(_phone.text);
@@ -209,9 +212,10 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
       // patient: on create when anything was entered, and on edit only
       // when the numbers changed (so editing the name alone does not
       // refresh the measurement time).
-      if (_isEdit
-          ? _vitalsSignature != _seededVitalsSignature
-          : _hasAnyVitals) {
+      if (canEditVitals &&
+          (_isEdit
+              ? _vitalsSignature != _seededVitalsSignature
+              : _hasAnyVitals)) {
         await _saveVitals(savedPatient.id);
       }
 
@@ -232,12 +236,15 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final role = ref.watch(accountRoleProvider);
+    final permissions = ref.watch(accountPermissionsProvider);
     if (_seeding) {
       return const SectionLoading();
     }
-    if (_isEdit && !ref.watch(accountRoleProvider).isAdmin) {
+    if (_isEdit && !permissions.canEditPatients) {
       return Center(child: Text(errNoPermission));
     }
+    final canEditVitals = !_isEdit || role.isAdmin;
 
     // Bounded-height scrollable: a shrinkWrap list inside Center cannot
     // scroll when the content is taller than the window (small Windows
@@ -301,21 +308,25 @@ class _PatientFormScreenState extends ConsumerState<PatientFormScreen> {
                 trailing: sheetBpUnit,
                 fields: [_sys, _dia],
                 divider: '/',
+                readOnly: !canEditVitals,
               ),
               VitalNumberRow(
                 label: '$sheetPrLabel ($sheetPrUnit)',
                 trailing: sheetPrUnit,
                 fields: [_pr],
+                readOnly: !canEditVitals,
               ),
               VitalNumberRow(
                 label: '$sheetSpo2Label ($sheetSpo2Unit)',
                 trailing: sheetSpo2Unit,
                 fields: [_spo2],
+                readOnly: !canEditVitals,
               ),
               VitalNumberRow(
                 label: '$sheetTempLabel ($sheetTempUnit)',
                 trailing: sheetTempUnit,
                 fields: [_temp],
+                readOnly: !canEditVitals,
               ),
               if (_error != null) ...[
                 const SizedBox(height: 12),
