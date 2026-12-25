@@ -113,6 +113,20 @@ void main() {
       expect(cached.single['full_name'], 'x');
       expect(cached.single['notes'], 'keep this draft');
 
+      // Recreating the engine (for example after an app restart) must not
+      // hide the stored rejection or replay the blocked operation.
+      final restartedEngine = SyncEngine(store: store, handlers: {
+        OfflineOpKinds.patientSave: (op) async => patients.save(
+              PatientDraft.fromJson(
+                Map<String, dynamic>.from(op.payload['draft'] as Map),
+              ),
+            ),
+      });
+      await restartedEngine.flush();
+      expect(restartedEngine.status.failedCount, 1);
+      expect(restartedEngine.status.lastError, errInvalidValue);
+      expect(patients.saveAttempts, 1);
+
       // A business rejection is terminal until the user explicitly retries or
       // discards it. Automatic flushes must not retry it forever.
       await engine.flush();

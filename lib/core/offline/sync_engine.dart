@@ -115,7 +115,9 @@ class SyncEngine {
             break; // order matters: everything behind waits for this one
           }
           // Business rejection: block just this op and keep the batch
-          // moving so later writes still reach the server in order.
+          // moving so later writes still reach the server in order. A
+          // non-network response also proves that connectivity is back.
+          _online = true;
           _lastError = mapErrorToArabic(error);
           _rejectedErrors[op.id] = error;
           await store.updateOp(
@@ -133,8 +135,20 @@ class SyncEngine {
       _failed = blockedOps.length;
       _failedKinds = [for (final op in blockedOps) op.kind];
       // The rejection message belongs to the blocked ops: it clears only
-      // once every rejected op has been retried or discarded.
-      if (_failed == 0) _lastError = null;
+      // once every rejected op has been retried or discarded. Restore the
+      // stored message after an engine restart as well, so a blocked write
+      // never becomes silent merely because a new SyncEngine was created.
+      if (_failed == 0) {
+        _lastError = null;
+      } else if (_lastError == null) {
+        for (final op in blockedOps) {
+          final message = op.lastError;
+          if (message != null) {
+            _lastError = message;
+            break;
+          }
+        }
+      }
     } finally {
       _flushing = false;
       _notify();
