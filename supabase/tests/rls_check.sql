@@ -21,7 +21,7 @@ begin;
 truncate table public.prescriptions, public.medical_records,
   public.appointments, public.patient_vitals, public.patients;
 
--- 0008/0009 make authorization depend on account_roles. These fixed test
+-- 0008/0009/0010/0011 make authorization depend on account_roles. These fixed test
 -- identities are rolled back with the rest of this script. The admin fixture
 -- keeps the original admin-oriented assertions below meaningful.
 delete from public.account_roles where user_id in (

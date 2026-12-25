@@ -779,4 +779,3 @@ CI وبناء APK + Windows ناجحان على آخر commit في غياب ال
 1. هذه الخطة ← 2. `App.tsx` (`useWindowsEditorLayout`، `editorActions`، `ActionBar` بوضعين) و`app.css` ← 3. `echo_studio_local_server.dart` و`echo_studio_asset_interceptor.dart` (علامتا المضيف) + `clinic_shell.dart` + `echo_studio_standalone_screen.dart` ← 4. اختبارات الإيكو: الافتراضي (أندرويد/المتصفح: `browser` بلا علامة، `android`، متصفح بوكيل مستخدم أندرويد) شريط علوي + شريط إجراءات أفقي فوق الورقة بلا سكة؛ وعلامة الوندوز و`desktop` تعطي السكة + `.app-editor-windows`؛ وحراسة CSS للتخطيطين ← 5. إعادة بناء `assets/echo_studio` وتحديث اسم القطعة في اختبار Dart + اختبارات Dart للعلامتين ولـ`ClinicShell` ← 6. مزامنة النسخة المستقلة `echo-studio/` إلى حالة PR #38 وتوثيق السبب ← 7. DECISIONS/CHANGELOG/WORK_PLAN ← 8. `npm run verify` كاملاً (المصدر والنسخة المستقلة) ← 9. رفع ← CI وبناء حتى النجاح ← PR إلى `searchidf` ودمج ← تحقق ما بعد الدمج ← تقرير عربي.
 
 ---
-

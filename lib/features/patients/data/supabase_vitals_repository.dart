@@ -5,8 +5,9 @@ import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/data/supabase_auth_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 
-/// Supabase implementation of [VitalsRepository] (one row per patient,
-/// upserted on every measurement).
+/// Supabase implementation of [VitalsRepository] (one row per patient).
+/// Administrators upsert; secondary accounts create a first measurement or
+/// update an existing one only when they have the patient-edit grant.
 class SupabaseVitalsRepository implements VitalsRepository {
   SupabaseVitalsRepository(this._db);
 
@@ -37,18 +38,34 @@ class SupabaseVitalsRepository implements VitalsRepository {
       'spo2': draft.spo2,
       'temperature': draft.temperature,
     };
-    final role = await SupabaseAuthRepository(_db).getCurrentRole();
+    final auth = SupabaseAuthRepository(_db);
+    final role = await auth.getCurrentRole();
     if (role.isAdmin) {
       await _db
           .from('patient_vitals')
           .upsert(row, onConflict: 'patient_id');
     } else if (role.isSecondary) {
-      // INSERT is the final database boundary too, but checking first avoids
-      // turning an attempted overwrite into a misleading constraint error.
-      if (await fetchForPatient(draft.patientId) != null) {
-        throw const AuthOperationException('not_admin');
+      final existing = await fetchForPatient(draft.patientId);
+      if (existing == null) {
+        // The original secondary baseline still permits the first measurement,
+        // without requiring a permissions RPC.
+        await _db.from('patient_vitals').insert(row);
+      } else {
+        var permissions = AccountPermissions.none;
+        try {
+          permissions = await auth.getCurrentPermissions();
+        } catch (_) {
+          // An unavailable permissions RPC must not become a grant. Existing
+          // rows stay read-only unless the server explicitly returns true.
+        }
+        if (!permissions.canEditPatients) {
+          throw const AuthOperationException('not_admin');
+        }
+        await _db
+            .from('patient_vitals')
+            .update(row)
+            .eq('patient_id', draft.patientId);
       }
-      await _db.from('patient_vitals').insert(row);
     } else {
       throw const AuthOperationException('role_unavailable');
     }

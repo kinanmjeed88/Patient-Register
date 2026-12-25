@@ -1,5 +1,5 @@
 -- Independent secondary-account permission checks.
--- Run as a SUPERUSER after migrations 0001 through 0009. The whole script is
+-- Run as a SUPERUSER after migrations 0001 through 0011. The whole script is
 -- rolled back: it does not keep test accounts, patients, or appointments.
 --
 -- This is intentionally a SQL integration test, not a mocked RLS test. It
@@ -27,6 +27,11 @@ insert into public.patients (id, full_name, phone, address) values
   ('33333333-3333-4333-8333-333333333333', 'Edit Target', '+9647700000001', 'original'),
   ('44444444-4444-4444-8444-444444444444', 'Delete Target', '+9647700000002', 'original'),
   ('55555555-5555-4555-8555-555555555555', 'Appointment Target', '+9647700000003', 'original');
+insert into public.patient_vitals
+  (patient_id, bp_sys, bp_dia, pr, spo2, temperature, measured_at)
+values
+  ('33333333-3333-4333-8333-333333333333',
+   120, 80, 70, 98, 36.5, now());
 insert into public.appointments
   (id, patient_id, appointment_time, ends_at, status, notes)
 values
@@ -74,9 +79,24 @@ delete from public.patients
 where id = '44444444-4444-4444-8444-444444444444';
 delete from public.appointments
 where id = '66666666-6666-4666-8666-666666666666';
+-- An existing vitals row is not editable without the patient-edit grant.
+update public.patient_vitals set bp_sys = 121
+where patient_id = '33333333-3333-4333-8333-333333333333';
+-- The original baseline still permits a secondary account's first measurement.
+insert into public.patient_vitals (patient_id, bp_sys)
+values ('55555555-5555-4555-8555-555555555555', 118);
 
 do $$
 begin
+  if (select bp_sys from public.patient_vitals
+      where patient_id = '33333333-3333-4333-8333-333333333333') is distinct from 120 then
+    raise exception 'FAIL: vitals updated without edit grant';
+  end if;
+  if not exists (select 1 from public.patient_vitals
+                 where patient_id = '55555555-5555-4555-8555-555555555555'
+                   and bp_sys = 118) then
+    raise exception 'FAIL: secondary could not create a first vitals row';
+  end if;
   if (select address from public.patients
       where id = '33333333-3333-4333-8333-333333333333') is distinct from 'original' then
     raise exception 'FAIL: patient updated without edit grant';
@@ -111,11 +131,21 @@ set local role authenticated;
 
 update public.patients set address = 'edited'
 where id = '33333333-3333-4333-8333-333333333333';
+-- The same edit grant now includes updating an existing vitals row.
+update public.patient_vitals
+set bp_sys = 121, pr = 72
+where patient_id = '33333333-3333-4333-8333-333333333333';
 do $$
 begin
   if (select address from public.patients
       where id = '33333333-3333-4333-8333-333333333333') is distinct from 'edited' then
     raise exception 'FAIL: edit grant did not permit patient update';
+  end if;
+  if (select bp_sys from public.patient_vitals
+      where patient_id = '33333333-3333-4333-8333-333333333333') is distinct from 121
+     or (select pr from public.patient_vitals
+      where patient_id = '33333333-3333-4333-8333-333333333333') is distinct from 72 then
+    raise exception 'FAIL: edit grant did not permit vitals update';
   end if;
 
   begin
@@ -131,6 +161,28 @@ begin
   if not exists (select 1 from public.patients
                  where id = '44444444-4444-4444-8444-444444444444') then
     raise exception 'FAIL: edit grant also granted patient delete';
+  end if;
+end $$;
+
+-- A granted update may change vital values, but cannot move the row to another
+-- patient. RLS may reject it with zero rows or the trigger may raise 42501.
+do $$
+begin
+  begin
+    update public.patient_vitals
+    set patient_id = '44444444-4444-4444-8444-444444444444'
+    where patient_id = '33333333-3333-4333-8333-333333333333';
+  exception when insufficient_privilege then
+    null;
+  end;
+  if not exists (select 1 from public.patient_vitals
+                 where patient_id = '33333333-3333-4333-8333-333333333333'
+                   and bp_sys = 121) then
+    raise exception 'FAIL: vitals row was moved to another patient';
+  end if;
+  if exists (select 1 from public.patient_vitals
+             where patient_id = '44444444-4444-4444-8444-444444444444') then
+    raise exception 'FAIL: vitals patient_id change was accepted';
   end if;
 end $$;
 

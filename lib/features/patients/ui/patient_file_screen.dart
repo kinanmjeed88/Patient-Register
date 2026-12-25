@@ -547,9 +547,11 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
 
   Future<void> _save() async {
     final role = ref.read(accountRoleProvider);
+    final permissions = ref.read(accountPermissionsProvider);
     final existing =
         ref.read(patientVitalsProvider(widget.patientId)).valueOrNull;
-    if (!role.canCreateVitals || (role.isSecondary && existing != null)) {
+    if (!role.canCreateVitals ||
+        (!role.isAdmin && existing != null && !permissions.canEditPatients)) {
       if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(errNoPermission)));
@@ -590,9 +592,12 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
       ),
       data: (row) {
         final role = ref.watch(accountRoleProvider);
-        // A secondary user may create the first measurement, but an existing
-        // measurement is read-only: updating it would be an edit.
-        final canSave = role.isAdmin || (role.isSecondary && row == null);
+        final permissions = ref.watch(accountPermissionsProvider);
+        // The first measurement remains available to secondary accounts.
+        // Updating an existing measurement requires the patient-edit grant.
+        final canSave = role.isAdmin ||
+            (role.canCreateVitals &&
+                (row == null || permissions.canEditPatients));
         _seedFrom(row);
         final now = DateTime.now().toUtc();
         final effective = (row ??
