@@ -17,7 +17,7 @@ class AuthState {
   const AuthState({
     this.isSignedIn = false,
     this.role = AccountRole.unknown,
-    this.permissions = const AccountPermissions.none,
+    this.permissions = AccountPermissions.none,
     this.roleLoading = false,
     this.roleError = false,
   });

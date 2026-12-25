@@ -10,7 +10,7 @@ class FakeAuthRepository implements AuthRepository {
   FakeAuthRepository({
     this.signedIn = false,
     this.role = AccountRole.unknown,
-    this.currentPermissions = const AccountPermissions.none,
+    this.currentPermissions = AccountPermissions.none,
     this.failPermissionsFetch = false,
   });
 

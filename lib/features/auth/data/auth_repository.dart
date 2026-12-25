@@ -188,7 +188,7 @@ abstract interface class AuthRepository {
   Future<void> createSecondaryAccount({
     required String email,
     required String password,
-    AccountPermissions? permissions,
+    AccountPermissions permissions = AccountPermissions.defaultForNewSecondary,
   });
 
   /// Lists only secondary accounts. Authorization is enforced by the

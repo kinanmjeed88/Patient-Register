@@ -15,7 +15,7 @@ void main() {
     FakeAuthRepository fake,
     AccountRole role,
     Widget child, [
-    AccountPermissions permissions = const AccountPermissions.none,
+    AccountPermissions permissions = AccountPermissions.none,
   ]) {
     return ProviderScope(
       overrides: [

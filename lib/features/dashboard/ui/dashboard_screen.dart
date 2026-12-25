@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
-import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import '../../../core/errors.dart';
 import '../../../core/layout.dart';
