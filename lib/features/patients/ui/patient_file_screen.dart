@@ -521,6 +521,24 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
   final _temp = TextEditingController();
   bool _saving = false;
   bool _seeded = false;
+  String _seededRowSignature = '';
+  String _seededVitalsSignature = '';
+
+  String get _vitalsSignature =>
+      [_sys.text, _dia.text, _pr.text, _spo2.text, _temp.text].join('|');
+
+  String _rowSignature(VitalsSnapshot? row) {
+    if (row == null) return 'none';
+    return [
+      row.patientId,
+      row.measuredAt.toUtc().toIso8601String(),
+      row.bpSys,
+      row.bpDia,
+      row.pr,
+      row.spo2,
+      row.temperature,
+    ].join('|');
+  }
 
   @override
   void dispose() {
@@ -533,8 +551,14 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
   }
 
   void _seedFrom(VitalsSnapshot? row) {
-    if (_seeded) return;
+    final rowSignature = _rowSignature(row);
+    if (_seeded && rowSignature == _seededRowSignature) return;
+    // Do not overwrite numbers the user is currently typing. A genuinely new
+    // server snapshot is applied when the fields are not dirty; after a save
+    // `_seeded` is reset so the confirmed server row is loaded as well.
+    if (_seeded && _vitalsSignature != _seededVitalsSignature) return;
     _seeded = true;
+    _seededRowSignature = rowSignature;
     final fresh = row == null || !row.isFresh(DateTime.now().toUtc())
         ? null
         : row;
@@ -543,6 +567,7 @@ class _VitalsPanelState extends ConsumerState<_VitalsPanel> {
     _pr.text = fresh?.pr?.toString() ?? '';
     _spo2.text = fresh?.spo2?.toString() ?? '';
     _temp.text = fresh == null ? '' : formatTemp(fresh.temperature);
+    _seededVitalsSignature = _vitalsSignature;
   }
 
   Future<void> _save() async {

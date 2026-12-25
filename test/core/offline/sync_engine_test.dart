@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:supabase_flutter/supabase_flutter.dart' show PostgrestException;
 
@@ -226,5 +228,60 @@ void main() {
     expect(pending.single.lastError, errTimeBooked);
     expect(pending.single.attempts, 1);
     expect(engine.status.lastError, errTimeBooked);
+  });
+
+  test('concurrent flush callers wait for the active run', () async {
+    await store.enqueue(op('1', 'a'));
+    final started = Completer<void>();
+    final release = Completer<void>();
+    var handled = 0;
+    final engine = SyncEngine(store: store, handlers: {
+      'a': (o) async {
+        handled += 1;
+        started.complete();
+        await release.future;
+      },
+    });
+
+    final first = engine.flush();
+    await started.future;
+    final second = engine.flush();
+    var secondCompleted = false;
+    second.then((_) => secondCompleted = true);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(secondCompleted, isFalse);
+    release.complete();
+    await Future.wait([first, second]);
+    expect(handled, 1);
+    expect(store.ops, isEmpty);
+  });
+
+  test('a write enqueued during a flush is replayed before callers finish',
+      () async {
+    await store.enqueue(op('1', 'a'));
+    final started = Completer<void>();
+    final release = Completer<void>();
+    final seen = <String>[];
+    final engine = SyncEngine(store: store, handlers: {
+      'a': (o) async {
+        seen.add(o.id);
+        if (o.id == '1') {
+          started.complete();
+          await release.future;
+        }
+      },
+    });
+
+    final first = engine.flush();
+    await started.future;
+    final enqueued = engine.enqueue(op('2', 'a'));
+    release.complete();
+    final result = await enqueued;
+    await first;
+
+    expect(result.state, OpSyncState.synced);
+    expect(seen, ['1', '2']);
+    expect(store.ops, isEmpty);
   });
 }

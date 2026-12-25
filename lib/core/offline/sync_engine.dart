@@ -31,7 +31,7 @@ class SyncEngine {
   }) {
     if (autoFlushInterval != null) {
       _timer = Timer.periodic(autoFlushInterval, (_) {
-        if (_pending > 0 && !_flushing) {
+        if (_pending > 0 && _flushFuture == null) {
           unawaited(flush());
         }
       });
@@ -44,7 +44,8 @@ class SyncEngine {
   final void Function(SyncStatus status)? onStatus;
 
   Timer? _timer;
-  bool _flushing = false;
+  Future<void>? _flushFuture;
+  bool _flushRequested = false;
   bool _online = true;
   int _pending = 0;
   int _failed = 0;
@@ -84,10 +85,38 @@ class SyncEngine {
   }
 
   /// Replays queued operations oldest-first. Safe to call concurrently:
-  /// overlapping calls return while a run is in progress.
-  Future<void> flush() async {
-    if (_flushing) return;
-    _flushing = true;
+  /// overlapping callers await the same run, and a request made while that
+  /// run is active schedules one more pass for writes enqueued during it.
+  Future<void> flush() {
+    final running = _flushFuture;
+    if (running != null) {
+      _flushRequested = true;
+      return running;
+    }
+    final future = _runFlush();
+    _flushFuture = future;
+    return future;
+  }
+
+  Future<void> _runFlush() async {
+    try {
+      do {
+        _flushRequested = false;
+        final completedWithoutNetworkFailure = await _flushOnce();
+        // Do not immediately hammer a network that just failed. The next
+        // timer/manual flush can retry after connectivity returns.
+        if (!completedWithoutNetworkFailure) _flushRequested = false;
+      } while (_flushRequested);
+    } finally {
+      _flushFuture = null;
+      _notify();
+    }
+  }
+
+  /// Runs one FIFO pass and returns whether a requested follow-up pass is
+  /// safe. Network failures leave the queue intact and stop this pass.
+  Future<bool> _flushOnce() async {
+    var networkFailed = false;
     try {
       final ops = await store.pendingOps();
       for (final op in ops) {
@@ -112,6 +141,7 @@ class SyncEngine {
         } catch (error) {
           if (isLikelyNetworkError(error)) {
             _online = false;
+            networkFailed = true;
             break; // order matters: everything behind waits for this one
           }
           // Business rejection: block just this op and keep the batch
@@ -149,8 +179,8 @@ class SyncEngine {
           }
         }
       }
+      return !networkFailed;
     } finally {
-      _flushing = false;
       _notify();
     }
   }
