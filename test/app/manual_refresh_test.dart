@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +8,7 @@ import 'package:clinic_app/app/clinic_shell.dart';
 import 'package:clinic_app/core/offline/offline_providers.dart';
 import 'package:clinic_app/core/offline/offline_store.dart';
 import 'package:clinic_app/core/offline/sync_engine.dart';
+import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/data/fake_patients_repository.dart';
@@ -144,6 +147,60 @@ void main() {
     expect(vitals.fetchCalls, 2);
   });
 
+  testWidgets('manual refresh does not report success before server read',
+      (tester) async {
+    final store = InMemoryOfflineStore();
+    final engine = SyncEngine(store: store, handlers: const {});
+    addTearDown(engine.dispose);
+    final vitals = _MutableVitalsRepository(
+      VitalsSnapshot(
+        patientId: 'p1',
+        measuredAt: DateTime.utc(2026, 12, 24, 10),
+        bpSys: 120,
+      ),
+    );
+
+    await tester.pumpWidget(
+      shell(
+        location: '/',
+        overrides: [
+          syncEngineProvider.overrideWithValue(engine),
+          vitalsRepositoryProvider.overrideWithValue(vitals),
+        ],
+        child: Consumer(
+          builder: (context, ref, _) {
+            final async = ref.watch(patientVitalsProvider('p1'));
+            return async.when(
+              loading: () => const Text('vitals loading'),
+              error: (e, _) => const Text('vitals error'),
+              data: (row) => Text('bp:${row?.bpSys ?? 0}'),
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    vitals.delayNextFetch();
+    vitals.row = VitalsSnapshot(
+      patientId: 'p1',
+      measuredAt: DateTime.utc(2026, 12, 24, 11),
+      bpSys: 140,
+    );
+    await tester.tap(find.byKey(const Key('manual-refresh-button')));
+    await tester.pump();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+
+    expect(vitals.fetchCalls, 2);
+    expect(find.text(syncDone), findsNothing);
+
+    vitals.releaseFetch();
+    await tester.pumpAndSettle();
+    expect(find.text('bp:140'), findsOneWidget);
+    expect(find.text(syncDone), findsOneWidget);
+  });
+
   testWidgets('manual refresh is hidden on forms and Echo routes',
       (tester) async {
     for (final location in [
@@ -174,10 +231,21 @@ class _MutableVitalsRepository implements VitalsRepository {
 
   VitalsSnapshot? row;
   int fetchCalls = 0;
+  Completer<void>? _fetchGate;
+
+  void delayNextFetch() => _fetchGate = Completer<void>();
+
+  void releaseFetch() {
+    final gate = _fetchGate;
+    _fetchGate = null;
+    gate?.complete();
+  }
 
   @override
   Future<VitalsSnapshot?> fetchForPatient(String patientId) async {
     fetchCalls += 1;
+    final gate = _fetchGate;
+    if (gate != null) await gate.future;
     return row;
   }
 
