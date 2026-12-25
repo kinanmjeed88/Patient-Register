@@ -15,6 +15,7 @@ import 'package:clinic_app/features/patients/data/fake_patients_repository.dart'
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
 import 'package:clinic_app/features/patients/providers/patients_providers.dart';
+import 'package:clinic_app/features/patients/ui/patients_list_screen.dart';
 
 import '../core/offline/offline_stubs.dart';
 
@@ -145,6 +146,47 @@ void main() {
 
     expect(find.text('bp:135'), findsOneWidget);
     expect(vitals.fetchCalls, 2);
+  });
+
+  testWidgets('manual refresh reloads the paginated patients list',
+      (tester) async {
+    final store = InMemoryOfflineStore();
+    final engine = SyncEngine(store: store, handlers: const {});
+    addTearDown(engine.dispose);
+    final patients = FakePatientsRepository(
+      records: const [
+        PatientDetails(
+          id: 'p1',
+          fullName: 'الاسم القديم',
+          phone: '+9647701112223',
+          isActive: true,
+        ),
+      ],
+    );
+
+    await tester.pumpWidget(
+      shell(
+        location: '/patients',
+        overrides: [
+          syncEngineProvider.overrideWithValue(engine),
+          patientsRepositoryProvider.overrideWithValue(patients),
+        ],
+        child: const PatientsListScreen(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('الاسم القديم'), findsOneWidget);
+
+    await patients.save(PatientDraft(
+      id: 'p1',
+      fullName: 'الاسم الجديد',
+      phone: '+9647701112223',
+    ));
+    await tester.tap(find.byKey(const Key('manual-refresh-button')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('الاسم الجديد'), findsOneWidget);
+    expect(find.text('الاسم القديم'), findsNothing);
   });
 
   testWidgets('manual refresh does not report success before server read',

@@ -129,6 +129,41 @@ void main() {
     expect(find.byType(TextField), findsNWidgets(5));
   });
 
+  testWidgets('vitals fields follow a fresh server snapshot',
+      (tester) async {
+    final vitals = _FakeVitalsRepository(
+      initial: VitalsSnapshot(
+        patientId: 'p1',
+        measuredAt: DateTime.now().toUtc(),
+        bpSys: 120,
+        bpDia: 80,
+      ),
+    );
+    await pumpFile(tester, vitals: vitals);
+
+    String valueAt(int index) => tester
+        .widget<TextField>(find.byType(TextField).at(index))
+        .controller!
+        .text;
+    expect(valueAt(0), '120');
+
+    vitals.setRow(VitalsSnapshot(
+      patientId: 'p1',
+      measuredAt: DateTime.now().toUtc().add(const Duration(minutes: 1)),
+      bpSys: 135,
+      bpDia: 85,
+    ));
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(PatientFileScreen)),
+      listen: false,
+    );
+    container.invalidate(patientVitalsProvider('p1'));
+    await tester.pumpAndSettle();
+
+    expect(valueAt(0), '135');
+    expect(valueAt(1), '85');
+  });
+
   testWidgets('secondary patient edit grant allows existing vitals updates',
       (tester) async {
     final vitals = _FakeVitalsRepository(
@@ -228,6 +263,8 @@ class _FakeVitalsRepository implements VitalsRepository {
 
   VitalsSnapshot? _row;
   final List<VitalsDraft> savedDrafts = <VitalsDraft>[];
+
+  void setRow(VitalsSnapshot? row) => _row = row;
 
   @override
   Future<VitalsSnapshot?> fetchForPatient(String patientId) async => _row;
