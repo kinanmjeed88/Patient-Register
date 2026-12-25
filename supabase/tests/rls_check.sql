@@ -3,10 +3,10 @@
 -- Everything runs inside BEGIN ... ROLLBACK: no data is kept.
 -- Prints "PASS: ..." per check and raises an exception on the first failure.
 --
--- Checks (spec section 5):
+-- Checks (current account-role schema):
 --   1) anon cannot read/write any table or call dashboard_stats
---   2) authenticated can insert/update/read all four tables
---   3) DELETE from authenticated is rejected (42501)
+--   2) the authenticated admin fixture can insert/update/read all four tables
+--   3) a secondary fixture cannot delete without its delete grant
 --   4) overlapping scheduled appointments are rejected (23P01);
 --      a cancelled appointment does not block its slot
 --   5) booking in the past is rejected; invalid status transition rejected
@@ -18,7 +18,27 @@ begin;
 
 -- Clear the four tables for this transaction so the numeric assertions are
 -- exact regardless of existing (seed) data; ROLLBACK restores everything.
-truncate table public.prescriptions, public.medical_records, public.appointments, public.patients;
+truncate table public.prescriptions, public.medical_records,
+  public.appointments, public.patient_vitals, public.patients;
+
+-- 0008/0009 make authorization depend on account_roles. These fixed test
+-- identities are rolled back with the rest of this script. The admin fixture
+-- keeps the original admin-oriented assertions below meaningful.
+delete from public.account_roles where user_id in (
+  '11111111-1111-4111-8111-111111111111',
+  '22222222-2222-4222-8222-222222222222'
+);
+insert into public.account_roles
+  (user_id, role, can_edit_patients, can_delete_patients,
+   can_manage_appointments)
+values
+  ('11111111-1111-4111-8111-111111111111', 'admin', false, false, false),
+  ('22222222-2222-4222-8222-222222222222', 'secondary', false, false, false);
+select set_config(
+  'request.jwt.claim.sub',
+  '11111111-1111-4111-8111-111111111111',
+  true
+);
 
 ------------------------------------------------------------------
 -- 1) anon: no read, no write, no dashboard_stats
@@ -135,15 +155,33 @@ begin
 end $$;
 
 ------------------------------------------------------------------
--- 3) authenticated: DELETE is rejected (42501)
+-- 3) secondary without a delete grant cannot delete a patient
 ------------------------------------------------------------------
+reset role;
+select set_config(
+  'request.jwt.claim.sub',
+  '22222222-2222-4222-8222-222222222222',
+  true
+);
+set local role authenticated;
+
+delete from public.patients where phone = '+9647700000001';
 do $$
 begin
-  delete from public.patients where phone = '+9647700000099';
-  raise exception 'FAIL: authenticated could DELETE from patients';
-exception when insufficient_privilege then
-  raise notice 'PASS: DELETE is denied for authenticated (42501)';
+  if not exists (select 1 from public.patients
+                 where phone = '+9647700000001') then
+    raise exception 'FAIL: secondary deleted without a delete grant';
+  end if;
+  raise notice 'PASS: secondary DELETE is denied without a delete grant';
 end $$;
+
+reset role;
+select set_config(
+  'request.jwt.claim.sub',
+  '11111111-1111-4111-8111-111111111111',
+  true
+);
+set local role authenticated;
 
 ------------------------------------------------------------------
 -- 6) dataset + first/last visit dates sync

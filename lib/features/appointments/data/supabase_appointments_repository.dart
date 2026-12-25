@@ -72,6 +72,8 @@ class SupabaseAppointmentsRepository implements AppointmentsRepository {
           'appointment_time': draft.appointmentTime.toUtc().toIso8601String(),
           'ends_at': draft.endsAt.toUtc().toIso8601String(),
           'notes': draft.notes?.trim(),
+          if (draft.updatePatient) 'patient_id': draft.patientId,
+          if (draft.updateStatus) 'status': draft.status,
         })
         .eq('id', draft.id!);
   }

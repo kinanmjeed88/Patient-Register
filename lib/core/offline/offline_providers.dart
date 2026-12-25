@@ -6,7 +6,6 @@ import 'package:clinic_app/core/offline/sync_engine.dart';
 import 'package:clinic_app/core/offline/sync_authorization.dart';
 import 'package:clinic_app/core/supabase_client.dart';
 import 'package:clinic_app/features/appointments/data/appointments_repository.dart';
-import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/appointments/data/offline_appointments_repository.dart';
 import 'package:clinic_app/features/appointments/data/supabase_appointments_repository.dart';
@@ -147,7 +146,8 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
     onStatus: (status) => ref.read(syncStatusProvider.notifier).state = status,
     canHandle: (op) async {
       final role = ref.read(accountRoleProvider);
-      if (!canSyncForRole(role, op)) return false;
+      final permissions = ref.read(accountPermissionsProvider);
+      if (!canSyncForRole(role, op, permissions: permissions)) return false;
       if (role.isSecondary && op.kind == OfflineOpKinds.vitalsSave) {
         final draft = VitalsDraft.fromJson(
           Map<String, dynamic>.from(op.payload['draft'] as Map),
@@ -157,10 +157,15 @@ final syncEngineProvider = Provider<SyncEngine>((ref) {
         // cache entry instead of leaving a false measurement on screen.
         final existing = await remoteVitals.fetchForPatient(draft.patientId);
         if (existing != null) return false;
-        // Do not replay under a different account/role after an await.
-        return ref.read(accountRoleProvider) == role;
+        // Do not replay under a different account/role/permission set after
+        // the asynchronous existing-row check.
+        return ref.read(accountRoleProvider) == role &&
+            ref.read(accountPermissionsProvider) == permissions;
       }
-      return true;
+      // Re-check after the asynchronous authorization boundary so a session
+      // or permission change cannot replay an older queued operation.
+      return ref.read(accountRoleProvider) == role &&
+          ref.read(accountPermissionsProvider) == permissions;
     },
   );
   ref.onDispose(engine.dispose);

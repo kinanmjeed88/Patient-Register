@@ -17,14 +17,19 @@ class AuthState {
   const AuthState({
     this.isSignedIn = false,
     this.role = AccountRole.unknown,
+    this.permissions = const AccountPermissions.none,
     this.roleLoading = false,
     this.roleError = false,
   });
 
   final bool isSignedIn;
   final AccountRole role;
+  final AccountPermissions permissions;
   final bool roleLoading;
   final bool roleError;
+
+  AccountPermissions get effectivePermissions =>
+      AccountPermissions.forRole(role, permissions);
 }
 
 /// Keeps the database-backed role in sync with Supabase auth events.
@@ -54,7 +59,28 @@ class AuthController extends StateNotifier<AuthState> {
     try {
       final role = await _repository.getCurrentRole();
       if (generation != _generation) return;
-      state = AuthState(isSignedIn: true, role: role);
+      var permissions = AccountPermissions.none;
+      if (role.isAdmin) {
+        permissions = AccountPermissions.full;
+      } else if (role.isSecondary) {
+        try {
+          permissions = AccountPermissions.forRole(
+            role,
+            await _repository.getCurrentPermissions(),
+          );
+        } catch (_) {
+          // Before migration 0009 is applied, older secondary accounts keep
+          // their existing baseline and receive no new permissions. Once the
+          // RPC exists, malformed/missing values still fail closed here.
+          permissions = AccountPermissions.none;
+        }
+      }
+      if (generation != _generation) return;
+      state = AuthState(
+        isSignedIn: true,
+        role: role,
+        permissions: permissions,
+      );
     } catch (_) {
       if (generation != _generation) return;
       state = const AuthState(
@@ -91,6 +117,12 @@ final authUiStateProvider = Provider<AuthState>((ref) {
 
 final accountRoleProvider = Provider<AccountRole>(
   (ref) => ref.watch(authUiStateProvider).role,
+);
+
+/// Effective permissions for the signed-in account. Administrators receive
+/// all permissions; secondary accounts receive only their stored grants.
+final accountPermissionsProvider = Provider<AccountPermissions>(
+  (ref) => ref.watch(authUiStateProvider).effectivePermissions,
 );
 
 /// Retries role loading without requiring a configured Supabase client in

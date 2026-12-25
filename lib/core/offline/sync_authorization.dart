@@ -10,39 +10,112 @@ Map<String, dynamic> _draftMap(PendingOp op) {
   return Map<String, dynamic>.from(draft);
 }
 
-/// Whether the current role may replay [op] without relying on the UI.
+String? _payloadId(PendingOp op, String key) {
+  final value = op.payload[key];
+  return value is String && value.isNotEmpty ? value : null;
+}
+
+/// Whether the current account may replay [op] without relying on the UI.
 ///
 /// This is deliberately a second authorization boundary: queued operations
 /// may have been created by another user, or while the device was offline.
-/// Unknown roles and malformed operations fail closed. The database RLS and
-/// triggers remain the final authority for direct PostgREST calls.
-bool canSyncForRole(AccountRole role, PendingOp op) {
+/// Unknown roles, malformed operations, and missing grants fail closed. The
+/// database RLS and triggers remain the final authority for direct PostgREST
+/// calls. Administrators retain the existing full-access behavior.
+bool canSyncForRole(
+  AccountRole role,
+  PendingOp op, {
+  AccountPermissions permissions = const AccountPermissions.none,
+}) {
   if (role.isAdmin) return true;
   if (!role.isSecondary) return false;
 
+  final effective = AccountPermissions.forRole(role, permissions);
   try {
     switch (op.kind) {
       case OfflineOpKinds.patientSave:
         final draft = PatientDraft.fromJson(_draftMap(op));
-        // A secondary may create a patient, but may not supply the legacy
-        // clinical fields which the database trigger reserves for admins.
-        return draft.id == null &&
-            draft.gender == null &&
+        if (draft.id != null) {
+          // Editing an existing patient is a separate grant. The database
+          // trigger still protects identity, visit dates, and active state.
+          return effective.canEditPatients && draft.id!.isNotEmpty;
+        }
+        // Creating a patient retains the original create-only field
+        // restrictions even when the account can edit existing patients.
+        return draft.gender == null &&
             draft.diseaseType == null &&
             draft.diagnosisDate == null &&
             draft.illnessDuration == null &&
             draft.notes == null;
+      case OfflineOpKinds.patientDelete:
+        return effective.canDeletePatients &&
+            _payloadId(op, 'id') != null;
       case OfflineOpKinds.appointmentCreate:
         final draft = AppointmentDraft.fromJson(_draftMap(op));
-        // Do not let a forged queued payload turn a create into an update or
-        // a non-default appointment status.
-        return draft.id == null && draft.status == 'scheduled';
+        if (draft.id != null ||
+            draft.patientId.isEmpty ||
+            draft.durationMinutes <= 0) {
+          return false;
+        }
+        if (!effective.canManageAppointments) {
+          return draft.status == 'scheduled';
+        }
+        // The user-confirmed unrestricted secondary path bypasses
+        // guard_appointment, including initial status and past-time rules.
+        // The database CHECK still limits status to these five values and
+        // FK/CHECK/exclusion constraints remain enforced.
+        return const {
+          'scheduled',
+          'confirmed',
+          'completed',
+          'cancelled',
+          'no_show',
+        }.contains(draft.status);
+      case OfflineOpKinds.appointmentUpdate:
+        if (!effective.canManageAppointments) return false;
+        final draft = AppointmentDraft.fromJson(_draftMap(op));
+        return draft.id != null &&
+            draft.id!.isNotEmpty &&
+            draft.patientId.isNotEmpty &&
+            draft.durationMinutes > 0 &&
+            const {
+              'scheduled',
+              'confirmed',
+              'completed',
+              'cancelled',
+              'no_show',
+            }.contains(draft.status);
+      case OfflineOpKinds.appointmentStatus:
+        if (!effective.canManageAppointments ||
+            _payloadId(op, 'id') == null) {
+          return false;
+        }
+        final status = op.payload['status'];
+        return status is String &&
+            const {
+              'scheduled',
+              'confirmed',
+              'completed',
+              'cancelled',
+              'no_show',
+            }.contains(status);
+      case OfflineOpKinds.appointmentDelete:
+        return effective.canManageAppointments &&
+            _payloadId(op, 'id') != null;
+      case OfflineOpKinds.reminderAck:
+        return effective.canManageAppointments &&
+            _payloadId(op, 'appointmentId') != null;
+      case OfflineOpKinds.remindersAckAll:
+        return effective.canManageAppointments;
       case OfflineOpKinds.vitalsSave:
         final draft = VitalsDraft.fromJson(_draftMap(op));
         // SupabaseVitalsRepository uses INSERT (never upsert) for this role.
         // The provider additionally checks for an existing row before replay.
+        // Patient edit/delete grants do not unlock vital-sign updates.
         return draft.patientId.isNotEmpty;
       default:
+        // patientSetActive, medical records, prescriptions, suggestions, and
+        // every unknown operation remain admin-only for secondary accounts.
         return false;
     }
   } catch (_) {

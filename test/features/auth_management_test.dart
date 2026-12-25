@@ -14,13 +14,18 @@ void main() {
   Widget wrap(
     FakeAuthRepository fake,
     AccountRole role,
-    Widget child,
-  ) {
+    Widget child, [
+    AccountPermissions permissions = const AccountPermissions.none,
+  ]) {
     return ProviderScope(
       overrides: [
         authRepositoryProvider.overrideWithValue(fake),
         authUiStateProvider.overrideWithValue(
-          AuthState(isSignedIn: true, role: role),
+          AuthState(
+            isSignedIn: true,
+            role: role,
+            permissions: permissions,
+          ),
         ),
         accountRoleProvider.overrideWithValue(role),
       ],
@@ -109,10 +114,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('secondary@example.com'), findsOneWidget);
-    await tester.drag(
-      find.byType(SingleChildScrollView),
-      const Offset(0, -300),
-    );
+    await tester.ensureVisible(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
@@ -135,6 +137,142 @@ void main() {
     fake.dispose();
   });
 
+  test('permission JSON is independent and malformed values fail closed', () {
+    final permissions = AccountPermissions.fromJson({
+      'can_edit_patients': true,
+      'can_delete_patients': false,
+      'can_manage_appointments': true,
+    });
+    expect(permissions.canEditPatients, isTrue);
+    expect(permissions.canDeletePatients, isFalse);
+    expect(permissions.canManageAppointments, isTrue);
+
+    expect(
+      AccountPermissions.fromJson({
+        'can_edit_patients': 'true',
+        'can_delete_patients': 1,
+        'can_manage_appointments': null,
+      }),
+      AccountPermissions.none,
+    );
+    expect(
+      AccountPermissions.forRole(AccountRole.admin, AccountPermissions.none),
+      AccountPermissions.full,
+    );
+    expect(
+      AccountPermissions.forRole(AccountRole.unknown, AccountPermissions.full),
+      AccountPermissions.none,
+    );
+  });
+
+  test('permission RPC failure fails closed on every refresh', () async {
+    final fake = FakeAuthRepository(
+      signedIn: true,
+      role: AccountRole.secondary,
+      currentPermissions: AccountPermissions.full,
+      failPermissionsFetch: true,
+    );
+    final controller = AuthController(fake);
+    await controller.refresh();
+
+    expect(controller.state.role, AccountRole.secondary);
+    expect(controller.state.effectivePermissions, AccountPermissions.none);
+    controller.dispose();
+    fake.dispose();
+  });
+
+  testWidgets('new secondary form defaults to edit patient only',
+      (tester) async {
+    final fake = FakeAuthRepository(
+      signedIn: true,
+      role: AccountRole.admin,
+    );
+    await tester.pumpWidget(
+      wrap(fake, AccountRole.admin, const AccountManagementScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    final tiles = tester
+        .widgetList<CheckboxListTile>(find.byType(CheckboxListTile))
+        .toList();
+    expect(tiles, hasLength(3));
+    expect(tiles[0].value, isTrue);
+    expect(tiles[1].value, isFalse);
+    expect(tiles[2].value, isFalse);
+    fake.dispose();
+  });
+
+  testWidgets('permission editor keeps the three switches independent',
+      (tester) async {
+    var value = AccountPermissions.none;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => SecondaryPermissionsEditor(
+              value: value,
+              onChanged: (next) => setState(() => value = next),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text(permissionEditPatient));
+    await tester.pump();
+    expect(value.canEditPatients, isTrue);
+    expect(value.canDeletePatients, isFalse);
+    expect(value.canManageAppointments, isFalse);
+
+    await tester.tap(find.text(permissionDeletePatient));
+    await tester.pump();
+    expect(value.canEditPatients, isTrue);
+    expect(value.canDeletePatients, isTrue);
+    expect(value.canManageAppointments, isFalse);
+
+    await tester.tap(find.text(permissionManageAppointments));
+    await tester.pump();
+    expect(value.canManageAppointments, isTrue);
+
+    await tester.tap(find.text(permissionEditPatient));
+    await tester.pump();
+    expect(value.canEditPatients, isFalse);
+    expect(value.canDeletePatients, isTrue);
+    expect(value.canManageAppointments, isTrue);
+  });
+
+  testWidgets('admin can edit only the selected account permissions',
+      (tester) async {
+    final fake = adminWithAccount();
+    await tester.pumpWidget(
+      wrap(fake, AccountRole.admin, const AccountManagementScreen()),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(find.byTooltip(accountActions).first);
+    await tester.tap(find.byTooltip(accountActions).first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(editAccountPermissions));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.text(permissionDeletePatient),
+      ),
+    );
+    await tester.pump();
+    await tester.tap(
+      find.widgetWithText(FilledButton, savePermissionsAction),
+    );
+    await tester.pumpAndSettle();
+
+    expect(fake.lastManagedUserId, 'secondary-test-id');
+    expect(fake.lastManagedPermissions?.canEditPatients, isFalse);
+    expect(fake.lastManagedPermissions?.canDeletePatients, isTrue);
+    expect(fake.lastManagedPermissions?.canManageAppointments, isFalse);
+    fake.dispose();
+  });
+
   testWidgets('admin must confirm deletion and the list refreshes',
       (tester) async {
     final fake = adminWithAccount();
@@ -143,10 +281,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.drag(
-      find.byType(SingleChildScrollView),
-      const Offset(0, -300),
-    );
+    await tester.ensureVisible(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip(accountActions).first);
     await tester.pumpAndSettle();

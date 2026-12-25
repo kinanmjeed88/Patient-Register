@@ -6,7 +6,6 @@ import 'package:go_router/go_router.dart';
 
 import 'package:clinic_app/app/section_widgets.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
-import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import '../../../core/errors.dart';
 import '../../../core/layout.dart';
@@ -34,14 +33,16 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   @override
   void initState() {
     super.initState();
-    if (ref.read(accountRoleProvider).isAdmin) _requestAutoClose();
+    if (ref.read(accountPermissionsProvider).canManageAppointments) {
+      _requestAutoClose();
+    }
   }
 
   void _requestAutoClose() {
     if (_autoCloseRequested) return;
     _autoCloseRequested = true;
-    // Only the admin may change appointment statuses. The secondary role is
-    // read-only for this system maintenance operation.
+    // Only accounts with the full appointment grant may change appointment
+    // statuses. Other secondary accounts remain read-only for this operation.
     Future.microtask(() async {
       await ref.read(autoCloseOverdueProvider.future);
       if (!mounted) return;
@@ -71,7 +72,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _acknowledge(TodayAppointment appointment) async {
-    if (!ref.read(accountRoleProvider).isAdmin) return;
+    if (!ref.read(accountPermissionsProvider).canManageAppointments) return;
     try {
       await ref
           .read(dashboardRepositoryProvider)
@@ -85,7 +86,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
   }
 
   Future<void> _acknowledgeAll() async {
-    if (!ref.read(accountRoleProvider).isAdmin) return;
+    if (!ref.read(accountPermissionsProvider).canManageAppointments) return;
     try {
       await ref.read(dashboardRepositoryProvider).acknowledgeAllReminders();
       ref.invalidate(todayAppointmentsProvider);
@@ -154,10 +155,13 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final role = ref.watch(accountRoleProvider);
-    final isAdmin = role.isAdmin;
-    ref.listen(accountRoleProvider, (previous, next) {
-      if (next.isAdmin && previous?.isAdmin != true) _requestAutoClose();
+    final canManageAppointments =
+        ref.watch(accountPermissionsProvider).canManageAppointments;
+    ref.listen(accountPermissionsProvider, (previous, next) {
+      if (next.canManageAppointments &&
+          previous?.canManageAppointments != true) {
+        _requestAutoClose();
+      }
     });
     final statsAsync = ref.watch(dashboardStatsProvider);
     final todayAsync = ref.watch(todayAppointmentsProvider);
@@ -180,7 +184,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           const SizedBox(height: 16),
           const _AppointmentStatusSection(),
           const SizedBox(height: 16),
-          if (isAdmin && pendingCount > 0) ...[
+          if (canManageAppointments && pendingCount > 0) ...[
             _ReminderBanner(
               count: pendingCount,
               onConfirmAll: _acknowledgeAll,
@@ -201,7 +205,8 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             async: todayAsync,
             onRetry: () => ref.invalidate(todayAppointmentsProvider),
             onTap: (a) => context.go('/patients/${a.patientId}'),
-            onAcknowledge: isAdmin ? _acknowledge : null,
+            onAcknowledge:
+                canManageAppointments ? _acknowledge : null,
           ),
           const SizedBox(height: 16),
           TextField(

@@ -8,11 +8,21 @@ class SecondaryAccount {
     required this.id,
     required this.email,
     this.createdAt,
+    this.permissions = const AccountPermissions.none,
   });
 
   final String id;
   final String email;
   final DateTime? createdAt;
+  final AccountPermissions permissions;
+
+  SecondaryAccount copyWith({AccountPermissions? permissions}) =>
+      SecondaryAccount(
+        id: id,
+        email: email,
+        createdAt: createdAt,
+        permissions: permissions ?? this.permissions,
+      );
 }
 
 /// The role is stored in Supabase's private account_roles table. It is never
@@ -37,14 +47,106 @@ extension AccountRoleX on AccountRole {
   bool get canReadClinicData =>
       this == AccountRole.admin || this == AccountRole.secondary;
 
-  /// Both roles may register a new patient/appointment. Existing rows remain
-  /// admin-only because the secondary role is create-only for those tables.
+  /// Both roles may register a new patient/appointment. Existing-row
+  /// mutations are controlled separately by [AccountPermissions] and the
+  /// database grants; the baseline role never grants them implicitly.
   bool get canCreatePatients => canReadClinicData;
   bool get canCreateAppointments => canReadClinicData;
   bool get canCreateVitals => canReadClinicData;
   bool get canManageClinicData => isAdmin;
   bool get canManageAccounts => isAdmin;
   bool get canUseEchoStudio => isAdmin;
+}
+
+/// Independent, server-backed permissions granted to a secondary account.
+/// The values are effective permissions: administrators always have all of
+/// them, while unknown roles have none.
+class AccountPermissions {
+  const AccountPermissions({
+    this.canEditPatients = false,
+    this.canDeletePatients = false,
+    this.canManageAppointments = false,
+  });
+
+  static const none = AccountPermissions();
+  static const full = AccountPermissions(
+    canEditPatients: true,
+    canDeletePatients: true,
+    canManageAppointments: true,
+  );
+
+  /// User-confirmed default for a newly created secondary account. Existing
+  /// rows and fail-closed responses still use [none].
+  static const defaultForNewSecondary = AccountPermissions(
+    canEditPatients: true,
+  );
+
+  final bool canEditPatients;
+  final bool canDeletePatients;
+  final bool canManageAppointments;
+
+  factory AccountPermissions.fromJson(Object? value) {
+    if (value is! Map) return none;
+    bool read(String snakeCase, String camelCase) {
+      final raw = value.containsKey(snakeCase)
+          ? value[snakeCase]
+          : value[camelCase];
+      // A malformed server response must never grant a permission.
+      return raw is bool ? raw : false;
+    }
+
+    return AccountPermissions(
+      canEditPatients: read('can_edit_patients', 'canEditPatients'),
+      canDeletePatients: read('can_delete_patients', 'canDeletePatients'),
+      canManageAppointments: read(
+        'can_manage_appointments',
+        'canManageAppointments',
+      ),
+    );
+  }
+
+  static AccountPermissions forRole(
+    AccountRole role,
+    AccountPermissions stored,
+  ) {
+    if (role.isAdmin) return full;
+    return role.isSecondary ? stored : none;
+  }
+
+  Map<String, Object?> toJson() => {
+        'can_edit_patients': canEditPatients,
+        'can_delete_patients': canDeletePatients,
+        'can_manage_appointments': canManageAppointments,
+      };
+
+  AccountPermissions copyWith({
+    bool? canEditPatients,
+    bool? canDeletePatients,
+    bool? canManageAppointments,
+  }) =>
+      AccountPermissions(
+        canEditPatients: canEditPatients ?? this.canEditPatients,
+        canDeletePatients: canDeletePatients ?? this.canDeletePatients,
+        canManageAppointments:
+            canManageAppointments ?? this.canManageAppointments,
+      );
+
+  bool get isEmpty =>
+      !canEditPatients && !canDeletePatients && !canManageAppointments;
+
+  @override
+  bool operator ==(Object other) =>
+      other is AccountPermissions &&
+      other.canEditPatients == canEditPatients &&
+      other.canDeletePatients == canDeletePatients &&
+      other.canManageAppointments == canManageAppointments;
+
+  @override
+  int get hashCode => Object.hash(
+        canEditPatients,
+        canDeletePatients,
+        canManageAppointments,
+      );
 }
 
 abstract interface class AuthRepository {
@@ -54,6 +156,10 @@ abstract interface class AuthRepository {
   /// Reads the role through a security-definer RPC. The table itself is not
   /// exposed to authenticated clients, and a missing role fails closed.
   Future<AccountRole> getCurrentRole();
+
+  /// Reads only the signed-in user's secondary permissions through a
+  /// security-definer RPC. Missing or malformed values fail closed.
+  Future<AccountPermissions> getCurrentPermissions();
 
   /// Changes the signed-in admin's password. When [currentPassword] is supplied
   /// it is verified before [newPassword] is applied. Secondary accounts are
@@ -82,6 +188,7 @@ abstract interface class AuthRepository {
   Future<void> createSecondaryAccount({
     required String email,
     required String password,
+    AccountPermissions permissions = AccountPermissions.defaultForNewSecondary,
   });
 
   /// Lists only secondary accounts. Authorization is enforced by the
@@ -92,6 +199,13 @@ abstract interface class AuthRepository {
   Future<void> updateSecondaryAccountPassword({
     required String userId,
     required String newPassword,
+  });
+
+  /// Replaces the three independent permissions of a secondary account.
+  /// Authorization and validation are enforced by the server function.
+  Future<void> updateSecondaryAccountPermissions({
+    required String userId,
+    required AccountPermissions permissions,
   });
 
   /// Deletes a secondary Auth user through the admin-only server path.

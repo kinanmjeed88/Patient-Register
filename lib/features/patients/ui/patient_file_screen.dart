@@ -9,7 +9,6 @@ import 'package:clinic_app/core/errors.dart';
 import 'package:clinic_app/core/strings.dart';
 import 'package:clinic_app/core/time.dart';
 import 'package:clinic_app/features/appointments/providers/appointments_providers.dart';
-import 'package:clinic_app/features/auth/data/auth_repository.dart';
 import 'package:clinic_app/features/auth/providers/auth_providers.dart';
 import 'package:clinic_app/features/patients/data/patients_repository.dart';
 import 'package:clinic_app/features/patients/data/vitals_repository.dart';
@@ -28,7 +27,9 @@ class PatientFileScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final canManage = ref.watch(accountRoleProvider).isAdmin;
+    final role = ref.watch(accountRoleProvider);
+    final permissions = ref.watch(accountPermissionsProvider);
+    final canManage = role.isAdmin;
     final patientAsync = ref.watch(patientDetailsProvider(patientId));
 
     return patientAsync.when(
@@ -45,7 +46,12 @@ class PatientFileScreen extends ConsumerWidget {
           length: 4,
           child: Column(
             children: [
-              _PatientHeader(patient: patient, canManage: canManage),
+              _PatientHeader(
+                patient: patient,
+                canEdit: permissions.canEditPatients,
+                canDelete: permissions.canDeletePatients,
+                canManage: canManage,
+              ),
               Material(
                 child: TabBar(
                   isScrollable: true,
@@ -79,15 +85,22 @@ class PatientFileScreen extends ConsumerWidget {
 }
 
 class _PatientHeader extends ConsumerWidget {
-  const _PatientHeader({required this.patient, this.canManage = false});
+  const _PatientHeader({
+    required this.patient,
+    this.canEdit = false,
+    this.canDelete = false,
+    this.canManage = false,
+  });
 
   final PatientDetails patient;
+  final bool canEdit;
+  final bool canDelete;
   final bool canManage;
 
   /// Hard delete (approved scope extension). FKs reject when the patient has
   /// appointments or medical records -> errHasRelatedData.
   Future<void> _delete(BuildContext context, WidgetRef ref) async {
-    if (!ref.read(accountRoleProvider).isAdmin) return;
+    if (!ref.read(accountPermissionsProvider).canDeletePatients) return;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
@@ -184,23 +197,24 @@ class _PatientHeader extends ConsumerWidget {
                   ],
                 ),
               ),
-              if (canManage) ...[
+              if (canEdit)
                 IconButton(
                   tooltip: editPatient,
                   icon: const Icon(Icons.edit_outlined),
                   onPressed: () =>
                       context.push('/patients/${patient.id}/edit'),
                 ),
+              if (canDelete)
                 IconButton(
                   tooltip: deletePatient,
                   icon: const Icon(Icons.delete_outline),
                   onPressed: () => _delete(context, ref),
                 ),
+              if (canManage)
                 FilledButton.tonal(
                   onPressed: () => _toggleActive(context, ref),
                   child: Text(patient.isActive ? disableAction : enableAction),
                 ),
-              ],
             ],
           ),
           const SizedBox(height: 8),

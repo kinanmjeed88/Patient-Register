@@ -58,6 +58,51 @@ function createAdminClient(url: string, serviceRoleKey: string) {
   });
 }
 
+type PermissionKey =
+  | 'can_edit_patients'
+  | 'can_delete_patients'
+  | 'can_manage_appointments';
+type PermissionValues = Record<PermissionKey, boolean>;
+type PermissionsParse =
+  | { ok: true; value: PermissionValues }
+  | { ok: false };
+
+const permissionKeys: PermissionKey[] = [
+  'can_edit_patients',
+  'can_delete_patients',
+  'can_manage_appointments',
+];
+
+function defaultPermissions(): PermissionValues {
+  // User-confirmed creation default: edit patients only. The client can still
+  // explicitly send all three values as false for a baseline-only account.
+  return {
+    can_edit_patients: true,
+    can_delete_patients: false,
+    can_manage_appointments: false,
+  };
+}
+
+function parsePermissions(
+  value: unknown,
+  required: boolean,
+): PermissionsParse {
+  if (value === undefined && !required) {
+    return { ok: true, value: defaultPermissions() };
+  }
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) {
+    return { ok: false };
+  }
+  const input = value as Record<string, unknown>;
+  const result = {} as PermissionValues;
+  for (const key of permissionKeys) {
+    const permission = input[key];
+    if (typeof permission !== 'boolean') return { ok: false };
+    result[key] = permission;
+  }
+  return { ok: true, value: result };
+}
+
 Deno.serve(async (request) => {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
@@ -103,7 +148,12 @@ Deno.serve(async (request) => {
       return reply({ ok: false, code: 'not_admin' }, 403);
     }
 
-    const body = (await request.json().catch(() => ({}))) ?? {};
+    const parsedBody: unknown = await request.json().catch(() => ({}));
+    const body = parsedBody !== null &&
+        typeof parsedBody === 'object' &&
+        !Array.isArray(parsedBody)
+      ? parsedBody as Record<string, unknown>
+      : {};
     const email = typeof body.email === 'string'
       ? body.email.trim().toLowerCase()
       : '';
@@ -113,6 +163,10 @@ Deno.serve(async (request) => {
     }
     if (password.length < 6 || password.length > 128) {
       return reply({ ok: false, code: 'weak_password' }, 400);
+    }
+    const permissions = parsePermissions(body.permissions, false);
+    if (!permissions.ok) {
+      return reply({ ok: false, code: 'invalid_permissions' }, 400);
     }
 
     // The role is fixed on the server. A client-supplied role is ignored.
@@ -145,7 +199,11 @@ Deno.serve(async (request) => {
 
     const { error: insertRoleError } = await admin
       .from('account_roles')
-      .insert({ user_id: created.user.id, role: 'secondary' });
+      .insert({
+        user_id: created.user.id,
+        role: 'secondary',
+        ...permissions.value,
+      });
     if (insertRoleError) {
       // Do not leave an Auth user without an explicit role (which would be
       // unusable or confusing). Best-effort cleanup; the original error is
@@ -156,7 +214,12 @@ Deno.serve(async (request) => {
 
     return reply({
       ok: true,
-      user: { id: created.user.id, email: created.user.email, role: 'secondary' },
+      user: {
+        id: created.user.id,
+        email: created.user.email,
+        role: 'secondary',
+        permissions: permissions.value,
+      },
     }, 201);
   } catch (_) {
     return reply({ ok: false, code: 'unexpected' }, 500);

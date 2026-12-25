@@ -44,12 +44,17 @@ class ClinicShell extends ConsumerWidget {
   bool get _isEchoRoute =>
       location.contains('echo-studio') || location.contains('import-echo');
 
-  /// Routes which mutate or manage data are unavailable to the secondary
-  /// role. Record/prescription detail routes remain available in read-only
-  /// mode; their edit counterparts end in `/edit` and are blocked here.
-  bool get _requiresAdminRoute {
-    if (location == '/accounts') return true;
-    if (_isEchoRoute) return true;
+  /// Routes which mutate or manage data are unavailable unless the effective
+  /// permissions explicitly allow them. Record/prescription detail routes
+  /// remain available in read-only mode; their edit counterparts are blocked.
+  bool _isRestrictedRoute(AccountPermissions permissions) {
+    if (location == '/accounts' || _isEchoRoute) return true;
+    if (location.startsWith('/patients/') && location.endsWith('/edit')) {
+      return !permissions.canEditPatients;
+    }
+    if (location.startsWith('/appointments/') && location.endsWith('/edit')) {
+      return !permissions.canManageAppointments;
+    }
     if (location.endsWith('/edit')) return true;
     if (location.contains('/records/new')) return true;
     if (location.contains('/prescriptions/new')) return true;
@@ -390,7 +395,7 @@ class ClinicShell extends ConsumerWidget {
     final isAdmin = role.isAdmin;
     final roleLoading = authState.roleLoading;
     final roleUnavailable = !roleLoading && role == AccountRole.unknown;
-    final restrictedRoute = _requiresAdminRoute && !isAdmin;
+    final restrictedRoute = _isRestrictedRoute(authState.effectivePermissions);
     final content = roleLoading
         ? const SectionLoading()
         : roleUnavailable

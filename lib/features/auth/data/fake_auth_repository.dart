@@ -7,10 +7,16 @@ import 'package:clinic_app/features/auth/data/auth_repository.dart';
 
 /// In-memory fake for unit/widget tests (no network, no Supabase).
 class FakeAuthRepository implements AuthRepository {
-  FakeAuthRepository({this.signedIn = false, this.role = AccountRole.unknown});
+  FakeAuthRepository({
+    this.signedIn = false,
+    this.role = AccountRole.unknown,
+    this.currentPermissions = const AccountPermissions.none,
+    this.failPermissionsFetch = false,
+  });
 
   bool signedIn;
   AccountRole role;
+  AccountPermissions currentPermissions;
   String? lastEmail;
   String? lastPassword;
   String? lastCurrentPassword;
@@ -20,9 +26,11 @@ class FakeAuthRepository implements AuthRepository {
   String? lastResetEmail;
   String? lastCreatedEmail;
   String? lastCreatedPassword;
+  AccountPermissions lastCreatedPermissions = AccountPermissions.none;
   final List<SecondaryAccount> secondaryAccounts = [];
   String? lastManagedUserId;
   String? lastManagedNewPassword;
+  AccountPermissions? lastManagedPermissions;
   String? lastDeletedUserId;
   bool failNextAccountList = false;
   bool failNextManagedAccountUpdate = false;
@@ -32,6 +40,9 @@ class FakeAuthRepository implements AuthRepository {
   /// credentials, then resets itself.
   bool failNextSignIn = false;
   bool failNextRoleFetch = false;
+  /// Persistent failure used to verify that the controller fails closed on
+  /// every refresh, rather than only on the first attempt.
+  bool failPermissionsFetch = false;
   bool failNextPasswordChange = false;
   bool failNextReauthenticationRequest = false;
   bool failNextAccountCreation = false;
@@ -72,6 +83,16 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   @override
+  Future<AccountPermissions> getCurrentPermissions() async {
+    if (!signedIn) return AccountPermissions.none;
+    if (failPermissionsFetch) {
+      throw AuthException('permissions lookup failed');
+    }
+    if (role.isAdmin) return AccountPermissions.full;
+    return role.isSecondary ? currentPermissions : AccountPermissions.none;
+  }
+
+  @override
   Future<void> changePassword({
     String? currentPassword,
     String? reauthenticationCode,
@@ -109,6 +130,7 @@ class FakeAuthRepository implements AuthRepository {
   Future<void> createSecondaryAccount({
     required String email,
     required String password,
+    AccountPermissions permissions = AccountPermissions.defaultForNewSecondary,
   }) async {
     if (failNextAccountCreation) {
       failNextAccountCreation = false;
@@ -116,11 +138,13 @@ class FakeAuthRepository implements AuthRepository {
     }
     lastCreatedEmail = email.trim();
     lastCreatedPassword = password;
+    lastCreatedPermissions = permissions;
     secondaryAccounts.add(
       SecondaryAccount(
         id: 'fake-secondary-${secondaryAccounts.length + 1}',
         email: lastCreatedEmail!,
         createdAt: DateTime.utc(2026),
+        permissions: permissions,
       ),
     );
   }
@@ -147,6 +171,26 @@ class FakeAuthRepository implements AuthRepository {
     }
     lastManagedUserId = userId;
     lastManagedNewPassword = newPassword;
+  }
+
+  @override
+  Future<void> updateSecondaryAccountPermissions({
+    required String userId,
+    required AccountPermissions permissions,
+  }) async {
+    _requireAdmin();
+    if (failNextManagedAccountUpdate) {
+      failNextManagedAccountUpdate = false;
+      throw AuthOperationException('unexpected');
+    }
+    lastManagedUserId = userId;
+    lastManagedPermissions = permissions;
+    final index = secondaryAccounts.indexWhere((account) => account.id == userId);
+    if (index >= 0) {
+      secondaryAccounts[index] = secondaryAccounts[index].copyWith(
+        permissions: permissions,
+      );
+    }
   }
 
   @override

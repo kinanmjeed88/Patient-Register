@@ -25,9 +25,18 @@ class _AccountManagementScreenState
   final _email = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
+  bool _editPatients = true;
+  bool _deletePatients = false;
+  bool _manageAppointments = false;
   bool _saving = false;
   bool _created = false;
   String? _error;
+
+  AccountPermissions get _selectedPermissions => AccountPermissions(
+        canEditPatients: _editPatients,
+        canDeletePatients: _deletePatients,
+        canManageAppointments: _manageAppointments,
+      );
 
   @override
   void dispose() {
@@ -58,6 +67,7 @@ class _AccountManagementScreenState
       await ref.read(authRepositoryProvider).createSecondaryAccount(
             email: _email.text,
             password: _password.text,
+            permissions: _selectedPermissions,
           );
       if (!mounted) return;
       setState(() {
@@ -108,6 +118,9 @@ class _AccountManagementScreenState
                         _email.clear();
                         _password.clear();
                         _confirmation.clear();
+                        _editPatients = true;
+                        _deletePatients = false;
+                        _manageAppointments = false;
                       }),
                       child: Text(addSecondaryAccount),
                     ),
@@ -160,6 +173,15 @@ class _AccountManagementScreenState
                       Chip(
                         label: Text(secondaryRoleLabel),
                         avatar: const Icon(Icons.admin_panel_settings_outlined),
+                      ),
+                      const SizedBox(height: 16),
+                      SecondaryPermissionsEditor(
+                        value: _selectedPermissions,
+                        onChanged: (value) => setState(() {
+                          _editPatients = value.canEditPatients;
+                          _deletePatients = value.canDeletePatients;
+                          _manageAppointments = value.canManageAppointments;
+                        }),
                       ),
                       if (_error != null) ...[
                         const SizedBox(height: 12),
@@ -240,6 +262,41 @@ class _SecondaryAccountsPanelState
         _loading = false;
         _error = mapErrorToArabic(error);
       });
+    }
+  }
+
+  Future<void> _editPermissions(SecondaryAccount account) async {
+    if (_busyUserId != null) return;
+    final permissions = await showDialog<AccountPermissions>(
+      context: context,
+      builder: (dialogContext) =>
+          _EditSecondaryPermissionsDialog(account: account),
+    );
+    if (permissions == null || !mounted) return;
+    if (!ref.read(accountRoleProvider).canManageAccounts) {
+      setState(() => _error = errNoPermission);
+      return;
+    }
+    setState(() {
+      _busyUserId = account.id;
+      _error = null;
+    });
+    try {
+      await ref.read(authRepositoryProvider).updateSecondaryAccountPermissions(
+            userId: account.id,
+            permissions: permissions,
+          );
+      if (!mounted) return;
+      await reload();
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(errPermissionsUpdated)),
+      );
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => _error = mapErrorToArabic(error));
+    } finally {
+      if (mounted) setState(() => _busyUserId = null);
     }
   }
 
@@ -372,7 +429,13 @@ class _SecondaryAccountsPanelState
                   account.email.isEmpty ? account.id : account.email,
                   textDirection: TextDirection.ltr,
                 ),
-                subtitle: Text(account.id, textDirection: TextDirection.ltr),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(account.id, textDirection: TextDirection.ltr),
+                    Text(_secondaryPermissionsSummary(account.permissions)),
+                  ],
+                ),
                 trailing: busy
                     ? const SizedBox(
                         width: 24,
@@ -382,13 +445,19 @@ class _SecondaryAccountsPanelState
                     : PopupMenuButton<String>(
                         tooltip: accountActions,
                         onSelected: (action) {
-                          if (action == 'reset_password') {
+                          if (action == 'edit_permissions') {
+                            unawaited(_editPermissions(account));
+                          } else if (action == 'reset_password') {
                             unawaited(_resetPassword(account));
                           } else if (action == 'delete') {
                             unawaited(_delete(account));
                           }
                         },
                         itemBuilder: (context) => [
+                          PopupMenuItem<String>(
+                            value: 'edit_permissions',
+                            child: Text(editAccountPermissions),
+                          ),
                           PopupMenuItem<String>(
                             value: 'reset_password',
                             child: Text(changePasswordTitle),
@@ -402,6 +471,122 @@ class _SecondaryAccountsPanelState
               );
             },
           ),
+      ],
+    );
+  }
+}
+
+String _secondaryPermissionsSummary(AccountPermissions permissions) {
+  final labels = <String>[
+    if (permissions.canEditPatients) permissionEditPatient,
+    if (permissions.canDeletePatients) permissionDeletePatient,
+    if (permissions.canManageAppointments) permissionManageAppointments,
+  ];
+  return labels.isEmpty ? noAdditionalPermissions : labels.join(' · ');
+}
+
+/// Independent permission switches shared by account creation and editing.
+class SecondaryPermissionsEditor extends StatelessWidget {
+  const SecondaryPermissionsEditor({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final AccountPermissions value;
+  final ValueChanged<AccountPermissions> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          secondaryPermissionsTitle,
+          style: Theme.of(context).textTheme.titleSmall,
+        ),
+        CheckboxListTile(
+          dense: true,
+          value: value.canEditPatients,
+          onChanged: (checked) => onChanged(
+            value.copyWith(canEditPatients: checked ?? false),
+          ),
+          title: Text(permissionEditPatient),
+          subtitle: Text(permissionEditPatientHint),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        CheckboxListTile(
+          dense: true,
+          value: value.canDeletePatients,
+          onChanged: (checked) => onChanged(
+            value.copyWith(canDeletePatients: checked ?? false),
+          ),
+          title: Text(permissionDeletePatient),
+          subtitle: Text(permissionDeletePatientHint),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+        CheckboxListTile(
+          dense: true,
+          value: value.canManageAppointments,
+          onChanged: (checked) => onChanged(
+            value.copyWith(canManageAppointments: checked ?? false),
+          ),
+          title: Text(permissionManageAppointments),
+          subtitle: Text(permissionManageAppointmentsHint),
+          controlAffinity: ListTileControlAffinity.leading,
+        ),
+      ],
+    );
+  }
+}
+
+class _EditSecondaryPermissionsDialog extends StatefulWidget {
+  const _EditSecondaryPermissionsDialog({required this.account});
+
+  final SecondaryAccount account;
+
+  @override
+  State<_EditSecondaryPermissionsDialog> createState() =>
+      _EditSecondaryPermissionsDialogState();
+}
+
+class _EditSecondaryPermissionsDialogState
+    extends State<_EditSecondaryPermissionsDialog> {
+  late AccountPermissions _permissions;
+
+  @override
+  void initState() {
+    super.initState();
+    _permissions = widget.account.permissions;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(editAccountPermissions),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.account.email, textDirection: TextDirection.ltr),
+            const SizedBox(height: 12),
+            SecondaryPermissionsEditor(
+              value: _permissions,
+              onChanged: (value) => setState(() => _permissions = value),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_permissions),
+          child: Text(savePermissionsAction),
+        ),
       ],
     );
   }
