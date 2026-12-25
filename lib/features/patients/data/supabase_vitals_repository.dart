@@ -40,16 +40,25 @@ class SupabaseVitalsRepository implements VitalsRepository {
     };
     final auth = SupabaseAuthRepository(_db);
     final role = await auth.getCurrentRole();
+    final Map<String, dynamic> savedRow;
     if (role.isAdmin) {
-      await _db
+      // Reading the row back is intentional. A PostgREST update/upsert can
+      // otherwise report success while RLS affected zero rows.
+      savedRow = await _db
           .from('patient_vitals')
-          .upsert(row, onConflict: 'patient_id');
+          .upsert(row, onConflict: 'patient_id')
+          .select(_columns)
+          .single();
     } else if (role.isSecondary) {
       final existing = await fetchForPatient(draft.patientId);
       if (existing == null) {
         // The original secondary baseline still permits the first measurement,
         // without requiring a permissions RPC.
-        await _db.from('patient_vitals').insert(row);
+        savedRow = await _db
+            .from('patient_vitals')
+            .insert(row)
+            .select(_columns)
+            .single();
       } else {
         var permissions = AccountPermissions.none;
         try {
@@ -61,14 +70,18 @@ class SupabaseVitalsRepository implements VitalsRepository {
         if (!permissions.canEditPatients) {
           throw const AuthOperationException('not_admin');
         }
-        await _db
+        // `.single()` makes a denied/no-op update an error instead of letting
+        // SyncEngine remove the queued operation and show a false success.
+        savedRow = await _db
             .from('patient_vitals')
             .update(row)
-            .eq('patient_id', draft.patientId);
+            .eq('patient_id', draft.patientId)
+            .select(_columns)
+            .single();
       }
     } else {
       throw const AuthOperationException('role_unavailable');
     }
-    return draft.toSnapshot();
+    return VitalsSnapshot.fromJson(savedRow);
   }
 }

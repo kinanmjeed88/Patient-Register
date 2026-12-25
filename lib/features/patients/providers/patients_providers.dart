@@ -39,3 +39,34 @@ final patientDetailsProvider =
 /// Bumped after every create/edit/enable/disable so the patients list (which
 /// keeps its own pagination state) reloads when the user comes back.
 final patientsListVersionProvider = StateProvider<int>((ref) => 0);
+
+/// The patients list keeps its own paginated state instead of using a
+/// FutureProvider. This small controller lets the global manual refresh await
+/// that list's actual reload rather than firing an untracked request.
+final patientsListReloadControllerProvider =
+    Provider<PatientsListReloadController>(
+  (ref) => PatientsListReloadController(),
+);
+
+class PatientsListReloadController {
+  Future<void> Function({bool reset})? _reload;
+  Object? _registration;
+
+  /// Registers the visible list and returns an idempotent unregister callback.
+  void Function() register(Future<void> Function({bool reset}) reload) {
+    final registration = Object();
+    _registration = registration;
+    _reload = reload;
+    return () {
+      if (identical(_registration, registration)) {
+        _registration = null;
+        _reload = null;
+      }
+    };
+  }
+
+  Future<void> reload() {
+    final reload = _reload;
+    return reload == null ? Future<void>.value() : reload(reset: true);
+  }
+}

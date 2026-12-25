@@ -30,15 +30,21 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
   bool _loading = false;
   bool _hasMore = true;
   Object? _error;
+  int _loadGeneration = 0;
+  void Function()? _unregisterReload;
 
   @override
   void initState() {
     super.initState();
+    _unregisterReload = ref
+        .read(patientsListReloadControllerProvider)
+        .register(_reloadFromController);
     _load(reset: true);
   }
 
   @override
   void dispose() {
+    _unregisterReload?.call();
     _debounce?.cancel();
     _scrollController.dispose();
     super.dispose();
@@ -63,8 +69,18 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
     }
   }
 
-  Future<void> _load({bool reset = false}) async {
-    if (_loading) return;
+  Future<void> _reloadFromController({bool reset = false}) =>
+      _load(reset: reset, propagateErrors: true);
+
+  Future<void> _load({
+    bool reset = false,
+    bool propagateErrors = false,
+  }) async {
+    // A reset is a new request, even if an older page request is still in
+    // flight. The generation check prevents the older response from
+    // overwriting the fresh one when the global refresh button is pressed.
+    if (_loading && !reset) return;
+    final generation = ++_loadGeneration;
     if (reset) {
       _offset = 0;
       _hasMore = true;
@@ -78,7 +94,7 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
             offset: _offset,
             limit: 20,
           );
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         if (reset) _items.clear();
         _items.addAll(page);
@@ -88,11 +104,12 @@ class _PatientsListScreenState extends ConsumerState<PatientsListScreen> {
         _error = null;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _error = e;
         _loading = false;
       });
+      if (propagateErrors) rethrow;
     }
   }
 
